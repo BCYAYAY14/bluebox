@@ -224,23 +224,34 @@ struct TopNavBar: View {
                 BlueboxMenuButton(downloads > 0 ? "Downloads (\(downloads))" : "Downloads", systemImage: "arrow.down.circle",
                                   checked: tab == .downloads, shortcut: shortcut(6)) { select(.downloads) }
             }
-            if !sources.isEmpty || debridLibraryName != nil {
-                BlueboxMenuSection("Sources") {
-                    for s in sources {
-                        BlueboxMenuButton(s.name, systemImage: s.symbol, checked: tab == .source(s.id)) { select(.source(s.id)) }
-                    }
-                    if let debridLibraryName {
-                        BlueboxMenuButton("\(debridLibraryName) Library", systemImage: "externaldrive.badge.icloud") {
-                            openDebridLibrary()
-                        }
+            BlueboxMenuSection("Sources") {
+                for s in sources {
+                    BlueboxMenuButton(s.name, systemImage: s.symbol, checked: tab == .source(s.id)) { select(.source(s.id)) }
+                }
+                if let debridLibraryName {
+                    BlueboxMenuButton("\(debridLibraryName) Library", systemImage: "externaldrive.badge.icloud") {
+                        openDebridLibrary()
                     }
                 }
+                BlueboxMenuButton("Add Source…", systemImage: "plus") { openSettings(.sources) }
             }
         } label: {
             NavLabel(title: currentTitle, selected: true, showsChevron: true)
         }
         .fixedSize()
         .accessibilityIdentifier("topNavBrowse")
+        .background {
+            // Keep ⌘1–⌘6 working even when the top bar collapses to the Browse menu.
+            Group {
+                Button("Home") { select(.home) }.keyboardShortcut("1", modifiers: .command)
+                Button("TV Shows") { select(.shows) }.keyboardShortcut("2", modifiers: .command)
+                Button("Movies") { select(.movies) }.keyboardShortcut("3", modifiers: .command)
+                Button("New & Hot") { select(.newHot) }.keyboardShortcut("4", modifiers: .command)
+                Button("My List") { select(.myList) }.keyboardShortcut("5", modifiers: .command)
+                Button("Downloads") { select(.downloads) }.keyboardShortcut("6", modifiers: .command)
+            }
+            .opacity(0).frame(width: 0, height: 0).accessibilityHidden(true)
+        }
     }
 
     private func shortcut(_ n: Int) -> String? {

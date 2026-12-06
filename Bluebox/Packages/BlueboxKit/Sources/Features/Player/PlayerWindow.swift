@@ -37,6 +37,9 @@ final class PlayerWindowModel {
     @ObservationIgnored var onEscapeWithCard: () -> Bool = { false }
     /// The window is closing (the red button): the player must stop with it.
     @ObservationIgnored var onWindowClose: () -> Void = {}
+    /// Return/Enter: triggers an active Skip Intro / Next Episode pill while
+    /// blocking Return from reaching the hidden library underneath.
+    @ObservationIgnored var onReturnInWindow: () -> Void = {}
 
     func attach(_ window: NSWindow?) {
         guard let window, window !== self.window else { return }
@@ -93,9 +96,9 @@ final class PlayerWindowModel {
         }
         guard key.modifiers.isEmpty, !key.isRepeat else { return false }
         if key.keyCode == 53 { escape(); return true }  // Esc
-        // Return: the library under the player is only hidden, and its Play
-        // button's Return shortcut would start a second video.
-        if key.keyCode == 36 || key.keyCode == 76 { return true }
+        // Return: trigger active Skip pill if any, and swallow so the library
+        // under the player doesn't start a second video.
+        if key.keyCode == 36 || key.keyCode == 76 { onReturnInWindow(); return true }
         if key.character == "f" { toggleFullScreen(); return true }
         return false
     }

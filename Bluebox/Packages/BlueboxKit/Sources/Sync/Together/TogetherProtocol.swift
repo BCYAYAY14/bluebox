@@ -448,7 +448,9 @@ public struct TogetherInvite: Hashable, Sendable {
         q.percentEncodedQuery = query
         let items = q.queryItems ?? []
         guard let code,
-              let host = items.first(where: { $0.name == "p" })?.value, !host.isEmpty, !host.contains("/"),
+              let host = items.first(where: { $0.name == "p" })?.value,
+              !host.isEmpty,
+              !host.contains(where: { "/@?#\\".contains($0) || $0.isWhitespace }),
               let key = items.first(where: { $0.name == "k" })?.value, !key.isEmpty,
               let project = URL(string: "https://\(host)") else { return nil }
         self.init(code: code, projectURL: project, publishableKey: key)

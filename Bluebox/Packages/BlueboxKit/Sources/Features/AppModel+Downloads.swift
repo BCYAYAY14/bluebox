@@ -101,11 +101,13 @@ extension AppModel {
 
     /// The processing task that resumes torrent downloads while the device
     /// charges (Info.plist › BGTaskSchedulerPermittedIdentifiers; DownloadLifecycle).
-    public static let downloadResumeTaskID = "app.bluebox.downloads.resume"
+    public nonisolated static let downloadResumeTaskID = "app.bluebox.downloads.resume"
 
     /// Registers the download processing task. Call once, before the app
     /// finishes launching (the app delegate does).
-    public static func registerBackgroundDownloadTask() {
+    /// `nonisolated` so the BGTaskScheduler callback doesn't inherit `@MainActor`
+    /// isolation and trap with `_dispatch_assert_queue_fail` on BGTaskScheduler's queue.
+    public nonisolated static func registerBackgroundDownloadTask() {
         #if os(iOS)
         BGTaskScheduler.shared.register(forTaskWithIdentifier: downloadResumeTaskID, using: nil) { task in
             nonisolated(unsafe) let task = task

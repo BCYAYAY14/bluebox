@@ -28,7 +28,7 @@ struct SpeedPanel: View {
                                       shown: [1, 1.25, 1.5, 2].map { (PlaybackSpeed.isNormal($0) ? "Normal" : PlaybackSpeed.label($0), $0) },
                                       more: [0.5, 0.75, 1.75].map { (PlaybackSpeed.label($0), $0) })
             }
-            ValueDial(title: "Speed", value: Double(rate), range: 0.25...3, defaultValue: 1, fine: 0.05, coarse: 0.25,
+            ValueDial(title: "Speed", value: Double(rate), range: 0.25...4, defaultValue: 1, fine: 0.05, coarse: 0.25,
                       format: { PlaybackSpeed.label(Float($0)) }, meaning: meaning,
                       stepLabel: { String(format: $0 > 0 ? "+%g" : "−%g", abs($0)) }) { onSet(PlaybackSpeed.clamp(Float($0))) }
             if !short {

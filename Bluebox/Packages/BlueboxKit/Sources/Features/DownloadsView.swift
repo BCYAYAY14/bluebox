@@ -4,6 +4,7 @@ import Domain
 import Downloads
 import Playback
 import SwiftUI
+import SystemSnapshot
 #if os(iOS)
 import UIKit
 #endif
@@ -686,6 +687,14 @@ enum DownloadActions {
             if let key = r.mediaKey, key.episodeNumbers != nil {
                 BlueboxMenuButton("Download Next 3 Episodes", systemImage: "square.stack.3d.down.forward") {
                     Task { await app.downloadNextEpisodesAnnounced(after: key, showTitle: r.title) }
+                }
+            }
+            if let key = r.mediaKey {
+                let target = key.seriesKey ?? key
+                if target.tmdbID != nil || target.imdbID != nil {
+                    BlueboxMenuButton("Go to Title", systemImage: "info.circle") {
+                        app.handleOpenURL(SystemLink.title(key: target.rawValue, episode: nil).url)
+                    }
                 }
             }
         }

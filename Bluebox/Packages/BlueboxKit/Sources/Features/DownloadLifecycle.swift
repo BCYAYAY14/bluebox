@@ -20,7 +20,8 @@ import AppKit
 ///   audio session that mixes with other audio (`SilentAudioKeepAlive`) keeps
 ///   it running. It stops as soon as no torrent can download (all finished or
 ///   paused, or waiting for Wi‑Fi or a connection under the Wi‑Fi Only and
-///   Mobile Data rules), while real playback plays (that keeps the app running
+///   Mobile Data rules), when every running torrent has had no new bytes for
+///   five minutes (a dead swarm shouldn't drain the battery), while real playback plays (that keeps the app running
 ///   by itself), and when Bluebox comes back. The rules are
 ///   `BackgroundDownloadPolicy`.
 /// - iOS can still stop the app (a long phone call, memory). Torrents are then
@@ -69,7 +70,7 @@ final class DownloadLifecycle {
     private var lastStartFailure: Date?
     private var lastPlaying = false
 
-    private enum PauseReason { case stopped, waitingForWiFi, offline }
+    private enum PauseReason { case stopped, waitingForWiFi, offline, stalled }
     #endif
 
     func start(manager: DownloadManager) {
@@ -216,6 +217,11 @@ final class DownloadLifecycle {
         case .stop(.held):
             stopKeepAlive()
             stopNow(notify: nil)
+        case .stop(.stalled):
+            // Nothing is arriving: don't keep the phone awake for it. pause()
+            // asks for the processing task, which tries again on the charger.
+            stopKeepAlive()
+            stopNow(notify: keptAlive ? .stalled : nil)
         }
     }
 
@@ -400,7 +406,9 @@ final class DownloadLifecycle {
 
     private func evaluateProcessing(_ manager: DownloadManager) {
         switch manager.backgroundDecision(isPlaying: false) {
-        case .keepAlive, .playbackKeepsAlive:
+        // On the charger the battery doesn't matter, so a stalled swarm gets
+        // the whole task to find peers; iOS ends it when it likes.
+        case .keepAlive, .playbackKeepsAlive, .stop(.stalled):
             resumeTorrents()
         case .stop(.nothingToDownload):
             if !manager.currentConditions.torrentsSuspended { manager.suspendTorrents(true) }
@@ -459,6 +467,7 @@ final class DownloadLifecycle {
         case .waitingForWiFi: "Waiting for Wi‑Fi."
         case .offline: "You're offline."
         case .stopped: "iOS stopped Bluebox in the background."
+        case .stalled: "Nothing arrived for 5 minutes, so Bluebox stopped to save battery."
         }
         let body = "\(why) They continue when you open Bluebox, and may continue while your \(device) charges."
         Task {

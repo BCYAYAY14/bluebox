@@ -105,7 +105,7 @@ struct PlayLaunchSurface: View {
             if reduceMotion {
                 expanded = true
             } else {
-                withAnimation(Motion.spatial(false)) { expanded = true }
+                withAnimation(Motion.spatial(reduceMotion)) { expanded = true }
             }
         }
         .accessibilityIdentifier("playLaunchSurface")

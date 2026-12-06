@@ -91,7 +91,17 @@ public actor TogetherRealtimeRoom: TogetherTransport {
 
     private func connectAndListen() async throws {
         let accessToken: String
-        do { accessToken = try await token() } catch { throw Refused(reason: (error as? LocalizedError)?.errorDescription ?? "Couldn't sign in to the room.") }
+        do {
+            accessToken = try await token()
+        } catch let e as SyncError where e == .offline {
+            throw e
+        } catch let e as URLError {
+            throw e
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            throw Refused(reason: (error as? LocalizedError)?.errorDescription ?? "Couldn't sign in to the room.")
+        }
         let topic = Self.topic(code)
         let socket = session.webSocketTask(with: RealtimeListener.socketURL(config))
         socket.resume()

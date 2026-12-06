@@ -25,16 +25,28 @@ public enum BackgroundDownloadPolicy {
         case offline
         /// Held for another reason (e.g. the same release is streaming).
         case held
+        /// Every running torrent has gone `stalledAfter` without new bytes (a
+        /// dead swarm, peers that don't send), so staying up would only spend
+        /// the battery. The processing task tries again while the device charges.
+        case stalled
     }
+
+    /// A running torrent with no new bytes for this long no longer keeps the
+    /// app up. Longer than `DownloadStall.after`, so a swarm that's slow to
+    /// answer gets a fair chance first.
+    public static let stalledAfter: TimeInterval = 5 * 60
 
     /// - Parameters:
     ///   - records: every download (finished and HTTP ones are ignored).
     ///   - conditions: the network now; `torrentsSuspended` is ignored (the
     ///     question is whether torrents could run if the app stays up).
     ///   - holds: download ID → reason it must wait.
+    ///   - idle: download ID → seconds since a running download last got new
+    ///     bytes (`DownloadManager.idleSeconds`); missing counts as moving.
     ///   - isPlaying: the player is playing.
     public static func decide(records: [DownloadRecord], settings: DownloadSettings, conditions: DownloadConditions,
-                              holds: [String: String] = [:], isPlaying: Bool) -> Decision {
+                              holds: [String: String] = [:], idle: [String: TimeInterval] = [:],
+                              isPlaying: Bool) -> Decision {
         guard settings.keepDownloadingInBackground else { return .stop(.settingOff) }
         let torrents = records.filter { $0.isTorrent && $0.isActive }
         guard !torrents.isEmpty else { return .stop(.nothingToDownload) }
@@ -48,7 +60,21 @@ public enum BackgroundDownloadPolicy {
             default: false
             }
         }
-        if canRun { return isPlaying ? .playbackKeepsAlive : .keepAlive }
+        if canRun {
+            // Playback keeps the app up anyway, so stalled torrents cost nothing extra then.
+            if isPlaying { return .playbackKeepsAlive }
+            // A queued torrent starts only when a running download frees its
+            // slot, so when every running torrent is stuck (and no queued
+            // torrent is waiting behind a moving HTTP download) nothing will move.
+            let runningTorrents = torrents.filter { plan.waits[$0.id] == nil }
+            let torrentMoving = runningTorrents.contains { r in
+                !(r.state == .downloading && (idle[r.id] ?? 0) >= stalledAfter)
+            }
+            if torrentMoving { return .keepAlive }
+            let queuedTorrentWaitingOnHTTP = torrents.contains { $0.state == .queued }
+                && records.contains { !$0.isTorrent && $0.isActive && plan.waits[$0.id] == nil }
+            return queuedTorrentWaitingOnHTTP ? .keepAlive : .stop(.stalled)
+        }
         let waits = torrents.compactMap { plan.waits[$0.id] }
         if waits.contains(.offline) { return .stop(.offline) }
         if waits.contains(.wifi) { return .stop(.waitingForWiFi) }

@@ -304,9 +304,10 @@ extension CachedMetadataProvider: MetadataExtras {
 
     public func upcomingMovies(page: Int) async throws -> Page<Title> {
         guard let extras else { return Page(items: [], page: 1, totalPages: 1) }
-        return try await store.value("upcoming:\(page)", lifetime: lifetimes.lists) {
+        let raw: Page<Title> = try await store.value("upcoming:\(page)", lifetime: lifetimes.lists) {
             try await extras.upcomingMovies(page: page)
         }
+        return filtered(raw)
     }
 
     public func credits(for key: MediaKey) async throws -> TitleCredits {

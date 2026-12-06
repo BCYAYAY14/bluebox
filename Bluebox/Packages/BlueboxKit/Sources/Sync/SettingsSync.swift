@@ -53,6 +53,12 @@ public final class SettingsSync: @unchecked Sendable {
     static let secretPrefix = "secret."
     static let profilePrefix = "bluebox.profile."
 
+    /// Clears the sync ledger when switching accounts ("Use this account's library")
+    /// so the previous account's timestamps and pending changes don't leak into the new one.
+    public static func resetLedger(prefs: PreferencesStore) {
+        prefs.set(nil as [String: Entry]?, for: ledgerKey)
+    }
+
     public init(prefs: PreferencesStore, secrets: any SecretStore, preferenceKeys: Set<String>,
                 profileKeySuffixes: [String], secretAccounts: Set<String>, secretAccountPrefixes: [String] = [],
                 now: @escaping @Sendable () -> Date = { Date() }) {

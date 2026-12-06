@@ -271,15 +271,21 @@ public final class TogetherRoom {
             let known = Set(reactions.map(\.id))
             reactions = (rx.filter { !known.contains($0.id) } + reactions).sorted { $0.sentAt < $1.sentAt }
         case .settings(let s):
+            // Only the current host may change settings, unless no settings have
+            // arrived yet or the previous host has left (host handoff).
+            let currentHost = settings?.host
+            let hostAbsent = currentHost.map { h in !everyone.contains { $0.id == h } } ?? true
+            guard currentHost == nil || s.from == currentHost || hostAbsent else { return }
             clock = max(clock, s.seq)
             guard s.isNewer(than: settings) else { return }
             apply(s)
         case .countdown(let d):
+            guard settings?.host == nil || from == settings?.host else { return }
             countdownEndsAt = t.addingTimeInterval(TimeInterval(d.seconds))
             if settings?.lobby == true { settings?.lobby = false }
             onCountdown?(d)
         case .upNext(let u):
-            receiveUpNext(u)
+            receiveUpNext(u, from: from)
         case .peek:
             // Locked: only the host answers, with who they are and the settings that say so.
             guard admits(from) else {
@@ -698,9 +704,10 @@ public final class TogetherRoom {
         due(u)
     }
 
-    private func receiveUpNext(_ u: TogetherUpNext) {
+    private func receiveUpNext(_ u: TogetherUpNext, from sender: String) {
         switch u.phase {
         case .pending:
+            guard settings?.host == nil || sender == settings?.host else { return }
             guard upNext?.id != u.id else { return }
             upNext = u; upNextEndsAt = nil; dueSent = nil
             onUpNext?(u)

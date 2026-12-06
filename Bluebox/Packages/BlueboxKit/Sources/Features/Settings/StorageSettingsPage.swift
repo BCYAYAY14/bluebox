@@ -224,6 +224,9 @@ extension AppModel {
         addonDefaults.addons += addonSettings.addons.filter { $0.preset == nil }
         addonDefaults.customLinks = addonSettings.customLinks
         setAddonSettings(addonDefaults)
+        setDownloadSettings(DownloadSettings())
+        ThemeStore.shared.accent = .blue
         settings.resetToDefaults()
+        showToast(AppToast("Settings Reset", message: "Restored default settings.", style: .success))
     }
 }

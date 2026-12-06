@@ -169,7 +169,7 @@ struct NewHotView: View {
         }
         .blueboxScreen()
         .navigationTitle("New & Hot")
-        .task(id: "\(app.catalogMode == .live)") { await model.load(app) }
+        .task(id: "\(app.catalogMode == .live)-\(app.currentProfileID)-\(app.contentFilterRevision)") { await model.load(app) }
         .task(id: "\(app.features.episodesRevision)-\(app.libraryRevision)") { await model.loadNewEpisodes(app) }
         .refreshable { await app.refreshCatalog(); await model.load(app); await model.loadNewEpisodes(app) }
         .refreshShortcut { await app.refreshCatalog(); await model.load(app); await model.loadNewEpisodes(app) }
@@ -280,7 +280,9 @@ private struct NewHotCard: View {
             .frame(width: cardWidth, alignment: .leading)
         }
         .padding(.bottom, Spacing.l)
-        .task(id: title.key) { onList = (try? await app.store.isOnWatchlist(title.key)) ?? false }
+        .task(id: "\(title.key)-\(app.libraryRevision)-\(app.currentProfileID)") {
+            onList = (try? await app.store.isOnWatchlist(title.key)) ?? false
+        }
     }
 
     @ViewBuilder private var margin: some View {

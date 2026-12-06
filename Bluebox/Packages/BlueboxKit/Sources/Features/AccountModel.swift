@@ -259,8 +259,10 @@ public final class AccountModel {
             SyncEngine.approve(user: userID, prefs: prefs)
             await syncNow()
         case .useAccountLibrary:
+            let oldProfileIDs = profiles.allIDs()
+            SettingsSync.resetLedger(prefs: prefs)
             await onUseAccountLibrary()
-            SyncEngine.adopt(user: userID, profileIDs: profiles.allIDs(), prefs: prefs)
+            SyncEngine.adopt(user: userID, profileIDs: Array(Set(oldProfileIDs + profiles.allIDs())), prefs: prefs)
             await syncNow()
         case .signOut:
             await signOut()

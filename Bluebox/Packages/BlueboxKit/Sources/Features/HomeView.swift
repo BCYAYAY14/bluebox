@@ -693,7 +693,7 @@ struct HomeView: View {
         .navigationTitle(category.title)
         // The whole page: when what it's built from changes. The task also restarts
         // on the way back from a title page; the model keeps the page then (`PageLoadMemory`).
-        .task(id:"\(app.sourcesRevision)-\(app.catalogMode == .live)-\(category)-\(app.currentProfileID)-\(app.featureSwitches.tasteRows)") {
+        .task(id:"\(app.sourcesRevision)-\(app.catalogMode == .live)-\(category)-\(app.currentProfileID)-\(app.contentFilterRevision)-\(app.featureSwitches.tasteRows)") {
             await model.load(app, category: category)
         }
         // Watching, My List or a download: only the rows read from the library.

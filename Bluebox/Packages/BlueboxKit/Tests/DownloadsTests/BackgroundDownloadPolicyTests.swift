@@ -18,10 +18,12 @@ import Testing
 
     private func decide(_ records: [DownloadRecord], settings: DownloadSettings = DownloadSettings(),
                         conditions: DownloadConditions = DownloadConditions(), holds: [String: String] = [:],
-                        playing: Bool = false) -> BackgroundDownloadPolicy.Decision {
+                        idle: [String: TimeInterval] = [:], playing: Bool = false) -> BackgroundDownloadPolicy.Decision {
         BackgroundDownloadPolicy.decide(records: records, settings: settings, conditions: conditions, holds: holds,
-                                        isPlaying: playing)
+                                        idle: idle, isPlaying: playing)
     }
+
+    private let stuck = BackgroundDownloadPolicy.stalledAfter
 
     @Test func onByDefault() {
         #expect(DownloadSettings().keepDownloadingInBackground)
@@ -88,5 +90,34 @@ import Testing
         let mobile = DownloadConditions(isExpensive: true)
         let records = [record("wait"), record("now", allows: true)]
         #expect(decide(records, settings: DownloadSettings(wifiOnly: true), conditions: mobile) == .keepAlive)
+    }
+
+    @Test func aStalledTorrentStopsKeepingTheAppUp() {
+        #expect(decide([record("t")], idle: ["t": stuck]) == .stop(.stalled))
+        #expect(decide([record("t")], idle: ["t": stuck - 1]) == .keepAlive)
+        // No timestamp yet (just started) counts as moving.
+        #expect(decide([record("t")], idle: [:]) == .keepAlive)
+    }
+
+    @Test func oneMovingTorrentKeepsTheAppUp() {
+        #expect(decide([record("dead"), record("live")], idle: ["dead": stuck, "live": 2]) == .keepAlive)
+        // A queued torrent that gets a free slot hasn't had its chance yet.
+        #expect(decide([record("dead"), record("next", state: .queued)], idle: ["dead": stuck]) == .keepAlive)
+    }
+
+    @Test func aTorrentQueuedBehindStalledOnesCantMove() {
+        let settings = DownloadSettings(maxConcurrent: 1)
+        #expect(decide([record("dead"), record("next", state: .queued)], settings: settings,
+                       idle: ["dead": stuck]) == .stop(.stalled))
+    }
+
+    @Test func playbackStillKeepsTheAppUpWithAStalledTorrent() {
+        #expect(decide([record("t")], idle: ["t": stuck], playing: true) == .playbackKeepsAlive)
+    }
+
+    @Test func anHTTPDownloadDoesNotKeepAudioAliveForAStalledTorrent() {
+        let http = record("h", torrent: false)
+        let torrent = record("t", torrent: true)
+        #expect(decide([http, torrent], idle: ["t": stuck]) == .stop(.stalled))
     }
 }

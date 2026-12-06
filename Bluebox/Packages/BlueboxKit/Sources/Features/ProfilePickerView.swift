@@ -179,7 +179,11 @@ struct ProfilePickerView: View {
                 .animation(Motion.spatial(reduceMotion).delay(Double(i) * 0.05), value: appeared)
             }
             if profiles.count < 5 {
-                AddProfileTile(size: size) { if let addProfile { addProfile() } else { adding = true } }
+                AddProfileTile(size: size) {
+                    if app.settingsNeedsPIN { manage() }
+                    else if let addProfile { addProfile() }
+                    else { adding = true }
+                }
                     .opacity(appeared ? 1 : 0)
                     .animation(Motion.spatial(reduceMotion).delay(Double(profiles.count) * 0.05), value: appeared)
             }

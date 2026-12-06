@@ -82,8 +82,13 @@ public enum VLCAudioClip {
             if Task.isCancelled { reader.cancelReading(); throw CancellationError() }
             guard let block = CMSampleBufferGetDataBuffer(buffer) else { continue }
             let pts = CMSampleBufferGetPresentationTimeStamp(buffer).seconds
-            var bytes = Data(count: CMBlockBufferGetDataLength(block))
-            let status = bytes.withUnsafeMutableBytes { CMBlockBufferCopyDataBytes(block, atOffset: 0, dataLength: $0.count, destination: $0.baseAddress!) }
+            let byteLength = CMBlockBufferGetDataLength(block)
+            guard byteLength > 0 else { continue }
+            var bytes = Data(count: byteLength)
+            let status = bytes.withUnsafeMutableBytes { buf -> OSStatus in
+                guard let dst = buf.baseAddress else { return kCMBlockBufferBadLengthParameterErr }
+                return CMBlockBufferCopyDataBytes(block, atOffset: 0, dataLength: buf.count, destination: dst)
+            }
             guard status == kCMBlockBufferNoErr else { continue }
             // A buffer that starts before the stretch (a codec's whole packet): only from the start on.
             if first == nil, pts.isFinite, pts < start {

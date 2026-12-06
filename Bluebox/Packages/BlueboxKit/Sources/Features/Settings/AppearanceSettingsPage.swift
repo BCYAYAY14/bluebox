@@ -269,7 +269,10 @@ enum AppLanguage: String, CaseIterable, Identifiable, Sendable {
     /// Whether what's on screen already matches the choice.
     static var isApplied: Bool {
         let chosen = current
-        guard chosen != .system else { return true }
+        if chosen == .system {
+            let preferred = Locale.preferredLanguages.first ?? "en"
+            return running.lowercased().hasPrefix(preferred.lowercased().prefix(2))
+        }
         return running.lowercased().hasPrefix(chosen.rawValue.lowercased().prefix(2))
     }
 }
@@ -350,19 +353,11 @@ struct AppLanguageSection: View {
     /// Opens a new copy once this one has quit (it saves first, see AppDelegate).
     private static func relaunch() {
         let bundle = Bundle.main.bundleURL
-        let task = Process()
-        task.executableURL = URL(fileURLWithPath: "/bin/sh")
-        // Waits for this process to exit, then opens the app again.
-        task.arguments = ["-c", "while kill -0 \(ProcessInfo.processInfo.processIdentifier) 2>/dev/null; do sleep 0.2; done; /usr/bin/open \"\(bundle.path)\""]
-        do {
-            try task.run()
-        } catch {
-            // Couldn't start the helper: open a second copy now; this one quits right after.
-            let config = NSWorkspace.OpenConfiguration()
-            config.createsNewApplicationInstance = true
-            NSWorkspace.shared.openApplication(at: bundle, configuration: config)
+        let config = NSWorkspace.OpenConfiguration()
+        config.createsNewApplicationInstance = true
+        NSWorkspace.shared.openApplication(at: bundle, configuration: config) { _, _ in
+            DispatchQueue.main.async { NSApp.terminate(nil) }
         }
-        NSApp.terminate(nil)
     }
     #endif
 }

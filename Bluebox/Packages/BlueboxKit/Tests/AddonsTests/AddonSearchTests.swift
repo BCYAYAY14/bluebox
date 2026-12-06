@@ -222,13 +222,13 @@ actor Gate {
         #expect(DebridCacheCheck.parseTorBox(Data(list.utf8)) == ["aaaa", "bbbb"])
         let object = #"{"success":true,"data":{"cccc":{"name":"x","size":2,"hash":"cccc"}}}"#
         #expect(DebridCacheCheck.parseTorBox(Data(object.utf8)) == ["cccc"])
-        #expect(DebridCacheCheck.parseTorBox(Data(#"{"success":false,"data":null}"#.utf8)).isEmpty)
+        #expect(DebridCacheCheck.parseTorBox(Data(#"{"success":false,"data":null}"#.utf8)) == nil)
     }
 
     @Test func premiumizeParallelArrays() {
         let json = #"{"status":"success","response":[true,false,true],"filename":["a",null,"c"],"filesize":["1",0,"3"]}"#
         #expect(DebridCacheCheck.parsePremiumize(Data(json.utf8), asked: ["h1", "h2", "h3"]) == ["h1", "h3"])
-        #expect(DebridCacheCheck.parsePremiumize(Data(#"{"status":"error"}"#.utf8), asked: ["h1"]).isEmpty)
+        #expect(DebridCacheCheck.parsePremiumize(Data(#"{"status":"error"}"#.utf8), asked: ["h1"]) == nil)
     }
 
     @Test func requestsFollowTheDocs() throws {
@@ -237,7 +237,9 @@ actor Gate {
         #expect(tb.value(forHTTPHeaderField: "Authorization") == "Bearer K")
         let pm = DebridCacheCheck.premiumizeRequest(["h1", "h2"], key: "K", timeout: 3)
         #expect(pm.httpMethod == "POST")
+        #expect(pm.value(forHTTPHeaderField: "Authorization") == nil)
         let body = String(decoding: try #require(pm.httpBody), as: UTF8.self)
+        #expect(body.contains("apikey=K"))
         #expect(body.contains("items%5B%5D=h1") || body.contains("items[]=h1"))
     }
 
@@ -264,8 +266,8 @@ actor Gate {
         let json = #"{"success":true,"value":{"AAAA":{"name":"Sintel","files":[{"name":"Sintel.mkv","size":1}]}}}"#
         #expect(DebridCacheCheck.parseDebridLink(Data(json.utf8)) == ["aaaa"])
         // Nothing cached comes back as an empty list, not an object.
-        #expect(DebridCacheCheck.parseDebridLink(Data(#"{"success":true,"value":[]}"#.utf8)).isEmpty)
-        #expect(DebridCacheCheck.parseDebridLink(Data(#"{"success":false,"error":"badToken"}"#.utf8)).isEmpty)
+        #expect(DebridCacheCheck.parseDebridLink(Data(#"{"success":true,"value":[]}"#.utf8)) == [])
+        #expect(DebridCacheCheck.parseDebridLink(Data(#"{"success":false,"error":"badToken"}"#.utf8)) == nil)
 
         let request = DebridCacheCheck.debridLinkRequest(["h1", "h2"], key: "FAKE-KEY", timeout: 3)
         #expect(request.url?.absoluteString == "https://debrid-link.com/api/v2/seedbox/cached?url=h1,h2")

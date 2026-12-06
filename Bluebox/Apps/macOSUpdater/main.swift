@@ -45,7 +45,9 @@ final class Updater: NSObject, BlueboxUpdaterProtocol {
         let fm = FileManager.default
         log.notice("installing over \(app.path, privacy: .public)")
         let folder = app.deletingLastPathComponent()
-        guard app.pathExtension == "app", fm.isWritableFile(atPath: folder.path) else {
+        guard app.pathExtension == "app",
+              Bundle(url: app)?.bundleIdentifier == UpdateVerification.bundleID,
+              fm.isWritableFile(atPath: folder.path) else {
             throw UpdateError(message: "Bluebox can't replace itself in \(folder.path). Move it to Applications, or download the update from GitHub.")
         }
         let work = fm.temporaryDirectory.appending(path: "BlueboxUpdate-\(UUID().uuidString)", directoryHint: .isDirectory)

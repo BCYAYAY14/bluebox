@@ -280,8 +280,8 @@ struct SearchView: View {
             if let i = args.firstIndex(of: "-search-query"), args.indices.contains(i + 1) { query = args[i + 1] }
         }
         #endif
-        // Restarted (and the last one cancelled) whenever the query changes.
-        .task(id: query) { await search(query) }
+        // Restarted (and the last one cancelled) whenever the query or content filter changes.
+        .task(id: "\(query)|\(app.contentFilterRevision)") { await search(query) }
         // "Search Bluebox for…" from Siri or a link.
         .task(id: app.features.searchRequest) {
             guard let q = app.features.searchRequest else { return }
@@ -289,7 +289,7 @@ struct SearchView: View {
             query = SearchDebounce.trimmed(q)
         }
         .task(id: query) { await searchPeople(query) }
-        .task(id: app.catalogMode == .live) { await loadBrowse() }
+        .task(id: "\(app.catalogMode == .live)|\(app.contentFilterRevision)") { await loadBrowse() }
         .task(id: AvailabilityRequest(needed: filter.needsAvailability, downloads: app.completedDownloadKeys)) {
             guard filter.needsAvailability else { return }
             // Downloads and releases already found show at once; the debrid cloud joins when it answers (capped).
@@ -308,6 +308,7 @@ struct SearchView: View {
             else if results.moreError != nil { await results.retryMore() }
         }
         .task(id: app.currentProfileID) {
+            query = ""
             recents = RecentSearches.load(profile: app.currentProfileID)
             filter = SearchFilterMemory.filter(profile: app.currentProfileID)
         }
@@ -383,9 +384,15 @@ struct SearchView: View {
             SearchResultsSkeleton(width: width, showsTitles: filter.includesTitles,
                                   showsPeople: filter.includesPeople && app.hasPersonPages)
         } else if sections.isEmpty && !peopleLoading {
-            StateMessage(systemImage: "line.3.horizontal.decrease.circle", title: "Nothing matches these filters",
-                         message: filter.needsAvailability ? Self.availabilityNote : nil,
-                         actionTitle: "Show All") { set { $0 = SearchFilter() } }
+            VStack(spacing: Spacing.m) {
+                StateMessage(systemImage: "line.3.horizontal.decrease.circle", title: "Nothing matches these filters",
+                             message: filter.needsAvailability ? Self.availabilityNote : nil,
+                             actionTitle: "Show All") { set { $0 = SearchFilter() } }
+                if results.hasMore {
+                    Button("Load More Results") { Task { await results.loadMore() } }
+                        .buttonStyle(SecondaryButtonStyle())
+                }
+            }
         } else {
             // Top result, people, films, TV shows (the Apple TV app's layout).
             SearchResultsSections(sections: sections, results: results, width: width,
@@ -413,7 +420,7 @@ struct SearchView: View {
                     .transition(.scale(scale: 0.8).combined(with: .opacity))
                 ChipDivider()
             }
-            ForEach(SearchFilter.Scope.allCases, id: \.self) { scope in
+            ForEach(SearchFilter.Scope.allCases.filter { $0 != .people || app.hasPersonPages }, id: \.self) { scope in
                 FilterChip(scope.title, selected: filter.scope == scope) { set { $0.scope = scope } }
             }
             ChipDivider()

@@ -200,9 +200,17 @@ public actor TorrentDownloader {
         let job = jobs.removeValue(forKey: id)
         job?.task.cancel()
         guard let record = records.removeValue(forKey: id) else { saveIndex(); return }
+        // Another episode from the same season pack may still be on disk (its
+        // handle was released when it finished), so never ask libtorrent to
+        // wipe the whole torrent folder while another record shares `record.key`.
+        let shared = records.values.contains { $0.key == record.key }
         if let handle = job?.handle {
-            let removed = TorrentEngine.shared.release(handle, user: user(id), deleteFiles: true)
-            if removed { removeFolderIfUnused(record.key) }
+            let removed = TorrentEngine.shared.release(handle, user: user(id), deleteFiles: !shared)
+            if shared {
+                deleteFiles(of: record)
+            } else if removed {
+                removeFolderIfUnused(record.key)
+            }
         } else if TorrentEngine.shared.isRunning, TorrentEngine.shared.session?.torrent(withInfoHash: record.key) != nil {
             // A stream is reading this torrent: delete once it's done.
             pendingDeletes[id] = record
@@ -240,7 +248,10 @@ public actor TorrentDownloader {
 
     private func deleteFiles(of record: Record) {
         let folder = root.appending(path: record.key, directoryHint: .isDirectory)
-        if let path = record.path { try? FileManager.default.removeItem(at: folder.appending(path: path)) }
+        if let path = record.path,
+           !records.values.contains(where: { $0.key == record.key && $0.path == path }) {
+            try? FileManager.default.removeItem(at: folder.appending(path: path))
+        }
         removeFolderIfUnused(record.key)
     }
 
@@ -285,7 +296,8 @@ public actor TorrentDownloader {
         // 2. Which file.
         let files = handle.files.map { TorrentFileEntry(index: $0.index, path: $0.path, size: $0.size, isPadding: $0.isPadding) }
         guard let file = FileSelection.choose(files, preferred: fileIndex, episode: episode) else {
-            TorrentEngine.shared.release(handle, user: user, deleteFiles: true)
+            let shared = records.contains { $0.key != id && $0.value.key == link.key }
+            TorrentEngine.shared.release(handle, user: user, deleteFiles: !shared)
             finished(id)
             onEvent(.gaveUp(TorrentStreamError.noPlayableFile.localizedDescription))
             return

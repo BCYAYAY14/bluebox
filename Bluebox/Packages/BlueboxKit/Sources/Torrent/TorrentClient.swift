@@ -152,6 +152,10 @@ public actor TorrentClient: StreamDataProvider {
 
     private func save() throws {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        var backup = URLResourceValues()
+        backup.isExcludedFromBackup = true
+        var dir = directory
+        try? dir.setResourceValues(backup)
         try JSONEncoder().encode(all()).write(to: indexURL, options: .atomic)
     }
 }

@@ -34,7 +34,9 @@ final class ScrobbleObserver {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(1))
                 guard let self, let app else { return }
-                let session = app.activePlayer
+                // Trakt is tied to the default profile only; never scrobble Kids or secondary profiles.
+                let isDefault = app.currentProfileID == Profile.defaultID
+                let session = isDefault ? app.activePlayer : nil
                 let events = self.step(key: session?.item?.key, snapshot: session?.snapshot)
                 for event in events {
                     switch event {

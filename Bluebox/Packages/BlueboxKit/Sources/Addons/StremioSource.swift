@@ -108,6 +108,7 @@ public actor StremioSource: MediaSource {
             || settings.debrid != self.settings.debrid || debridKey != self.debridKey
         if searchChanged {
             cache = [:]
+            known = [:]
             debridCached = [:]
             inflight.values.forEach { $0.cancel() }
             inflight = [:]
@@ -169,10 +170,20 @@ public actor StremioSource: MediaSource {
         guard let key = variant.mediaKey else { throw SourceError.notFound }
         if variant.id != Self.bestReleaseID {
             // A release picked earlier (maybe before a relaunch): play exactly that one.
-            guard let release = known[variant.id] ?? Self.release(fromVariant: variant) else {
-                throw SourceError.notFound
+            if let release = known[variant.id] ?? Self.release(fromVariant: variant) {
+                let played = try await play([release], key: key)
+                remember(played.release, for: key)
+                return played.resource
             }
-            let played = try await play([release], key: key)
+            // Saved debrid/link release after relaunch: re-fetch a fresh link
+            // (matching the saved displayName when possible) instead of storing raw API-key URLs on disk.
+            guard variant.id.hasPrefix("link:") else { throw SourceError.notFound }
+            status?(.searching)
+            let fresh = try await rankedReleases(for: key)
+            let picked = fresh.first { $0.isDebrid && $0.fileName == variant.displayName }
+                ?? fresh.first(where: \.isDebrid)
+            guard let picked else { throw SourceError.notFound }
+            let played = try await play([picked], key: key)
             remember(played.release, for: key)
             return played.resource
         }
@@ -253,7 +264,7 @@ public actor StremioSource: MediaSource {
     /// All releases for the picker, best first. `refresh` asks the add-ons
     /// again instead of using the last answer.
     public func releases(for key: MediaKey, refresh: Bool = false) async throws -> [AddonRelease] {
-        if refresh, inflight[key] == nil { cache[key] = nil }
+        if refresh { cache[key] = nil }
         return try await rankedReleases(for: key)
     }
 
@@ -457,7 +468,8 @@ public actor StremioSource: MediaSource {
             await self?.lateAnswer(late, key: key, generation: started)
         }
         guard started == generation else { throw CancellationError() }
-        await checkDebridCache(outcome.releases)
+        await checkDebridCache(outcome.releases, generation: started)
+        guard started == generation else { throw CancellationError() }
         store(outcome.releases, key: key)
         return outcome.releases
     }
@@ -465,7 +477,8 @@ public actor StremioSource: MediaSource {
     /// A slower add-on answered after the search returned: fold it in.
     private func lateAnswer(_ releases: [AddonRelease], key: MediaKey, generation started: Int) async {
         guard started == generation else { return }
-        await checkDebridCache(releases)
+        await checkDebridCache(releases, generation: started)
+        guard started == generation else { return }
         store(releases, key: key)
     }
 
@@ -512,12 +525,15 @@ public actor StremioSource: MediaSource {
     }
 
     /// Asks TorBox, Premiumize or Debrid-Link about hashes it hasn't been asked about.
-    private func checkDebridCache(_ releases: [AddonRelease]) async {
+    private func checkDebridCache(_ releases: [AddonRelease], generation started: Int) async {
         guard settings.checkDebridCache, settings.debrid.canCheckCache, hasDebrid else { return }
         let hashes = Set(releases.filter(\.isDebrid).compactMap(\.contentHash)).filter { debridCached[$0] == nil }
         guard !hashes.isEmpty else { return }
-        guard let cached = await DebridCacheCheck.cached(Array(hashes), service: settings.debrid, key: debridKey,
-                                                         client: client, timeout: 3) else { return }
+        let key = debridKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !key.isEmpty else { return }
+        guard let cached = await DebridCacheCheck.cached(Array(hashes), service: settings.debrid, key: key,
+                                                         client: client, timeout: 3),
+              started == generation else { return }
         for hash in hashes { debridCached[hash] = cached.contains(hash) }
     }
 

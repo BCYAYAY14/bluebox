@@ -1,218 +1,6 @@
 {
   "sourceLanguage": "en",
   "strings": {
-    "%@ next time Bluebox opens": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ beim nächsten Öffnen von Bluebox"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ la próxima vez que se abra Bluebox"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ à la prochaine ouverture de Bluebox"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ alla prossima apertura di Bluebox"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "次回Blueboxを開いたときに%@"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "다음에 Bluebox를 열 때 %@"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ na próxima vez que o Bluebox abrir"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "下次打开 Bluebox 时使用%@"
-          }
-        }
-      }
-    },
-    "1 change hasn't uploaded": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "1 Änderung wurde nicht hochgeladen"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "1 cambio no se ha subido"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "1 modification n’a pas été envoyée"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "1 modifica non è stata caricata"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "1件の変更がアップロードされていません"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "변경 사항 1개가 업로드되지 않음"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "1 alteração não foi enviada"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "有 1 项更改尚未上传"
-          }
-        }
-      }
-    },
-    "1 day left": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Noch 1 Tag"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Queda 1 día"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "1 jour restant"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Manca 1 giorno"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "残り1日"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "1일 남음"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Falta 1 dia"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "剩余 1 天"
-          }
-        }
-      }
-    },
-    "A Bluebox server": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ein Bluebox-Server"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Un servidor de Bluebox"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Un serveur Bluebox"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Un server Bluebox"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Blueboxサーバ"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bluebox 서버"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Um servidor Bluebox"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "一台 Bluebox 服务器"
-          }
-        }
-      }
-    },
     "A code works only with a Bluebox server set up in Settings › Account & Sync. Ask for the link instead.": {
       "extractionState": "manual",
       "localizations": {
@@ -3340,59 +3128,6 @@
         }
       }
     },
-    "Add an OpenSubtitles API key above to search automatically.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Füge oben einen OpenSubtitles-API-Schlüssel hinzu, um automatisch zu suchen."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Añade arriba una clave de API de OpenSubtitles para buscar automáticamente."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ajoutez une clé API OpenSubtitles ci-dessus pour rechercher automatiquement."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aggiungi sopra una chiave API di OpenSubtitles per cercare automaticamente."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "自動検索するには、上でOpenSubtitlesのAPIキーを追加してください。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "자동으로 검색하려면 위에 OpenSubtitles API 키를 추가하세요."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Adicione uma chave de API do OpenSubtitles acima para buscar automaticamente."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "请在上方添加 OpenSubtitles API 密钥以自动搜索。"
-          }
-        }
-      }
-    },
     "Add by Link": {
       "extractionState": "manual",
       "localizations": {
@@ -4396,59 +4131,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "已添加到“我的列表”"
-          }
-        }
-      }
-    },
-    "Added to My Sources": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zu „Meine Quellen“ hinzugefügt"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Añadido a Mis fuentes"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ajouté à Mes sources"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aggiunto a Le mie fonti"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "マイソースに追加しました"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "내 소스에 추가됨"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Adicionado às Minhas Fontes"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已添加到“我的片源”"
           }
         }
       }
@@ -5831,59 +5513,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "始终"
-          }
-        }
-      }
-    },
-    "Always Open in Infuse": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Immer in Infuse öffnen"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Abrir siempre en Infuse"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Toujours ouvrir dans Infuse"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Apri sempre in Infuse"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "常にInfuseで開く"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "항상 Infuse에서 열기"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sempre Abrir no Infuse"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "始终在 Infuse 中打开"
           }
         }
       }
@@ -7951,59 +7580,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "使用 VLC 播放视频（MKV 和大多数种子）时，音频延迟才有效。此视频使用 AVPlayer 播放。"
-          }
-        }
-      }
-    },
-    "Audio track": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Audiospur"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pista de audio"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Piste audio"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Traccia audio"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "オーディオトラック"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "오디오 트랙"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Faixa de áudio"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "音轨"
           }
         }
       }
@@ -10658,6 +10234,10 @@
         }
       }
     },
+    "Bluebox diagnostics": {
+      "extractionState": "manual",
+      "localizations": {}
+    },
     "Bluebox forgets its sign-in. To add it again, you'll need to sign in to Plex.": {
       "extractionState": "manual",
       "localizations": {
@@ -12248,59 +11828,6 @@
         }
       }
     },
-    "Buffered ahead": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vorausgepuffert"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Almacenado por adelantado"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mis en mémoire tampon"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Buffer in anticipo"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "先読みバッファ"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "미리 버퍼링됨"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Buffer à frente"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已提前缓冲"
-          }
-        }
-      }
-    },
     "Buffering": {
       "extractionState": "manual",
       "localizations": {
@@ -12936,6 +12463,10 @@
           }
         }
       }
+    },
+    "Caminandes: Llamigos": {
+      "extractionState": "manual",
+      "localizations": {}
     },
     "Can't Play": {
       "extractionState": "manual",
@@ -13785,59 +13316,6 @@
         }
       }
     },
-    "Catalog from Cinemeta, Stremio's free catalog. Add a TMDB token in Settings › Catalog for cast pages, more artwork and fuller details.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Katalog von Cinemeta, dem kostenlosen Katalog von Stremio. Füge in Einstellungen › Katalog ein TMDB-Token hinzu für Besetzungsseiten, mehr Artwork und ausführlichere Details."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Catálogo de Cinemeta, el catálogo gratuito de Stremio. Añade un token de TMDB en Ajustes › Catálogo para ver páginas del reparto, más carátulas y detalles más completos."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Catalogue de Cinemeta, le catalogue gratuit de Stremio. Ajoutez un jeton TMDB dans Réglages › Catalogue pour les pages de distribution, plus d’illustrations et des détails plus complets."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Catalogo da Cinemeta, il catalogo gratuito di Stremio. Aggiungi un token TMDB in Impostazioni › Catalogo per pagine del cast, più locandine e dettagli più completi."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "カタログはStremioの無料カタログCinemetaを使用しています。キャストページ、アートワーク、詳細情報を利用するには、「設定 › カタログ」でTMDBトークンを追加してください。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Stremio의 무료 카탈로그인 Cinemeta의 카탈로그입니다. 출연진 페이지, 더 많은 아트워크, 자세한 정보를 보려면 설정 › 카탈로그에서 TMDB 토큰을 추가하세요."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Catálogo do Cinemeta, o catálogo gratuito do Stremio. Adicione um token do TMDB em Ajustes › Catálogo para ter páginas de elenco, mais arte e detalhes completos."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "目录来自 Stremio 的免费目录 Cinemeta。在“设置”›“目录”中添加 TMDB 令牌，可获得演员页面、更多海报图和更完整的详情。"
-          }
-        }
-      }
-    },
     "Catalogs only": {
       "extractionState": "manual",
       "localizations": {
@@ -14364,59 +13842,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "更改服务器"
-          }
-        }
-      }
-    },
-    "Change for this party": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Für diese Party ändern"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cambiar para esta fiesta"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Modifier pour cette soirée"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cambia per questo party"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "このパーティ用に変更"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "이 파티에서만 변경"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Alterar para esta festa"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "为此派对更改"
           }
         }
       }
@@ -15693,59 +15118,6 @@
         }
       }
     },
-    "Checking…": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wird geprüft …"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Comprobando…"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vérification…"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Verifica in corso…"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "確認中…"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "확인 중…"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Verificando…"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在检查…"
-          }
-        }
-      }
-    },
     "Choose Another Release": {
       "extractionState": "manual",
       "localizations": {
@@ -15795,59 +15167,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "选择其他资源"
-          }
-        }
-      }
-    },
-    "Choose Real-Debrid, Premiumize or TorBox and add its API key in Settings › Sources to browse what's in your cloud.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wähle Real-Debrid, Premiumize oder TorBox und füge den API-Schlüssel unter Einstellungen › Quellen hinzu, um zu sehen, was in deiner Cloud liegt."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Elige Real-Debrid, Premiumize o TorBox y añade su clave de API en Ajustes › Fuentes para explorar lo que hay en tu nube."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Choisissez Real-Debrid, Premiumize ou TorBox et ajoutez sa clé API dans Réglages › Sources pour parcourir le contenu de votre cloud."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Scegli Real-Debrid, Premiumize o TorBox e aggiungi la sua chiave API in Impostazioni › Fonti per sfogliare il contenuto del tuo cloud."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Real-Debrid、Premiumize、またはTorBoxを選び、「設定 › ソース」でAPIキーを追加すると、クラウド内のファイルを閲覧できます。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Real-Debrid, Premiumize 또는 TorBox를 선택하고 설정 › 소스에서 API 키를 추가하면 클라우드의 콘텐츠를 탐색할 수 있습니다."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Escolha Real-Debrid, Premiumize ou TorBox e adicione a chave de API em Ajustes › Fontes para explorar o que está na sua nuvem."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "选择 Real-Debrid、Premiumize 或 TorBox，并在“设置”›“片源”中添加其 API 密钥，即可浏览你云端的内容。"
           }
         }
       }
@@ -16117,59 +15436,6 @@
         }
       }
     },
-    "Choose a debrid service and add its API key in Settings › Sources to browse what's in your cloud.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wähle einen Debrid-Dienst und füge seinen API-Schlüssel unter „Einstellungen › Quellen“ hinzu, um deine Cloud zu durchsuchen."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Elige un servicio debrid y añade su clave de API en Ajustes › Fuentes para ver lo que hay en tu nube."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Choisissez un service debrid et ajoutez sa clé d’API dans Réglages › Sources pour parcourir votre cloud."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Scegli un servizio debrid e aggiungi la sua chiave API in Impostazioni › Fonti per sfogliare il tuo cloud."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "デブリッドサービスを選び、「設定」›「ソース」でAPIキーを追加すると、クラウドの中身を表示できます。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "디브리드 서비스를 선택하고 설정 › 소스에서 API 키를 추가하면 클라우드에 있는 항목을 둘러볼 수 있습니다."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Escolha um serviço debrid e adicione a chave de API em Ajustes › Fontes para ver o que há na sua nuvem."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "选择一个 Debrid 服务，并在“设置 › 来源”中添加其 API 密钥，即可浏览云端内容。"
-          }
-        }
-      }
-    },
     "Choose a debrid service and add its API key in Settings › Torrents & Debrid to browse what's in your cloud.": {
       "extractionState": "manual",
       "localizations": {
@@ -16223,55 +15489,55 @@
         }
       }
     },
-    "Choose a subtitle language in Languages first; automatic search looks for it.": {
+    "Choose…": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wähle zuerst unter „Sprachen“ eine Untertitelsprache; die automatische Suche sucht danach."
+            "value": "Auswählen…"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Elige primero un idioma de subtítulos en Idiomas; la búsqueda automática lo usa."
+            "value": "Elegir…"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Choisissez d’abord une langue de sous-titres dans Langues ; la recherche automatique la cherchera."
+            "value": "Choisir…"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Scegli prima una lingua dei sottotitoli in Lingue; la ricerca automatica la usa."
+            "value": "Scegli…"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "先に「言語」で字幕の言語を選択してください。自動検索ではその言語を探します。"
+            "value": "選択…"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "먼저 언어에서 자막 언어를 선택하세요. 자동 검색에서 해당 언어를 찾습니다."
+            "value": "선택…"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Escolha primeiro um idioma de legenda em Idiomas; a busca automática procura por ele."
+            "value": "Escolher…"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "请先在“语言”中选择字幕语言；自动搜索会查找该语言。"
+            "value": "选择…"
           }
         }
       }
@@ -16696,6 +15962,59 @@
           "stringUnit": {
             "state": "translated",
             "value": "清除已下载的字幕"
+          }
+        }
+      }
+    },
+    "Clear Failed": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fehlgeschlagene entfernen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Borrar fallidas"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Effacer les échecs"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancella falliti"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "失敗を削除"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "실패 항목 지우기"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Limpar falhas"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清除失败项"
           }
         }
       }
@@ -17385,6 +16704,59 @@
           "stringUnit": {
             "state": "translated",
             "value": "要清除搜索记录吗？"
+          }
+        }
+      }
+    },
+    "Clear the filter to see all results.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entferne den Filter, um alle Ergebnisse zu sehen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Borra el filtro para ver todos los resultados."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Effacez le filtre pour voir tous les résultats."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rimuovi il filtro per vedere tutti i risultati."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "すべての結果を表示するにはフィルターを解除してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "모든 결과를 보려면 필터를 지우세요."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Limpe o filtro para ver todos os resultados."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清除筛选条件以查看所有结果。"
           }
         }
       }
@@ -18131,6 +17503,10 @@
         }
       }
     },
+    "Coffee Run": {
+      "extractionState": "manual",
+      "localizations": {}
+    },
     "Collections need the internet.": {
       "extractionState": "manual",
       "localizations": {
@@ -18657,59 +18033,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "社区"
-          }
-        }
-      }
-    },
-    "Community Intro Timestamps": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Community-Intro-Zeitmarken"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Marcas de tiempo de intros de la comunidad"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Repères d’intro de la communauté"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Timestamp delle intro della community"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "コミュニティのイントロタイムスタンプ"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "커뮤니티 인트로 타임스탬프"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Marcações de Intro da Comunidade"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "社区片头时间戳"
           }
         }
       }
@@ -20251,6 +19574,10 @@
         }
       }
     },
+    "Cosmos Laundromat": {
+      "extractionState": "manual",
+      "localizations": {}
+    },
     "Couldn't add back to My List": {
       "extractionState": "manual",
       "localizations": {
@@ -20887,59 +20214,6 @@
         }
       }
     },
-    "Couldn't load %@": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ konnte nicht geladen werden"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No se pudo cargar %@"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Impossible de charger %@"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Impossibile caricare %@"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@を読み込めませんでした"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@을(를) 불러올 수 없음"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Não foi possível carregar %@"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "无法加载%@"
-          }
-        }
-      }
-    },
     "Couldn't load Coming Soon": {
       "extractionState": "manual",
       "localizations": {
@@ -21572,59 +20846,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "无法标记为已观看"
-          }
-        }
-      }
-    },
-    "Couldn't open Infuse": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Infuse konnte nicht geöffnet werden"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No se pudo abrir Infuse"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Impossible d’ouvrir Infuse"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Impossibile aprire Infuse"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Infuseを開けませんでした"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Infuse를 열 수 없음"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Não foi possível abrir o Infuse"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "无法打开 Infuse"
           }
         }
       }
@@ -24173,59 +23394,6 @@
         }
       }
     },
-    "Data rate": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Datenrate"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Velocidad de datos"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Débit de données"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Velocità dati"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "データレート"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "데이터 전송률"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Taxa de dados"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "数据速率"
-          }
-        }
-      }
-    },
     "Data used on mobile data starts again from zero.": {
       "extractionState": "manual",
       "localizations": {
@@ -24911,112 +24079,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "来自附加组件的 Debrid 链接"
-          }
-        }
-      }
-    },
-    "Debrid links, direct links, torrents and downloads open in Infuse. For torrents and downloads, Bluebox keeps running in the background to serve the video, until Infuse has left it alone for 15 minutes.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Debrid-Links, direkte Links, Torrents und Downloads öffnen sich in Infuse. Bei Torrents und Downloads läuft Bluebox im Hintergrund weiter, um das Video bereitzustellen, bis Infuse es 15 Minuten lang nicht mehr nutzt."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Los enlaces debrid, los enlaces directos, los torrents y las descargas se abren en Infuse. Para torrents y descargas, Bluebox sigue ejecutándose en segundo plano para servir el video, hasta que Infuse lo deja de usar durante 15 minutos."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Les liens debrid, liens directs, torrents et téléchargements s’ouvrent dans Infuse. Pour les torrents et téléchargements, Bluebox continue de tourner en arrière-plan pour diffuser la vidéo, jusqu’à ce qu’Infuse n’y touche plus pendant 15 minutes."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "I link debrid, i link diretti, i torrent e i download si aprono in Infuse. Per torrent e download, Bluebox resta in esecuzione in background per trasmettere il video, finché Infuse non lo lascia inutilizzato per 15 minuti."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "デブリッドリンク、直接リンク、トレント、ダウンロードはInfuseで開きます。トレントとダウンロードでは、Infuseが15分間操作されなくなるまで、Blueboxがバックグラウンドで動作を続けてビデオを配信します。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "디브리드 링크, 직접 링크, 토렌트, 다운로드가 Infuse에서 열립니다. 토렌트와 다운로드의 경우 Infuse가 15분 동안 사용하지 않을 때까지 Bluebox가 백그라운드에서 계속 실행되어 비디오를 제공합니다."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Links debrid, links diretos, torrents e downloads abrem no Infuse. Para torrents e downloads, o Bluebox continua em segundo plano para transmitir o vídeo, até o Infuse ficar 15 minutos sem usá-lo."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Debrid 链接、直接链接、种子和下载内容将在 Infuse 中打开。对于种子和下载内容，Bluebox 会在后台持续运行以提供视频，直到 Infuse 闲置 15 分钟为止。"
-          }
-        }
-      }
-    },
-    "Debrid links, direct links, torrents and downloads open in Infuse; Bluebox keeps serving torrents while Infuse plays them.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Debrid-Links, direkte Links, Torrents und Downloads öffnen sich in Infuse; Bluebox liefert Torrents weiter aus, solange Infuse sie abspielt."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Los enlaces debrid, los enlaces directos, los torrents y las descargas se abren en Infuse; Bluebox sigue sirviendo torrents mientras Infuse los reproduce."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Les liens debrid, liens directs, torrents et téléchargements s’ouvrent dans Infuse ; Bluebox continue de diffuser les torrents tant qu’Infuse les lit."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "I link debrid, i link diretti, i torrent e i download si aprono in Infuse; Bluebox continua a servire i torrent mentre Infuse li riproduce."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "デブリッドリンク、直接リンク、トレント、ダウンロードはInfuseで開きます。Infuseがトレントを再生している間、Blueboxは配信を続けます。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "디브리드 링크, 직접 링크, 토렌트, 다운로드가 Infuse에서 열리며, Infuse가 재생하는 동안 Bluebox가 토렌트를 계속 제공합니다."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Links debrid, links diretos, torrents e downloads abrem no Infuse; o Bluebox continua servindo os torrents enquanto o Infuse os reproduz."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Debrid 链接、直接链接、种子和下载内容将在 Infuse 中打开；Infuse 播放种子时，Bluebox 会持续提供服务。"
           }
         }
       }
@@ -26713,112 +25775,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "对白增强"
-          }
-        }
-      }
-    },
-    "Dialogue Boost lifts speech; Night Mode evens out loud and quiet scenes. You can also change these for each video in the player's Tools. The audio language is each profile's, in Languages.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Die Dialogverstärkung hebt Sprache an; der Nachtmodus gleicht laute und leise Szenen aus. Du kannst beides auch für jedes Video in den Werkzeugen des Players ändern. Die Tonsprache gehört zum Profil, unter „Sprachen“."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "«Realce de diálogos» eleva las voces; «Modo noche» equilibra las escenas fuertes y las silenciosas. También puedes cambiarlos para cada video en las Herramientas del reproductor. El idioma del audio es el de cada perfil, en Idiomas."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Le renforcement des dialogues met la voix en avant ; le mode nuit égalise les scènes fortes et calmes. Vous pouvez aussi les modifier pour chaque vidéo dans les Outils du lecteur. La langue audio est celle de chaque profil, dans Langues."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Potenzia dialoghi esalta il parlato; Modalità notte uniforma le scene rumorose e quelle silenziose. Puoi modificarli anche per ogni video dagli Strumenti del lettore. La lingua audio è quella di ogni profilo, in Lingue."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "「ダイアログブースト」は声を聞き取りやすくし、「ナイトモード」は大きな音と小さな音の差をならします。ビデオごとの変更は、プレーヤーの「ツール」でも行えます。オーディオ言語はプロフィールごとに「言語」で設定します。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "대사 강화는 음성을 높이고, 야간 모드는 큰 소리와 작은 소리를 고르게 합니다. 플레이어의 도구에서 비디오별로 변경할 수도 있습니다. 오디오 언어는 프로필별로 언어에서 설정합니다."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "O Reforço de Diálogo realça a fala; o Modo Noturno equilibra cenas altas e baixas. Você também pode alterar isso para cada vídeo nas Ferramentas do player. O idioma do áudio é de cada perfil, em Idiomas."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "“对白增强”会提升人声；“夜间模式”会平衡响亮和安静场景的音量。你也可以在播放器的“工具”中为每个视频更改。音频语言按个人资料设置，位于“语言”中。"
-          }
-        }
-      }
-    },
-    "Dialogue Boost lifts speech; Night Mode evens out loud and quiet scenes. You can also change these for each video in the player's Tools. The audio language is each profile's, on the Language page.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dialogverstärkung hebt Sprache hervor; der Nachtmodus gleicht laute und leise Szenen an. Du kannst beides auch für jedes Video in den Werkzeugen des Players ändern. Die Audiosprache gehört zu jedem Profil, auf der Seite „Sprache“."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Realzar diálogos sube las voces; el modo nocturno iguala las escenas fuertes y suaves. También puedes cambiarlos para cada vídeo en Herramientas del reproductor. El idioma del audio es de cada perfil, en la página Idioma."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Le renfort des dialogues met en avant les voix ; le mode nuit égalise les scènes fortes et calmes. Vous pouvez aussi les modifier pour chaque vidéo dans les Outils du lecteur. La langue audio est propre à chaque profil, sur la page Langue."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Potenzia dialoghi mette in risalto le voci; la modalità notte uniforma le scene forti e quelle silenziose. Puoi cambiarli anche per ogni video negli Strumenti del player. La lingua audio è di ciascun profilo, nella pagina Lingua."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ダイアログブーストは声を聞き取りやすくし、ナイトモードは大きな場面と静かな場面の音量差をならします。プレーヤーのツールでビデオごとに変更することもできます。音声の言語はプロファイルごとで、「言語」ページにあります。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "대사 강조는 목소리를 키우고, 야간 모드는 큰 장면과 조용한 장면의 차이를 줄입니다. 플레이어의 도구에서 동영상마다 바꿀 수도 있습니다. 오디오 언어는 프로필마다 다르며 언어 페이지에 있습니다."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Realçar diálogos destaca as falas; o modo noturno equilibra cenas altas e baixas. Você também pode mudá-los em cada vídeo nas Ferramentas do player. O idioma do áudio é de cada perfil, na página Idioma."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "对白增强让人声更清晰；夜间模式平衡响亮和安静的场景。你也可以在播放器的“工具”中为每个视频单独更改。音频语言属于每个个人资料，在“语言”页面中设置。"
           }
         }
       }
@@ -31222,59 +30178,6 @@
         }
       }
     },
-    "Dropped frames": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ausgelassene Frames"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Fotogramas perdidos"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Images perdues"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Fotogrammi persi"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ドロップしたフレーム"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "드롭된 프레임"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Quadros perdidos"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "丢帧"
-          }
-        }
-      }
-    },
     "Dynamic range": {
       "extractionState": "manual",
       "localizations": {
@@ -32017,6 +30920,10 @@
         }
       }
     },
+    "Emby": {
+      "extractionState": "manual",
+      "localizations": {}
+    },
     "Empty": {
       "extractionState": "manual",
       "localizations": {
@@ -32119,6 +31026,59 @@
           "stringUnit": {
             "state": "translated",
             "value": "为所有人结束派对"
+          }
+        }
+      }
+    },
+    "End Party for Everyone?": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Party für alle beenden?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Terminar la fiesta para todos?"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Terminer la soirée pour tout le monde ?"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Terminare il party per tutti?"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全員のパーティを終了しますか？"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "모든 사람의 파티를 종료할까요?"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Encerrar a festa para todos?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "为所有人结束派对？"
           }
         }
       }
@@ -33085,6 +32045,10 @@
         }
       }
     },
+    "Errors: none": {
+      "extractionState": "manual",
+      "localizations": {}
+    },
     "Esc": {
       "extractionState": "manual",
       "localizations": {
@@ -33403,6 +32367,59 @@
           "stringUnit": {
             "state": "translated",
             "value": "所有已保存的剧集都会从此设备移除。你可以稍后重新下载。"
+          }
+        }
+      }
+    },
+    "Everyone in the party will be disconnected.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle in der Party werden getrennt."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todos en la fiesta serán desconectados."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tous les participants seront déconnectés."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tutti i partecipanti verranno disconnessi."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "パーティの全員が切断されます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "파티의 모든 참가자 연결이 끊어집니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todos na festa serão desconectados."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "派对中的所有人都将断开连接。"
           }
         }
       }
@@ -35262,6 +34279,59 @@
         }
       }
     },
+    "Filter by release name…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nach Release-Namen filtern…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filtrar por nombre de versión…"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filtrer par nom de version…"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filtra per nome release…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "リリース名で絞り込み…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "릴리스 이름으로 필터…"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filtrar por nome da versão…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按发布名称筛选…"
+          }
+        }
+      }
+    },
     "Filters": {
       "extractionState": "manual",
       "localizations": {
@@ -36848,59 +35918,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "用于跳过按钮和左、右箭头键。"
-          }
-        }
-      }
-    },
-    "For the skip buttons, and the arrow keys on a keyboard.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Für die Sprungtasten und die Pfeiltasten einer Tastatur."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Para los botones de omitir y las teclas de flecha del teclado."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pour les boutons de saut et les touches fléchées d’un clavier."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Per i pulsanti di salto e i tasti freccia della tastiera."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "スキップボタンとキーボードの矢印キー用です。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "건너뛰기 버튼과 키보드의 화살표 키용입니다."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Para os botões de pular e as teclas de seta de um teclado."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "用于跳过按钮和键盘上的箭头键。"
           }
         }
       }
@@ -38760,6 +37777,59 @@
         }
       }
     },
+    "Go to Title": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zum Titel"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ir al título"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aller au titre"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vai al titolo"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "タイトルへ移動"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "제목으로 이동"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ir para o título"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "前往影片详情"
+          }
+        }
+      }
+    },
     "Go to…": {
       "extractionState": "manual",
       "localizations": {
@@ -39074,59 +38144,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "接力测试"
-          }
-        }
-      }
-    },
-    "Handoff offers what's playing to your other Apple devices, to pick up where you are.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Handoff bietet deinen anderen Apple-Geräten an, was gerade läuft, damit du dort weitermachen kannst."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Handoff ofrece lo que se está reproduciendo a tus otros dispositivos Apple, para continuar donde estés."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Handoff propose le contenu en cours de lecture à vos autres appareils Apple, pour reprendre là où vous en êtes."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Handoff propone ciò che stai riproducendo agli altri dispositivi Apple, per riprendere da dove sei."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Handoffは、再生中の内容を他のAppleデバイスに提示し、続きをすぐに再生できるようにします。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Handoff는 재생 중인 콘텐츠를 다른 Apple 기기에 제안하여 이어서 볼 수 있게 합니다."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "O Handoff oferece o que está tocando aos seus outros dispositivos Apple, para continuar de onde você está."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "“接力”会将正在播放的内容提供给你的其他 Apple 设备，让你从当前位置继续。"
           }
         }
       }
@@ -40611,59 +39628,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "下载的工作方式"
-          }
-        }
-      }
-    },
-    "How long Up Next counts down before the next episode. Whether it plays on is each profile's choice, in its Playback.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wie lange „Als Nächstes“ vor der nächsten Folge herunterzählt. Ob sie weiterläuft, entscheidet jedes Profil selbst, unter „Wiedergabe“."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cuánto cuenta atrás «Siguiente» antes del próximo episodio. Que continúe o no es decisión de cada perfil, en su Reproducción."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Durée du compte à rebours de « À suivre » avant le prochain épisode. La lecture de la suite est un choix propre à chaque profil, dans sa Lecture."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Per quanto tempo Prossimo episodio conta alla rovescia prima dell’episodio successivo. Se prosegue è una scelta di ogni profilo, in Riproduzione."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "次のエピソードまでの「次の作品」のカウントダウン時間。続けて再生するかどうかは、プロフィールごとの「再生」で設定します。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "다음 에피소드 전에 다음 화면이 카운트다운하는 시간입니다. 이어서 재생할지 여부는 프로필의 재생 설정에서 선택합니다."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Quanto tempo o Próximo Episódio faz a contagem regressiva antes do seguinte. Reproduzi-lo em seguida é escolha de cada perfil, em Reprodução."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "“即将播放”在播放下一集前倒数的时长。是否继续播放由每个个人资料在其“播放”中决定。"
           }
         }
       }
@@ -42735,58 +41699,9 @@
         }
       }
     },
-    "Join": {
+    "Jellyfin": {
       "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Beitreten"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Unirse"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Rejoindre"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Unisciti"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "参加"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "참여"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Entrar"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "加入"
-          }
-        }
-      }
+      "localizations": {}
     },
     "Join Party": {
       "extractionState": "manual",
@@ -44113,59 +43028,6 @@
         }
       }
     },
-    "Kids profile": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kinderprofil"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Perfil infantil"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Profil enfant"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Profilo bambini"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "キッズ用プロフィール"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "키즈 프로필"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Perfil infantil"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "儿童个人资料"
-          }
-        }
-      }
-    },
     "Kids profiles show titles rated 7+ or under, and family titles where there's no rating.": {
       "extractionState": "manual",
       "localizations": {
@@ -44321,59 +43183,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "代表作"
-          }
-        }
-      }
-    },
-    "Language": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sprache"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Idioma"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Langue"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Lingua"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "言語"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "언어"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Idioma"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "语言"
           }
         }
       }
@@ -46395,6 +45204,59 @@
     "Living Room Mac": {
       "extractionState": "manual",
       "localizations": {}
+    },
+    "Load More Results": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mehr Ergebnisse laden"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cargar más resultados"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Charger plus de résultats"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Carica altri risultati"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "さらに読み込む"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "결과 더 불러오기"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Carregar mais resultados"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "加载更多结果"
+          }
+        }
+      }
     },
     "Loading": {
       "extractionState": "manual",
@@ -49576,59 +48438,6 @@
         }
       }
     },
-    "Mono": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mono"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mono"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mono"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mono"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "モノラル"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "모노"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mono"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "单声道"
-          }
-        }
-      }
-    },
     "More": {
       "extractionState": "manual",
       "localizations": {
@@ -49943,59 +48752,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "同时下载更多可更快完成队列，但会分摊带宽。"
-          }
-        }
-      }
-    },
-    "More at once finishes a queue sooner but splits your bandwidth. With Wi‑Fi Only, downloads wait for Wi‑Fi instead of using mobile data.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mehr gleichzeitig beendet eine Warteschlange früher, teilt aber deine Bandbreite auf. Mit „Nur WLAN“ warten Downloads auf WLAN, statt mobile Daten zu nutzen."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Más a la vez termina antes una cola, pero reparte tu ancho de banda. Con «Solo Wi‑Fi», las descargas esperan a una red Wi‑Fi en lugar de usar datos móviles."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Plus de téléchargements simultanés termine la file plus vite mais répartit votre bande passante. Avec « Wi‑Fi uniquement », les téléchargements attendent le Wi‑Fi au lieu d’utiliser les données mobiles."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Più download contemporanei finiscono prima la coda ma dividono la banda. Con solo Wi‑Fi, i download attendono il Wi‑Fi invece di usare la rete cellulare."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "同時に多く実行するとキューは早く終わりますが、帯域が分割されます。「Wi‑Fiのみ」では、ダウンロードはモバイルデータ通信を使わずWi‑Fiを待ちます。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "한 번에 더 많이 받으면 대기열이 빨리 끝나지만 대역폭이 나뉩니다. Wi‑Fi 전용인 경우 다운로드는 모바일 데이터를 사용하지 않고 Wi‑Fi를 기다립니다."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mais ao mesmo tempo termina uma fila mais cedo, mas divide sua banda. Com Somente Wi‑Fi, os downloads esperam pelo Wi‑Fi em vez de usar dados móveis."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "同时下载更多可更快完成队列，但会分摊带宽。选择“仅无线局域网”时，下载会等待无线局域网，而不使用移动数据。"
           }
         }
       }
@@ -51268,112 +50024,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "此派对中的名字"
-          }
-        }
-      }
-    },
-    "Needs an API key": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Braucht einen API-Schlüssel"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Necesita una clave de API"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nécessite une clé API"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Richiede una chiave API"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "APIキーが必要です"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "API 키 필요"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Requer uma chave de API"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "需要 API 密钥"
-          }
-        }
-      }
-    },
-    "Needs the API key above": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Braucht den API-Schlüssel oben"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Necesita la clave de API de arriba"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nécessite la clé API ci-dessus"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Richiede la chiave API sopra"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "上のAPIキーが必要です"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "위의 API 키 필요"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Requer a chave de API acima"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "需要上方的 API 密钥"
           }
         }
       }
@@ -53604,6 +52254,59 @@
         }
       }
     },
+    "No matching subtitles": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine passenden Untertitel"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No hay subtítulos coincidentes"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucun sous-titre correspondant"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nessun sottotitolo corrispondente"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一致する字幕がありません"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "일치하는 자막 없음"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nenhuma legenda correspondente"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有匹配的字幕"
+          }
+        }
+      }
+    },
     "No media sources": {
       "extractionState": "manual",
       "localizations": {
@@ -53918,59 +52621,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "没有资源"
-          }
-        }
-      }
-    },
-    "No results for “%@”": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Keine Ergebnisse für „%@“"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sin resultados para «%@»"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aucun résultat pour « %@ »"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nessun risultato per “%@”"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "「%@」に一致する結果はありません"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "“%@”에 대한 결과 없음"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nenhum resultado para “%@”"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "没有「%@」的结果"
           }
         }
       }
@@ -56466,55 +55116,55 @@
         }
       }
     },
-    "Nothing Playing on Your Mac": {
+    "Nothing arrived for 5 minutes, so Bluebox stopped to save battery.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Auf deinem Mac läuft nichts"
+            "value": "5 Minuten lang kam nichts an, daher hat Bluebox gestoppt, um Akku zu sparen."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nada en reproducción en tu Mac"
+            "value": "No llegó nada durante 5 minutos, así que Bluebox se detuvo para ahorrar batería."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Rien en lecture sur votre Mac"
+            "value": "Aucune donnée n'est arrivée pendant 5 minutes ; Bluebox s'est arrêté pour économiser la batterie."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nessun contenuto in riproduzione sul tuo Mac"
+            "value": "Nessun dato ricevuto per 5 minuti, quindi Bluebox si è fermato per risparmiare batteria."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Macで再生中のものはありません"
+            "value": "5分間データが届かなかったため、バッテリー節約のためBlueboxを停止しました。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mac에서 재생 중인 콘텐츠 없음"
+            "value": "5분 동안 데이터가 수신되지 않아 배터리 절약을 위해 Bluebox가 중지되었습니다."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nada Tocando no Seu Mac"
+            "value": "Nada chegou por 5 minutos, então o Bluebox parou para economizar bateria."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "你的 Mac 上没有播放内容"
+            "value": "5 分钟内未收到任何数据，Bluebox 已停止以节省电量。"
           }
         }
       }
@@ -56939,59 +55589,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "没有已隐藏的内容。在海报上选择“不感兴趣”可将其从主页中隐藏。"
-          }
-        }
-      }
-    },
-    "Nothing in Settings matches “%@”.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "In den Einstellungen passt nichts zu „%@“."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nada en Ajustes coincide con «%@»."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Rien dans les réglages ne correspond à « %@ »."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nessun risultato in Impostazioni per “%@”."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "「%@」に一致する項目は設定にありません。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "설정에서 “%@”와(과) 일치하는 항목이 없습니다."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nada em Ajustes corresponde a “%@”."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "“设置”中没有与「%@」匹配的内容。"
           }
         }
       }
@@ -58639,59 +57236,6 @@
         }
       }
     },
-    "Offer to Generate When a Video Has None": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Erzeugen anbieten, wenn ein Video keine hat"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ofrecer generarlos cuando un vídeo no tenga"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Proposer d’en générer quand une vidéo n’en a pas"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Proponi di generarli quando un video non ne ha"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "字幕がないビデオで生成を提案"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "자막이 없는 비디오에서 생성 제안"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Oferecer Gerar Quando um Vídeo Não Tiver"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "视频没有字幕时提供生成"
-          }
-        }
-      }
-    },
     "Offers to control what's playing on your other devices, over your own Supabase project.": {
       "extractionState": "manual",
       "localizations": {
@@ -59381,59 +57925,6 @@
         }
       }
     },
-    "On · signed in": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ein · angemeldet"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Activado · sesión iniciada"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Activé · connecté"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sì · accesso effettuato"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "オン · サインイン済み"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "켬 · 로그인됨"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ativado · conectado"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "开 · 已登录"
-          }
-        }
-      }
-    },
     "One script makes the tables and the rules that keep each account's data private.": {
       "extractionState": "manual",
       "localizations": {
@@ -59854,59 +58345,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "移动数据下仅播放 Debrid 链接；点对点会使用更多流量并上传数据。"
-          }
-        }
-      }
-    },
-    "Only for %@": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nur für %@"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Solo para %@"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Uniquement pour %@"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Solo per %@"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@のみ"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ 전용"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Somente para %@"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "仅限%@"
           }
         }
       }
@@ -60494,59 +58932,6 @@
         }
       }
     },
-    "Open Bluebox on your Mac, with Allow Remote Control on in Settings › Privacy.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Öffne Bluebox auf deinem Mac und schalte „Fernsteuerung erlauben“ unter „Einstellungen › Datenschutz“ ein."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Abre Bluebox en tu Mac, con Permitir control remoto activado en Ajustes › Privacidad."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ouvrez Bluebox sur votre Mac, avec Autoriser le contrôle à distance activé dans Réglages › Confidentialité."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Apri Bluebox sul Mac, con Consenti controllo remoto attivo in Impostazioni › Privacy."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "MacでBlueboxを開き、「設定」›「プライバシー」で「リモート操作を許可」をオンにしてください。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mac에서 Bluebox를 열고 설정 › 개인정보 보호에서 원격 제어 허용을 켜세요."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Abra o Bluebox no Mac, com Permitir controle remoto ativado em Ajustes › Privacidade."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "在 Mac 上打开 Bluebox，并在“设置 › 隐私”中开启“允许远程控制”。"
-          }
-        }
-      }
-    },
     "Open Downloads": {
       "extractionState": "manual",
       "localizations": {
@@ -60596,59 +58981,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "打开“下载”"
-          }
-        }
-      }
-    },
-    "Open Downloads to delete them. Diagnostics are cleared in Advanced.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Öffne „Downloads“, um sie zu löschen. Diagnosedaten werden unter „Erweitert“ gelöscht."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Abre Descargas para eliminarlas. Los diagnósticos se borran en Avanzado."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ouvrez Téléchargements pour les supprimer. Les diagnostics s’effacent dans Avancé."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Apri Download per eliminarli. La diagnostica si cancella in Avanzate."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ダウンロードを開いて削除します。診断は「詳細設定」で消去します。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "다운로드를 열어 삭제하세요. 진단 정보는 고급에서 지울 수 있습니다."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Abra Downloads para apagá-los. Os diagnósticos são limpos em Avançado."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "打开“下载”以删除它们。诊断信息可在“高级”中清除。"
           }
         }
       }
@@ -61395,55 +59727,55 @@
         }
       }
     },
-    "Open in Infuse": {
+    "Open in YouTube": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "In Infuse öffnen"
+            "value": "In YouTube öffnen"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Abrir en Infuse"
+            "value": "Abrir en YouTube"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ouvrir dans Infuse"
+            "value": "Ouvrir dans YouTube"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Apri in Infuse"
+            "value": "Apri in YouTube"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Infuseで開く"
+            "value": "YouTubeで開く"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Infuse에서 열기"
+            "value": "YouTube에서 열기"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Abrir no Infuse"
+            "value": "Abrir no YouTube"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "在 Infuse 中打开"
+            "value": "在 YouTube 中打开"
           }
         }
       }
@@ -61815,59 +60147,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "OpenSubtitles 用户名（可选）"
-          }
-        }
-      }
-    },
-    "Opened": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Geöffnet"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Abierto"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ouvert"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aperto"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "開いた"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "열림"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aberto"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已打开"
           }
         }
       }
@@ -62932,59 +61211,6 @@
         }
       }
     },
-    "Original audio": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Originalton"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Audio original"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Audio original"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Audio originale"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "オリジナル音声"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "원본 오디오"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Áudio original"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "原版音频"
-          }
-        }
-      }
-    },
     "Other App…": {
       "extractionState": "manual",
       "localizations": {
@@ -63246,59 +61472,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "人物页面需要 TMDB 密钥（“设置”›“目录与评分”）。"
-          }
-        }
-      }
-    },
-    "Pages for people need a TMDB key (Settings › Catalog).": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Seiten für Personen brauchen einen TMDB-Schlüssel (Einstellungen › Katalog)."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Las páginas de personas necesitan una clave de TMDB (Ajustes › Catálogo)."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Les pages de personnes nécessitent une clé TMDB (Réglages › Catalogue)."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Le pagine delle persone richiedono una chiave TMDB (Impostazioni › Catalogo)."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "人物のページにはTMDBキーが必要です（設定 › カタログ）。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "인물 페이지에는 TMDB 키가 필요합니다(설정 › 카탈로그)."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "As páginas de pessoas precisam de uma chave do TMDB (Ajustes › Catálogo)."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "人物页面需要 TMDB 密钥（“设置”›“目录”）。"
           }
         }
       }
@@ -65476,59 +63649,6 @@
         }
       }
     },
-    "Play %@": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ abspielen"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Reproducir %@"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Lire %@"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Riproduci %@"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@を再生"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ 재생"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Reproduzir %@"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "播放 %@"
-          }
-        }
-      }
-    },
     "Play (Space)": {
       "extractionState": "manual",
       "localizations": {
@@ -66324,59 +64444,6 @@
         }
       }
     },
-    "Play something in Bluebox on your Mac to control it from here.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Spiele etwas in Bluebox auf deinem Mac ab, um es von hier zu steuern."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Reproduce algo en Bluebox en tu Mac para controlarlo desde aquí."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Lancez une lecture dans Bluebox sur votre Mac pour la contrôler d’ici."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Riproduci qualcosa in Bluebox sul tuo Mac per controllarlo da qui."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ここから操作するには、MacのBlueboxで何かを再生してください。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "여기서 제어하려면 Mac의 Bluebox에서 무언가를 재생하세요."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Reproduza algo no Bluebox no seu Mac para controlá-lo daqui."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "在你的 Mac 上用 Bluebox 播放内容，即可从这里控制。"
-          }
-        }
-      }
-    },
     "Play streams torrents your add-ons find, peer to peer. Debrid is in Settings › Torrents & Debrid; your own files and media servers are in Settings › Sources.": {
       "extractionState": "manual",
       "localizations": {
@@ -66426,59 +64493,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "“播放”会通过点对点方式串流你的附加组件找到的种子。Debrid 位于“设置”›“种子与 Debrid”；你自己的文件和媒体服务器位于“设置”›“片源”。"
-          }
-        }
-      }
-    },
-    "Play streams torrents your add-ons find, peer to peer. Debrid, your own files and media servers are in Settings › Sources.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "„Abspielen“ streamt Torrents, die deine Add-ons finden, per Peer-to-Peer. Debrid, deine eigenen Dateien und Medienserver findest du unter Einstellungen › Quellen."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Reproducir transmite los torrents que encuentran tus add-ons, peer to peer. Debrid, tus propios archivos y los servidores multimedia están en Ajustes › Fuentes."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "« Lire » diffuse en pair à pair les torrents trouvés par vos add-ons. Le debrid, vos propres fichiers et les serveurs multimédias se trouvent dans Réglages › Sources."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Riproduci trasmette i torrent trovati dai tuoi add-on, peer-to-peer. Debrid, i tuoi file e i server multimediali sono in Impostazioni › Fonti."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "再生では、アドオンが見つけたトレントをピアツーピアでストリーミングします。デブリッド、自分のファイル、メディアサーバは「設定 › ソース」にあります。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "재생은 애드온이 찾은 토렌트를 P2P로 스트리밍합니다. 디브리드, 내 파일, 미디어 서버는 설정 › 소스에 있습니다."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Reproduzir transmite os torrents que seus add-ons encontram, peer to peer. Debrid, seus próprios arquivos e servidores de mídia ficam em Ajustes › Fontes."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "“播放”会通过点对点方式串流你的附加组件找到的种子。Debrid、你自己的文件和媒体服务器位于“设置”›“片源”。"
           }
         }
       }
@@ -67013,59 +65027,6 @@
         }
       }
     },
-    "Playing %@": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Spielt %@"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Reproduciendo %@"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Lecture de %@"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "In riproduzione: %@"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@を再生中"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ 재생 중"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Reproduzindo %@"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在播放 %@"
-          }
-        }
-      }
-    },
     "Playing at double speed": {
       "extractionState": "manual",
       "localizations": {
@@ -67115,59 +65076,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在以两倍速播放"
-          }
-        }
-      }
-    },
-    "Playing on Mac": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Läuft auf dem Mac"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Reproduciendo en el Mac"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "En lecture sur le Mac"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "In riproduzione sul Mac"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Macで再生中"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mac에서 재생 중"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Reproduzindo no Mac"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在 Mac 上播放"
           }
         }
       }
@@ -67542,6 +65450,10 @@
           }
         }
       }
+    },
+    "Plex": {
+      "extractionState": "manual",
+      "localizations": {}
     },
     "Plex sign-in timed out. Try again.": {
       "extractionState": "manual",
@@ -68705,59 +66617,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "拖动时预览缩略图"
-          }
-        }
-      }
-    },
-    "Preview in %@": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vorschau in %@"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vista previa en %@"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aperçu dans %@"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Anteprima in %@"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@でプレビュー"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@에서 미리보기"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Prévia em %@"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "在%@中预览"
           }
         }
       }
@@ -71253,6 +69112,59 @@
         }
       }
     },
+    "Reconnecting to the party…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verbindung zur Party wird wiederhergestellt…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reconectando a la fiesta…"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reconnexion à la soirée…"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Riconnessione al party…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "パーティに再接続中…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "파티에 다시 연결 중…"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reconectando à festa…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在重新连接派对…"
+          }
+        }
+      }
+    },
     "Reconnecting…": {
       "extractionState": "manual",
       "localizations": {
@@ -71567,59 +69479,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "立即重新打开 Bluebox"
-          }
-        }
-      }
-    },
-    "Relaunch Bluebox in %@?": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bluebox auf %@ neu starten?"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "¿Reabrir Bluebox en %@?"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Relancer Bluebox en %@ ?"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Riavviare Bluebox in %@?"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Blueboxを%@で再起動しますか？"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bluebox를 %@(으)로 다시 실행할까요?"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Reabrir o Bluebox em %@?"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "要以%@重新启动 Bluebox 吗？"
           }
         }
       }
@@ -72419,59 +70278,6 @@
         }
       }
     },
-    "Remove %@": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ entfernen"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Quitar %@"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Retirer %@"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Rimuovi %@"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@を削除"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ 제거"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Remover %@"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "移除%@"
-          }
-        }
-      }
-    },
     "Remove Key": {
       "extractionState": "manual",
       "localizations": {
@@ -72574,59 +70380,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "移除密钥"
-          }
-        }
-      }
-    },
-    "Remove Subdl Key": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Subdl-Schlüssel entfernen"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Quitar clave de Subdl"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Retirer la clé Subdl"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Rimuovi chiave Subdl"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Subdlキーを削除"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Subdl 키 제거"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Remover Chave do Subdl"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "移除 Subdl 密钥"
           }
         }
       }
@@ -73104,6 +70857,59 @@
           "stringUnit": {
             "state": "translated",
             "value": "要从你的服务器移除密钥吗？"
+          }
+        }
+      }
+    },
+    "Remove participant?": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Teilnehmer entfernen?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Eliminar participante?"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retirer le participant ?"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rimuovere il partecipante?"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "参加者を削除しますか？"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "참가자를 제거할까요?"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remover participante?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移除参与者？"
           }
         }
       }
@@ -74800,6 +72606,59 @@
           "stringUnit": {
             "state": "translated",
             "value": "分辨率"
+          }
+        }
+      }
+    },
+    "Restored default settings.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Standardeinstellungen wiederhergestellt."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se restauraron los ajustes predeterminados."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Réglages par défaut restaurés."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impostazioni predefinite ripristinate."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "デフォルト設定に戻しました。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "기본 설정으로 복원되었습니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Configurações padrão restauradas."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已恢复默认设置。"
           }
         }
       }
@@ -76822,59 +74681,6 @@
         }
       }
     },
-    "Save Key": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Schlüssel sichern"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Guardar clave"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Enregistrer la clé"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Salva chiave"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "キーを保存"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "키 저장"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Salvar Chave"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "存储密钥"
-          }
-        }
-      }
-    },
     "Save Search History": {
       "extractionState": "manual",
       "localizations": {
@@ -76924,59 +74730,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "存储搜索记录"
-          }
-        }
-      }
-    },
-    "Save Subdl Key": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Subdl-Schlüssel sichern"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Guardar clave de Subdl"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Enregistrer la clé Subdl"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Salva chiave Subdl"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Subdlキーを保存"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Subdl 키 저장"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Salvar Chave do Subdl"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "存储 Subdl 密钥"
           }
         }
       }
@@ -77723,59 +75476,6 @@
         }
       }
     },
-    "Search Automatically looks for your subtitle language: choose one on the Language page first.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Automatisch suchen sucht nach deiner Untertitelsprache: Wähle zuerst eine auf der Seite „Sprache“."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Buscar automáticamente busca tu idioma de subtítulos: elige uno antes en la página Idioma."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "La recherche automatique cherche votre langue de sous-titres : choisissez-en une d’abord sur la page Langue."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cerca automaticamente cerca la tua lingua dei sottotitoli: scegline prima una nella pagina Lingua."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "自動検索は字幕の言語で探します。先に「言語」ページで言語を選んでください。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "자동 검색은 자막 언어로 찾습니다. 먼저 언어 페이지에서 언어를 고르세요."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "A Busca automática procura seu idioma de legendas: escolha um antes na página Idioma."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "自动搜索会查找你的字幕语言：请先在“语言”页面中选择一种。"
-          }
-        }
-      }
-    },
     "Search Automatically looks for your subtitle language: choose one on the Languages page first.": {
       "extractionState": "manual",
       "localizations": {
@@ -77878,112 +75578,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "自动搜索需要一个已开启的字幕网站：请在此添加密钥，或在下方开启一个网站。"
-          }
-        }
-      }
-    },
-    "Search Automatically needs the key.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Automatisch suchen braucht den Schlüssel."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Buscar automáticamente necesita la clave."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "La recherche automatique nécessite la clé."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cerca automaticamente richiede la chiave."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "自動検索にはキーが必要です。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "자동 검색에는 키가 필요합니다."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "A Busca automática precisa da chave."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "自动搜索需要密钥。"
-          }
-        }
-      }
-    },
-    "Search Automatically: when a video has nothing in your language, Bluebox adds the best match from OpenSubtitles. Each counts toward your daily limit.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Automatisch suchen: Hat ein Video nichts in deiner Sprache, fügt Bluebox den besten Treffer von OpenSubtitles hinzu. Jeder zählt zu deinem Tageslimit."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Buscar automáticamente: si un vídeo no tiene nada en tu idioma, Bluebox añade la mejor coincidencia de OpenSubtitles. Cada una cuenta para tu límite diario."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Recherche automatique : quand une vidéo n’a rien dans votre langue, Bluebox ajoute la meilleure correspondance d’OpenSubtitles. Chacune compte dans votre limite quotidienne."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cerca automaticamente: quando un video non ha nulla nella tua lingua, Bluebox aggiunge la corrispondenza migliore da OpenSubtitles. Ognuna conta nel tuo limite giornaliero."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "自動検索：ビデオに自分の言語の字幕がないとき、BlueboxがOpenSubtitlesから最適なものを追加します。それぞれ1日の上限に数えられます。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "자동 검색: 동영상에 내 언어의 자막이 없으면 Bluebox가 OpenSubtitles에서 가장 잘 맞는 것을 추가합니다. 각각 하루 한도에 포함됩니다."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Busca automática: quando um vídeo não tem nada no seu idioma, o Bluebox adiciona a melhor correspondência do OpenSubtitles. Cada uma conta no seu limite diário."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "自动搜索：当视频没有你的语言的字幕时，Bluebox 会添加 OpenSubtitles 上最匹配的字幕。每次都计入你的每日限额。"
           }
         }
       }
@@ -78196,59 +75790,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "在线搜索站点"
-          }
-        }
-      }
-    },
-    "Search Online asks every site that's on at once and shows one list, the best match for the release first. Subdl needs a free API key from subdl.com › Panel › API.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "„Online suchen“ fragt alle aktiven Seiten gleichzeitig und zeigt eine Liste, die beste Übereinstimmung mit dem Release zuerst. Subdl braucht einen kostenlosen API-Schlüssel von subdl.com › Panel › API."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "«Buscar en línea» consulta a la vez todos los sitios activados y muestra una sola lista, con la mejor coincidencia para el release primero. Subdl necesita una clave de API gratuita de subdl.com › Panel › API."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "« Rechercher en ligne » interroge tous les sites activés en même temps et affiche une seule liste, la meilleure correspondance avec la release en premier. Subdl nécessite une clé API gratuite depuis subdl.com › Panel › API."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "“Cerca online” interroga contemporaneamente tutti i siti attivi e mostra un’unica lista, con la corrispondenza migliore per la release in cima. Subdl richiede una chiave API gratuita da subdl.com › Panel › API."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "「オンラインで検索」は、オンのすべてのサイトに同時に問い合わせ、リリースに最も合うものを先頭にした1つのリストを表示します。Subdlには、subdl.com › Panel › APIの無料APIキーが必要です。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "온라인 검색은 켜져 있는 모든 사이트에 동시에 요청하고 릴리스와 가장 일치하는 항목을 먼저 표시하는 하나의 목록을 보여 줍니다. Subdl에는 subdl.com › Panel › API의 무료 API 키가 필요합니다."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Buscar On-line consulta todos os sites ativados ao mesmo tempo e mostra uma lista, com a melhor correspondência para a release primeiro. O Subdl precisa de uma chave de API gratuita de subdl.com › Panel › API."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "“在线搜索”会同时询问所有已开启的站点，并显示一个列表，最匹配该资源的排在最前。Subdl 需要来自 subdl.com›Panel›API 的免费 API 密钥。"
           }
         }
       }
@@ -79419,59 +76960,6 @@
         }
       }
     },
-    "Seeked": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Gesprungen"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Salto"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Déplacé"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Spostato"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "シーク"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "탐색함"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pulou"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已跳转"
-          }
-        }
-      }
-    },
     "Seeking": {
       "extractionState": "manual",
       "localizations": {
@@ -80316,6 +77804,59 @@
           "stringUnit": {
             "state": "translated",
             "value": "设置"
+          }
+        }
+      }
+    },
+    "Settings Reset": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einstellungen zurückgesetzt"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajustes restablecidos"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Réglages réinitialisés"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impostazioni ripristinate"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "設定をリセットしました"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "설정 재설정됨"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Configurações redefinidas"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "设置已重置"
           }
         }
       }
@@ -85465,6 +83006,59 @@
         }
       }
     },
+    "Some studios restrict embedded playback on YouTube.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einige Studios schränken die eingebettete Wiedergabe auf YouTube ein."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Algunos estudios restringen la reproducción integrada en YouTube."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Certains studios restreignent la lecture intégrée sur YouTube."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alcuni studi limitano la riproduzione incorporata su YouTube."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一部のスタジオはYouTubeでの埋め込み再生を制限しています。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "일부 스튜디오는 YouTube 임베드 재생을 제한합니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alguns estúdios restringem a reprodução incorporada no YouTube."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "部分片方限制了 YouTube 嵌入播放。"
+          }
+        }
+      }
+    },
     "Sort": {
       "extractionState": "manual",
       "localizations": {
@@ -86843,6 +84437,59 @@
         }
       }
     },
+    "Start a video first": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Starte zuerst ein Video"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inicia un vídeo primero"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lancez d'abord une vidéo"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Avvia prima un video"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "先に動画を再生してください"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "먼저 동영상을 재생하세요"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inicie um vídeo primeiro"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请先播放视频"
+          }
+        }
+      }
+    },
     "Start · 3, 2, 1": {
       "extractionState": "manual",
       "localizations": {
@@ -87320,59 +84967,6 @@
         }
       }
     },
-    "Statistics, Spoiler Guard, search history, remote control and more.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Statistiken, Spoilerschutz, Suchverlauf, Fernsteuerung und mehr."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Estadísticas, protección contra spoilers, historial de búsqueda, control remoto y más."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Statistiques, protection anti-spoilers, historique de recherche, contrôle à distance et plus encore."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Statistiche, Protezione spoiler, cronologia ricerche, controllo remoto e altro."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "統計、ネタバレガード、検索履歴、リモートコントロールなど。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "통계, 스포일러 방지, 검색 기록, 원격 제어 등."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Estatísticas, Proteção contra Spoilers, histórico de buscas, controle remoto e mais."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "统计、剧透防护、搜索记录、遥控等。"
-          }
-        }
-      }
-    },
     "Stats": {
       "extractionState": "manual",
       "localizations": {
@@ -87581,59 +85175,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "逐帧后退或前进（也可用 , .）"
-          }
-        }
-      }
-    },
-    "Stereo": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Stereo"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Estéreo"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Stéréo"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Stereo"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ステレオ"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "스테레오"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Estéreo"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "立体声"
           }
         }
       }
@@ -88380,59 +85921,6 @@
         }
       }
     },
-    "Stream over Cellular": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Über Mobilfunk streamen"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Transmitir por red celular"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Flux en réseau cellulaire"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Streaming con rete cellulare"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "モバイル通信でストリーミング"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "셀룰러로 스트리밍"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Transmitir por Rede Celular"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "使用蜂窝网络串流"
-          }
-        }
-      }
-    },
     "Streaming": {
       "extractionState": "manual",
       "localizations": {
@@ -89126,59 +86614,6 @@
         }
       }
     },
-    "Subtitle Search": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Untertitelsuche"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Búsqueda de subtítulos"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Recherche de sous-titres"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ricerca sottotitoli"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "字幕検索"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "자막 검색"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Busca de Legendas"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "字幕搜索"
-          }
-        }
-      }
-    },
     "Subtitle Style": {
       "extractionState": "manual",
       "localizations": {
@@ -89334,6 +86769,59 @@
           "stringUnit": {
             "state": "translated",
             "value": "字幕文件"
+          }
+        }
+      }
+    },
+    "Subtitle loaded": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Untertitel geladen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Subtítulo cargado"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sous-titre chargé"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sottotitolo caricato"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "字幕を読み込みました"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "자막을 불러왔습니다"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Legenda carregada"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已加载字幕"
           }
         }
       }
@@ -89811,59 +87299,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "字幕提前或延后（1 秒）"
-          }
-        }
-      }
-    },
-    "Subtitles failed": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Untertitel fehlgeschlagen"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Fallaron los subtítulos"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Échec des sous-titres"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sottotitoli non riusciti"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "字幕の読み込みに失敗"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "자막 실패"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Falha nas legendas"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "字幕加载失败"
           }
         }
       }
@@ -90610,6 +88045,59 @@
         }
       }
     },
+    "Switch Release": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Release wechseln"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cambiar versión"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changer de version"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cambia release"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "リリースを切り替え"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "릴리스 전환"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trocar versão"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "切换片源"
+          }
+        }
+      }
+    },
     "Switch who's watching or open Settings": {
       "extractionState": "manual",
       "localizations": {
@@ -90659,59 +88147,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "切换观看者或打开设置"
-          }
-        }
-      }
-    },
-    "Switched engine": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wiedergabe gewechselt"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Motor cambiado"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Moteur changé"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Motore cambiato"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "エンジンを切り替え"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "엔진 전환됨"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Motor trocado"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已切换引擎"
           }
         }
       }
@@ -92359,6 +89794,59 @@
         }
       }
     },
+    "Tap to switch between remaining and elapsed time": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tippen, um zwischen verbleibender und vergangener Zeit zu wechseln"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toca para alternar entre tiempo restante y transcurrido"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Touchez pour basculer entre temps restant et temps écoulé"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tocca per alternare tra tempo rimanente e trascorso"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "タップして残り時間と経過時間を切り替え"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "탭하여 남은 시간과 경과 시간 전환"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toque para alternar entre tempo restante e decorrido"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "轻点以切换剩余时间和已播放时间"
+          }
+        }
+      }
+    },
     "Tap to type here": {
       "extractionState": "manual",
       "localizations": {
@@ -93101,59 +90589,6 @@
         }
       }
     },
-    "The accent colour, which also colours the logo and app icon.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Die Akzentfarbe, die auch Logo und App-Symbol einfärbt."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "El color de énfasis, que también cambia el color del logotipo y del icono de la app."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "La couleur d’accentuation, qui colore aussi le logo et l’icône de l’app."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Il colore principale, che colora anche il logo e l’icona dell’app."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "アクセントカラー。ロゴとAppアイコンの色も変わります。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "강조 색상이며 로고와 앱 아이콘의 색상도 바뀝니다."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "A cor de destaque, que também colore o logo e o ícone do app."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "强调色，同时也会为标志和 App 图标着色。"
-          }
-        }
-      }
-    },
     "The add-ons are limiting how often Bluebox can ask. Wait a minute, then try again.": {
       "extractionState": "manual",
       "localizations": {
@@ -93362,59 +90797,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "附加组件未找到任何相关内容。请在“设置”›“种子与 Debrid”中尝试其他附加组件或画质设置。"
-          }
-        }
-      }
-    },
-    "The app's language, and the audio and subtitle languages you prefer.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Die Sprache der App sowie die Ton- und Untertitelsprachen, die du bevorzugst."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "El idioma de la app y los idiomas de audio y subtítulos que prefieres."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "La langue de l’app, ainsi que les langues audio et de sous-titres que vous préférez."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "La lingua dell’app e le lingue preferite per audio e sottotitoli."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Appの言語と、希望するオーディオ・字幕の言語。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "앱 언어와 선호하는 오디오 및 자막 언어."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "O idioma do app e os idiomas de áudio e legenda que você prefere."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "App 的语言，以及你偏好的音频和字幕语言。"
           }
         }
       }
@@ -93737,59 +91119,6 @@
         }
       }
     },
-    "The following episodes are already downloaded or not out yet.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Die nächsten Folgen sind schon geladen oder noch nicht erschienen."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Los siguientes episodios ya están descargados o aún no se han estrenado."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Les épisodes suivants sont déjà téléchargés ou pas encore sortis."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Gli episodi successivi sono già scaricati o non ancora usciti."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "次のエピソードはダウンロード済みか、まだ配信されていません。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "다음 에피소드는 이미 다운로드했거나 아직 공개되지 않았습니다."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Os próximos episódios já foram baixados ou ainda não saíram."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "后续剧集已下载或尚未上线。"
-          }
-        }
-      }
-    },
     "The host": {
       "extractionState": "manual",
       "localizations": {
@@ -94051,6 +91380,59 @@
           "stringUnit": {
             "state": "translated",
             "value": "链接会打开一个页面，朋友可以在 Bluebox 中加入，或先下载 Bluebox。使用你服务器的朋友可以在“文件”›“加入派对…”中输入代码。"
+          }
+        }
+      }
+    },
+    "The link opens a page that lets friends join in Bluebox, or get it first. Friends on your server can type the code in Join a Party.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Link öffnet eine Seite, über die Freunde in Bluebox beitreten oder es zuerst laden können. Freunde auf deinem Server können den Code unter „Party beitreten“ eingeben."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El enlace abre una página para que tus amigos se unan en Bluebox o lo descarguen primero. Los amigos en tu servidor pueden escribir el código en Unirse a una fiesta."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le lien ouvre une page permettant à vos amis de rejoindre dans Bluebox ou de le télécharger d'abord. Les amis sur votre serveur peuvent saisir le code dans Rejoindre une soirée."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Il link apre una pagina che permette agli amici di unirsi in Bluebox o scaricarlo prima. Gli amici sul tuo server possono inserire il codice in Unisciti a un party."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "リンクを開くと、友達がBlueboxで参加するか先にアプリを入手できるページが表示されます。同じサーバーの友達は「パーティに参加」でコードを入力できます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "링크를 열면 친구들이 Bluebox에서 참여하거나 먼저 앱을 받을 수 있는 페이지가 열립니다. 같은 서버의 친구는 '파티 참여'에서 코드를 입력할 수 있습니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O link abre uma página para amigos entrarem no Bluebox ou baixá-lo primeiro. Amigos no seu servidor podem digitar o código em Entrar em uma festa."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "该链接会打开一个页面，供好友在 Bluebox 中加入或先下载应用。同一服务器上的好友可在“加入派对”中输入代码。"
           }
         }
       }
@@ -94793,59 +92175,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "服务器响应时间过长。请检查网络连接，然后重试。"
-          }
-        }
-      }
-    },
-    "The speech didn't match these subtitles well enough. Are they for this video, and in this language?": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Die Sprache passte nicht gut genug zu diesen Untertiteln. Gehören sie zu diesem Video und sind sie in dieser Sprache?"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "La voz no coincidió lo bastante con estos subtítulos. ¿Son de este video y de este idioma?"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "La voix ne correspondait pas assez à ces sous-titres. Sont-ils bien ceux de cette vidéo, et dans cette langue ?"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Il parlato non corrispondeva abbastanza a questi sottotitoli. Sono per questo video e in questa lingua?"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "音声がこれらの字幕と十分に一致しませんでした。このビデオ用で、この言語の字幕ですか？"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "음성이 이 자막과 충분히 일치하지 않았습니다. 이 비디오의 자막이며 같은 언어인가요?"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "A fala não correspondeu bem o bastante a estas legendas. Elas são deste vídeo e neste idioma?"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "语音与这些字幕匹配度不够。它们是否适用于此视频，且语言正确？"
           }
         }
       }
@@ -96228,59 +93557,6 @@
         }
       }
     },
-    "This Profile": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dieses Profil"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Este perfil"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ce profil"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Questo profilo"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "このプロフィール"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "이 프로필"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Este Perfil"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "此个人资料"
-          }
-        }
-      }
-    },
     "This Show": {
       "extractionState": "manual",
       "localizations": {
@@ -97394,6 +94670,59 @@
         }
       }
     },
+    "This trailer couldn't play here.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Trailer konnte hier nicht abgespielt werden."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este tráiler no se pudo reproducir aquí."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cette bande-annonce n'a pas pu être lue ici."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossibile riprodurre questo trailer qui."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この予告編はここでは再生できませんでした。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 예고편은 여기서 재생할 수 없습니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este trailer não pôde ser reproduzido aqui."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此预告片无法在此播放。"
+          }
+        }
+      }
+    },
     "This update adds or changes something that uses AI. Like the rest, it runs on the device.": {
       "extractionState": "manual",
       "localizations": {
@@ -97659,6 +94988,10 @@
         }
       }
     },
+    "Timeline (playback time · what happened)": {
+      "extractionState": "manual",
+      "localizations": {}
+    },
     "Timing": {
       "extractionState": "manual",
       "localizations": {
@@ -97761,59 +95094,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "时间调整适用于字幕文件"
-          }
-        }
-      }
-    },
-    "Timing · Everyone": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Timing · Alle"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sincronización · Todos"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Minutage · Tous"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Temporizzazione · Tutti"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "タイミング · すべてのユーザ"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "타이밍 · 모두"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tempo · Todos"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "时间 · 所有人"
           }
         }
       }
@@ -98026,59 +95306,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "标题、季和搜索结果将从 TMDB 重新载入。"
-          }
-        }
-      }
-    },
-    "To make room for the next episodes, Smart Downloads may delete episodes you've finished. It never deletes anything you haven't watched.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Um Platz für die nächsten Folgen zu schaffen, löschen intelligente Downloads eventuell Folgen, die du fertig gesehen hast. Nie etwas, das du nicht gesehen hast."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Para hacer sitio a los próximos episodios, las Descargas inteligentes pueden eliminar episodios que ya has terminado. Nunca eliminan nada que no hayas visto."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pour faire de la place aux prochains épisodes, les téléchargements intelligents peuvent supprimer les épisodes que vous avez terminés. Ils ne suppriment jamais rien que vous n’avez pas vu."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Per fare spazio ai prossimi episodi, i Download intelligenti possono eliminare gli episodi che hai finito. Non eliminano mai nulla che non hai guardato."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "次のエピソードの空きを確保するため、スマートダウンロードは視聴を終えたエピソードを削除することがあります。未視聴のものは削除しません。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "다음 에피소드를 위한 공간을 확보하기 위해 스마트 다운로드가 끝까지 본 에피소드를 삭제할 수 있습니다. 보지 않은 항목은 절대 삭제하지 않습니다."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Para abrir espaço para os próximos episódios, os Downloads Inteligentes podem apagar episódios que você terminou. Nunca apagam nada que você não assistiu."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "为给后续剧集腾出空间，“智能下载”可能会删除你已看完的剧集。绝不会删除你未观看的任何内容。"
           }
         }
       }
@@ -101263,59 +98490,6 @@
         }
       }
     },
-    "Try another preferred language, or turn on more sites, in Settings › Subtitles.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Versuche eine andere bevorzugte Sprache oder schalte unter Einstellungen › Untertitel weitere Seiten ein."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Prueba otro idioma preferido o activa más sitios en Ajustes › Subtítulos."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Essayez une autre langue préférée ou activez d’autres sites dans Réglages › Sous-titres."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Prova un’altra lingua preferita, oppure attiva più siti, in Impostazioni › Sottotitoli."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "「設定 › 字幕」で別の優先言語をお試しいただくか、サイトをさらにオンにしてください。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "다른 선호 언어를 시도하거나 설정 › 자막에서 더 많은 사이트를 켜세요."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tente outro idioma preferido ou ative mais sites em Ajustes › Legendas."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "请在“设置”›“字幕”中尝试其他首选语言，或开启更多站点。"
-          }
-        }
-      }
-    },
     "Turn Off": {
       "extractionState": "manual",
       "localizations": {
@@ -101899,59 +99073,6 @@
         }
       }
     },
-    "Turns subtitles on when a video has your language. A second language shows underneath, for learning.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Schaltet Untertitel ein, wenn ein Video deine Sprache hat. Eine zweite Sprache erscheint darunter, zum Lernen."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Activa los subtítulos cuando un video tiene tu idioma. Un segundo idioma aparece debajo, para aprender."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Active les sous-titres quand une vidéo existe dans votre langue. Une deuxième langue s’affiche dessous, pour apprendre."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Attiva i sottotitoli quando un video ha la tua lingua. Una seconda lingua appare sotto, per imparare."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ビデオに使用言語の字幕がある場合に字幕をオンにします。学習用に、2つ目の言語を下に表示できます。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "비디오에 사용자 언어가 있으면 자막을 켭니다. 학습을 위해 두 번째 언어가 아래에 표시됩니다."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ativa as legendas quando um vídeo tem o seu idioma. Um segundo idioma aparece embaixo, para aprender."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "当视频含有你的语言时自动开启字幕。第二语言显示在下方，便于学习。"
-          }
-        }
-      }
-    },
     "Turns subtitles on when a video has your language: always, only when the audio is in another language, or only Forced tracks (signs and foreign lines). A pick for a show is kept for its next episodes. A second language shows underneath, for learning.": {
       "extractionState": "manual",
       "localizations": {
@@ -102054,59 +99175,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "双指轻点以切换回高亮"
-          }
-        }
-      }
-    },
-    "Type": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Typ"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tipo"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Type"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tipo"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "タイプ"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "유형"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tipo"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "类型"
           }
         }
       }
@@ -102697,6 +99765,10 @@
           }
         }
       }
+    },
+    "Unknown device": {
+      "extractionState": "manual",
+      "localizations": {}
     },
     "Unlimited": {
       "extractionState": "manual",
@@ -107309,59 +104381,6 @@
         }
       }
     },
-    "What you watch on your other devices, or on Trakt, counts here too: Smart Downloads tops up and cleans up after it.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Was du auf deinen anderen Geräten oder bei Trakt schaust, zählt hier ebenfalls: Intelligente Downloads füllen auf und räumen danach auf."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Lo que ves en tus otros dispositivos, o en Trakt, también cuenta aquí: las Descargas inteligentes se reponen y limpian según ello."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ce que vous regardez sur vos autres appareils, ou sur Trakt, compte aussi ici : les téléchargements intelligents complètent et nettoient en conséquence."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Conta qui anche ciò che guardi sugli altri dispositivi o su Trakt: i Download intelligenti si rimpolpano e si ripuliscono di conseguenza."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "他のデバイスやTraktでの視聴もここにカウントされ、スマートダウンロードが補充と整理を行います。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "다른 기기나 Trakt에서 시청한 것도 여기에 집계됩니다. 스마트 다운로드가 그에 맞춰 보충하고 정리합니다."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "O que você assiste em outros dispositivos ou no Trakt conta aqui também: os Downloads Inteligentes repõem e limpam depois disso."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "你在其他设备或 Trakt 上观看的内容在此同样计入：智能下载会据此补充并清理。"
-          }
-        }
-      }
-    },
     "What's new with AI": {
       "extractionState": "manual",
       "localizations": {
@@ -107570,59 +104589,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "长视频没有你的语言的字幕时，会有通知提议根据其声音写出字幕。“生成字幕”始终在播放器的字幕卡片中。"
-          }
-        }
-      }
-    },
-    "When a video has nothing in your language, Bluebox adds the best match from OpenSubtitles. Each counts toward your daily limit.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wenn ein Video nichts in deiner Sprache hat, ergänzt Bluebox die beste Übereinstimmung von OpenSubtitles. Jede zählt für dein Tageslimit."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cuando un video no tiene nada en tu idioma, Bluebox añade la mejor coincidencia de OpenSubtitles. Cada una cuenta para tu límite diario."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Quand une vidéo n’a rien dans votre langue, Bluebox ajoute la meilleure correspondance d’OpenSubtitles. Chacune compte dans votre limite quotidienne."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Quando un video non ha nulla nella tua lingua, Bluebox aggiunge la migliore corrispondenza da OpenSubtitles. Ognuno conta per il tuo limite giornaliero."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ビデオに使用言語の字幕がない場合、BlueboxはOpenSubtitlesから最も合うものを追加します。それぞれ1日の上限にカウントされます。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "비디오에 사용자 언어의 자막이 없으면 Bluebox가 OpenSubtitles에서 가장 일치하는 자막을 추가합니다. 각각 일일 한도에 포함됩니다."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Quando um vídeo não tem nada no seu idioma, o Bluebox adiciona a melhor correspondência do OpenSubtitles. Cada uma conta no seu limite diário."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "当视频没有你的语言时，Bluebox 会从 OpenSubtitles 添加最佳匹配。每个都会计入你的每日限额。"
           }
         }
       }
@@ -107941,59 +104907,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "调整开启时，HDR 视频将以标准动态范围播放。"
-          }
-        }
-      }
-    },
-    "While the chat is closed, the last two messages show over the film for a few seconds.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Solange der Chat geschlossen ist, erscheinen die letzten zwei Nachrichten für ein paar Sekunden über dem Film."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mientras el chat está cerrado, los dos últimos mensajes aparecen sobre la película unos segundos."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Quand le chat est fermé, les deux derniers messages s’affichent sur le film quelques secondes."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Quando la chat è chiusa, gli ultimi due messaggi compaiono sul film per qualche secondo."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "チャットを閉じている間は、最新の2件のメッセージが数秒間映像の上に表示されます。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "채팅이 닫혀 있는 동안 마지막 메시지 두 개가 몇 초간 영상 위에 표시됩니다."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Enquanto o chat está fechado, as duas últimas mensagens aparecem sobre o filme por alguns segundos."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "聊天关闭时，最近两条消息会在影片上显示几秒钟。"
           }
         }
       }
@@ -108474,6 +105387,10 @@
           }
         }
       }
+    },
+    "Wing It!": {
+      "extractionState": "manual",
+      "localizations": {}
     },
     "With a debrid service, everything you've saved there plays here too.": {
       "extractionState": "manual",
@@ -110277,59 +107194,6 @@
         }
       }
     },
-    "Your folders, Jellyfin servers, links and torrents.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Deine Ordner, Jellyfin-Server, Links und Torrents."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tus carpetas, servidores de Jellyfin, enlaces y torrents."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vos dossiers, serveurs Jellyfin, liens et torrents."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Le tue cartelle, i server Jellyfin, i link e i torrent."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "フォルダ、Jellyfinサーバ、リンク、トレント。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "내 폴더, Jellyfin 서버, 링크, 토렌트."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Suas pastas, servidores Jellyfin, links e torrents."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "你的文件夹、Jellyfin 服务器、链接和种子。"
-          }
-        }
-      }
-    },
     "Your folders, media servers (Jellyfin, Emby, Plex), WebDAV folders, links and torrents.": {
       "extractionState": "manual",
       "localizations": {
@@ -110962,59 +107826,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "缩放"
-          }
-        }
-      }
-    },
-    "your system's language": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "die Systemsprache"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "el idioma del sistema"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "la langue du système"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "la lingua del sistema"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "システムの言語"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "시스템 언어"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "o idioma do sistema"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "系统语言"
           }
         }
       }

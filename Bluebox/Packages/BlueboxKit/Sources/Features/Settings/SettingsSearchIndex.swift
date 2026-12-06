@@ -141,6 +141,7 @@ enum SettingsSearchIndex {
         .init(title: "Downloads Space Used", page: .downloads, section: "On This Device", keywords: ["storage", "offline"]),
         .init(title: "Manage Downloads", page: .downloads, section: "On This Device", keywords: ["delete", "pause", "resume", "offline"]),
         .init(title: "Simultaneous Downloads", page: .downloads, section: "Downloading", keywords: ["queue", "concurrent", "at once"]),
+        .init(title: "Wi‑Fi Only", page: .downloads, section: "Downloading", keywords: ["wifi", "wi-fi", "hotspot", "mobile data", "low data mode"], macOnly: true),
         .init(title: "Smart Downloads", page: .downloads, section: "Smart Downloads",
               keywords: ["next episode", "delete after watching", "auto", "series"]),
         .init(title: "Keep Next Episodes", page: .downloads, section: "Smart Downloads", keywords: ["series", "auto"]),
@@ -182,6 +183,8 @@ enum SettingsSearchIndex {
         .init(title: "My Bluebox", page: .profileFeatures, section: "", keywords: ["statistics", "year in bluebox", "hours watched", "stats"]),
         .init(title: "Spoiler Guard", page: .profileFeatures, section: "", keywords: ["spoilers", "blur", "synopsis", "hide", "privacy"]),
         .init(title: "Rows Based on Your Taste", page: .profileFeatures, section: "", keywords: ["top picks", "because you watched", "personalised", "personalized", "recommendations", "privacy"]),
+        // Hidden Titles (the profile's)
+        .init(title: "Hidden Titles", page: .hiddenTitles, section: "Not Interested", keywords: ["not interested", "hide", "unhide", "restore", "recommendations"]),
         // Privacy & Features
         .init(title: "What Bluebox's AI Does", page: .privacy, section: "AI", keywords: ["ai", "artificial intelligence", "machine learning", "privacy", "transparency", "on device"]),
         .init(title: "Offer to Generate Subtitles", page: .privacy, section: "AI",

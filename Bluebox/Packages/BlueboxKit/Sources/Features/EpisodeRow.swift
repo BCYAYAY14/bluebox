@@ -101,9 +101,9 @@ struct EpisodeRow: View {
         .remoteFocusable("episode:\(episode.key)", label: "\(episode.number) · \(episode.name)", cornerRadius: Radius.control, kind: .row) {
             actions.play()
         }
-        .disabled(!isPlayable && !isChecking)
+        .disabled(!isPlayable && !isChecking && download?.state != .completed)
         .accessibilityLabel(accessibilityLabel)
-        .accessibilityHint(isPlayable || isChecking ? "Plays the episode" : "Not available in your sources")
+        .accessibilityHint(isPlayable || isChecking || download?.state == .completed ? "Plays the episode" : "Not available in your sources")
         .accessibilityIdentifier("episode.\(episode.seasonNumber).\(episode.number)")
         .overlay(alignment: .topTrailing) {
             if showsDownloadButton {
@@ -187,7 +187,7 @@ struct EpisodeRow: View {
     @BlueboxMenuBuilder private var menu: [BlueboxMenuEntry] {
         BlueboxMenuTitle("\(episode.number). \(episode.name)", subtitle: menuSubtitle)
         BlueboxMenuSection {
-            if isPlayable {
+            if isPlayable || download?.state == .completed {
                 BlueboxMenuButton(progress.map { !$0.isCompleted && $0.position > 0 } == true ? "Resume" : "Play",
                                   systemImage: "play.fill") { actions.play() }
                 if progress.map({ $0.position > 0 }) == true {

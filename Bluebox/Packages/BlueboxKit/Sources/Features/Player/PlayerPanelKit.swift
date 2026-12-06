@@ -40,7 +40,8 @@ struct PanelSection<Content: View, Accessory: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.s) {
             HStack(spacing: 6) {
-                Text(title.uppercased())
+                Text(ui: title)
+                    .textCase(.uppercase)
                     .font(.caption2.weight(.bold)).tracking(0.8)
                     .foregroundStyle(Palette.textTertiary)
                 Spacer(minLength: Spacing.s)

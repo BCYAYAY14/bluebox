@@ -7,6 +7,8 @@ import Sync
 #if os(macOS)
 import AppKit
 import SystemConfiguration
+#elseif os(iOS)
+import UIKit
 #endif
 
 /// What a controlled device does with the remote's app commands: go somewhere,
@@ -986,6 +988,8 @@ public final class RemoteControl {
     static let deviceName: String = {
         #if os(macOS)
         (SCDynamicStoreCopyComputerName(nil, nil) as String?) ?? "Mac"
+        #elseif os(iOS)
+        UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone"
         #else
         "iPhone"
         #endif
@@ -996,6 +1000,8 @@ public final class RemoteControl {
         .mac
         #elseif os(tvOS)
         .appleTV
+        #elseif os(iOS)
+        UIDevice.current.userInterfaceIdiom == .pad ? .iPad : .iPhone
         #else
         .iPhone
         #endif

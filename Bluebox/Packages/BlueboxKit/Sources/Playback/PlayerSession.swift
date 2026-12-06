@@ -340,6 +340,7 @@ public final class PlayerSession {
     public func beginClosing() {
         generation &+= 1
         isStarting = false
+        cancelSwitch()
         engine.pause()
     }
 

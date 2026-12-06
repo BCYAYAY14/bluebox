@@ -688,11 +688,15 @@ public final class DownloadManager: NSObject, @unchecked Sendable {
     public func backgroundDecision(isPlaying: Bool) -> BackgroundDownloadPolicy.Decision {
         lock.withLock {
             var heldIDs: [String: String] = [:]
+            var idle: [String: TimeInterval] = [:]
+            let now = Date()
             for r in records.values where r.isActive {
                 if let reason = holds[r.id] ?? r.infoHash.flatMap({ holds[$0] }) { heldIDs[r.id] = reason }
+                if r.state == .downloading, let at = lastBytesAt[r.id] { idle[r.id] = now.timeIntervalSince(at) }
             }
             return BackgroundDownloadPolicy.decide(records: Array(records.values), settings: settings,
-                                                   conditions: conditions, holds: heldIDs, isPlaying: isPlaying)
+                                                   conditions: conditions, holds: heldIDs, idle: idle,
+                                                   isPlaying: isPlaying)
         }
     }
 

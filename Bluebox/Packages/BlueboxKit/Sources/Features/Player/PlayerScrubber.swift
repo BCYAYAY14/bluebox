@@ -43,6 +43,8 @@ struct Scrubber: View {
     @State private var scrubTick = 0
     /// Where the thumb was released, held until playback catches up.
     @State private var committed: Double?
+    @State private var dragAnchor: (x: CGFloat, fraction: Double)?
+    @GestureState private var isDragging = false
 
     private static let thumbSize: CGFloat = 15
     private static let activeThumbSize: CGFloat = 22
@@ -100,9 +102,21 @@ struct Scrubber: View {
             }
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 0)
+                .updating($isDragging) { _, state, _ in state = true }
                 .onChanged { v in
                     guard duration > 0 else { return }
-                    let f = clamp(v.location.x / w)
+                    let dy = abs(v.location.y - 14)
+                    // Fine-scrubbing: dragging vertically away from the bar scales horizontal speed.
+                    let speed: Double = dy > 140 ? 0.1 : dy > 85 ? 0.25 : dy > 40 ? 0.5 : 1.0
+                    let f: Double
+                    if speed == 1.0 {
+                        f = clamp(v.location.x / w)
+                        dragAnchor = (v.location.x, f)
+                    } else {
+                        let anchor = dragAnchor ?? (v.startLocation.x, clamp(v.startLocation.x / w))
+                        dragAnchor = anchor
+                        f = clamp(anchor.fraction + Double(v.location.x - anchor.x) / Double(w) * speed)
+                    }
                     // A tick every 2% of the film while dragging, like a detent.
                     let tick = Int(f * 50)
                     if tick != scrubTick { scrubTick = tick }
@@ -112,12 +126,21 @@ struct Scrubber: View {
                     onScrub(f)
                 }
                 .onEnded { v in
+                    dragAnchor = nil
                     guard duration > 0 else { scrubFraction = nil; return }
-                    let f = clamp(v.location.x / w)
+                    let f = scrubFraction ?? clamp(v.location.x / w)
                     committed = f
                     scrubFraction = nil
                     onCommit(f)
                 })
+            .onChange(of: isDragging) { _, active in
+                if !active, let f = scrubFraction {
+                    dragAnchor = nil
+                    committed = f
+                    scrubFraction = nil
+                    onCommit(f)
+                }
+            }
             .onContinuousHover { phase in
                 if case .active(let p) = phase {
                     hoverFraction = clamp(p.x / w)

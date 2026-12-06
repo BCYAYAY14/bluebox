@@ -678,18 +678,25 @@ public final class AppModel {
         if eq != equalizer { equalizer = eq }
     }
 
+    /// Bumps whenever the active profile's content filter changes (profile switch
+    /// or maturity edit) so Home, New & Hot and Search reload under the new limit.
+    public private(set) var contentFilterRevision = 0
+
     /// Hands the current profile's maturity limit to the catalogue.
     func applyContentFilter() {
         (metadata as? CachedMetadataProvider)?.contentFilter = currentProfile.contentFilter
         (metadata as? CachedMetadataProvider)?.keyBridge = catalogMode == .sample ? nil : keyBridge
+        contentFilterRevision += 1
     }
 
     /// Titles saved under the other catalog (TMDB or Cinemeta) still open (`CatalogKeyBridge`).
     var keyBridge: CatalogKeyBridge {
         if let made = madeKeyBridge { return made }
         let bridge = CatalogKeyBridge(http: http)
-        let store = store
-        bridge.savedTitle = { key in try? await store.title(for: key) }
+        bridge.savedTitle = { [weak self] key in
+            guard let store = await self?.store else { return nil }
+            return try? await store.title(for: key)
+        }
         madeKeyBridge = bridge
         return bridge
     }
@@ -715,11 +722,11 @@ public final class AppModel {
         return "It doesn\u{2019}t have a rating, so it isn\u{2019}t on \(name)\u{2019}s profile."
     }
 
-    /// Before Play on a profile that refuses unrated titles: learn the
-    /// title's certification from its page, so a rated title picked from a
-    /// row isn't mistaken for an unrated one.
+    /// Before Play on any restricted profile: learn the title's certification
+    /// from its page, so an R / TV-MA title picked from a row isn't allowed
+    /// just because its detail page hasn't been opened yet.
     func learnCertificationIfNeeded(for key: MediaKey) async {
-        guard currentProfile.contentFilter?.blocksUnrated == true, let cache = metadata as? CachedMetadataProvider else { return }
+        guard currentProfile.contentFilter != nil, let cache = metadata as? CachedMetadataProvider else { return }
         let titleKey = key.seriesKey ?? key
         guard cache.certification(for: titleKey) == nil else { return }
         _ = try? await cache.detail(for: titleKey)
@@ -728,10 +735,13 @@ public final class AppModel {
     // MARK: Settings lock
 
     /// The profiles whose PIN opens Settings (and the watching profile's own
-    /// editor) while a restricted profile is watching: its own PIN when it has
-    /// one; on a Kids profile without one, any grown-up profile's. Empty:
-    /// Settings opens without asking.
+    /// editor) while a restricted profile is watching or at the launch gate:
+    /// its own PIN when it has one; on a Kids profile or at the gate, any
+    /// grown-up profile's. Empty: Settings opens without asking.
     public var settingsPINProfiles: [Profile] {
+        if profileGateOpen {
+            return profiles.filter { !$0.isRemoved && !$0.isKids && isLocked($0.id) }
+        }
         let me = currentProfile
         guard me.isRestricted else { return [] }
         if isLocked(me.id) { return [me] }
@@ -1815,13 +1825,13 @@ extension AppModel {
         FeatureServices.Keys.autoplayPreviews, FeatureServices.Keys.newEpisodeSettings,
     ]).union(FeatureSwitches.syncedKeys)
     /// Each profile's audio language, autoplay, subtitle style, shows it always
-    /// skips (`ProfileSettingKey`) and its Privacy & Features switches.
-    static let syncedProfileKeySuffixes = [".audioLanguage", ".autoplayNext", ".subtitleStyle", ".showSkipRules", ".equalizer"]
+    /// skips (`ProfileSettingKey`), per-show track choices and its Privacy & Features switches.
+    static let syncedProfileKeySuffixes = [".audioLanguage", ".autoplayNext", ".subtitleStyle", ".showSkipRules", ".showTracks", ".equalizer"]
         + FeatureSwitches.syncedProfileSuffixes
     /// API keys, with Sync API Keys on (add-on links too, by prefix). Sign-ins
     /// that refresh themselves (Supabase, Trakt, OpenSubtitles) stay per device.
     static let syncedSecretAccounts: Set<String> = [
-        SecretAccount.tmdb, SecretAccount.omdb, SecretAccount.openSubtitles, SecretAccount.debrid,
+        SecretAccount.tmdb, SecretAccount.omdb, SecretAccount.openSubtitles, SecretAccount.subdl, SecretAccount.debrid,
     ]
 
     /// Another device changed these settings and they're written here: load them.

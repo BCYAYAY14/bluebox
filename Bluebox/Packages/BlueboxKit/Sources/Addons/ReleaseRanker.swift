@@ -215,13 +215,21 @@ public enum ReleaseRanker {
         }()
         let dataSaver = context.mobileData?.preferSmallest == true
         let availability = availability(r)
+        let sizeScore: Double = if dataSaver {
+            Double(r.sizeBytes ?? .max) / 1e12
+        } else if context.sort == .size {
+            // Largest files first; unknown sizes fall behind sized ones.
+            r.sizeBytes.map { -Double($0) / 1e12 } ?? 1
+        } else {
+            Double(sizeFit(r, runtimeMinutes: context.runtimeMinutes).rawValue)
+        }
         return Key(
             aboveCap: context.mobileData?.isAboveCap(r) == true ? 1 : 0,
             airPlay: context.device.airPlaying && !(isAirPlayable(r) && availability < 4) ? 1 : 0,
             availability: availability,
             choice: ChoiceMatch.of(r, context.showChoice).rawValue,
             resolution: resolutionDistance(r, preferred: preferredLevel),
-            size: dataSaver ? Double(r.sizeBytes ?? .max) / 1e12 : Double(sizeFit(r, runtimeMinutes: context.runtimeMinutes).rawValue),
+            size: sizeScore,
             codec: codecCost(r.info, device: context.device),
             dynamicRange: dynamicRangeCost(r.info, device: context.device),
             language: languageCost(r.info, preferred: context.audioLanguage),

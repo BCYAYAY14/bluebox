@@ -24,6 +24,8 @@ struct PartyPanel: View {
     @State private var draft = ""
     @State private var inviteOpen = false
     @State private var hostMenuOpen = false
+    @State private var confirmingEnd = false
+    @State private var removingParticipant: TogetherParticipant?
     @FocusState private var typing: Bool
 
     static let width: CGFloat = 300
@@ -33,6 +35,19 @@ struct PartyPanel: View {
             header
             Divider().overlay(Palette.separator)
             messages
+            if case .connecting = party.room.connection, party.room.settings != nil {
+                Label("Reconnecting to the party…", systemImage: "wifi.exclamationmark")
+                    .font(.caption).foregroundStyle(Palette.warning)
+                    .padding(.horizontal, Spacing.m).padding(.vertical, Spacing.s)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Palette.elevated)
+            } else if case .failed(let reason) = party.room.connection {
+                Label(reason, systemImage: "exclamationmark.triangle.fill")
+                    .font(.caption).foregroundStyle(Palette.destructive)
+                    .padding(.horizontal, Spacing.m).padding(.vertical, Spacing.s)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Palette.elevated)
+            }
             if let problem = party.copyProblem {
                 Label(problem, systemImage: "exclamationmark.triangle.fill")
                     .font(.caption).foregroundStyle(Palette.warning)
@@ -47,6 +62,23 @@ struct PartyPanel: View {
         .background(Palette.chrome)
         .foregroundStyle(Palette.textPrimary)
         .environment(\.colorScheme, .dark)
+        .confirmationDialog("End Party for Everyone?", isPresented: $confirmingEnd, titleVisibility: .visible) {
+            Button("End Party for Everyone", role: .destructive) { Task { await app.endPartyForEveryone() } }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Everyone in the party will be disconnected.")
+        }
+        .confirmationDialog(removingParticipant.map { "Remove \($0.name)?" } ?? "Remove participant?",
+                            isPresented: Binding(get: { removingParticipant != nil }, set: { if !$0 { removingParticipant = nil } }),
+                            titleVisibility: .visible) {
+            if let p = removingParticipant {
+                Button("Remove \(p.name)", role: .destructive) {
+                    party.room.remove(p.id)
+                    removingParticipant = nil
+                }
+            }
+            Button("Cancel", role: .cancel) { removingParticipant = nil }
+        }
     }
 
     // MARK: Header
@@ -112,12 +144,17 @@ struct PartyPanel: View {
                     BlueboxMenuButton("Make \(p.name) the Host", systemImage: "crown") { party.room.makeHost(p.id) }
                 }
                 for p in party.room.others.values.sorted(by: { $0.name < $1.name }) {
-                    BlueboxMenuButton("Remove \(p.name)…", systemImage: "person.badge.minus", role: .destructive) { party.room.remove(p.id) }
+                    BlueboxMenuButton("Remove \(p.name)…", systemImage: "person.badge.minus", role: .destructive) { removingParticipant = p }
                 }
             }
             BlueboxMenuSection {
+                if !party.room.others.isEmpty {
+                    BlueboxMenuButton("Leave Party", systemImage: "rectangle.portrait.and.arrow.right") {
+                        Task { await app.leaveParty() }
+                    }
+                }
                 BlueboxMenuButton("End Party for Everyone", systemImage: "xmark.circle", role: .destructive) {
-                    Task { await app.endPartyForEveryone() }
+                    confirmingEnd = true
                 }
             }
         } else {
@@ -337,8 +374,13 @@ struct PartyInviteCard: View {
                 .font(.system(size: 26, weight: .bold, design: .monospaced))
                 .textSelection(.enabled)
                 .accessibilityLabel("Code \(party.invite.code.value.map(String.init).joined(separator: " "))")
+            #if os(macOS)
             Text("The link opens a page that lets friends join in Bluebox, or get it first. Friends on your server can type the code in File › Join a Party….")
                 .font(.caption).foregroundStyle(Palette.textSecondary).fixedSize(horizontal: false, vertical: true)
+            #else
+            Text("The link opens a page that lets friends join in Bluebox, or get it first. Friends on your server can type the code in Join a Party.")
+                .font(.caption).foregroundStyle(Palette.textSecondary).fixedSize(horizontal: false, vertical: true)
+            #endif
             HStack(spacing: Spacing.s) {
                 // A web link every chat app makes tappable (TogetherInvite.webURL), not the bluebox:// one.
                 ShareLink(item: link, subject: Text("Join my Watch Party"),

@@ -9,6 +9,7 @@
 //  ("tt0111161") or an episode ("tt0944947:1:2").
 //
 
+import CryptoKit
 import Domain
 import Foundation
 
@@ -319,7 +320,31 @@ public enum StreamParser {
             streams = out
         }
 
-        struct Skip: Decodable {}
+        /// Consumes any JSON value (object, array, primitive, or null) so the
+        /// unkeyed container always advances even on malformed entries.
+        struct Skip: Decodable {
+            init(from decoder: any Decoder) throws {
+                if let single = try? decoder.singleValueContainer() {
+                    if single.decodeNil() { return }
+                    if (try? single.decode(Bool.self)) != nil { return }
+                    if (try? single.decode(Double.self)) != nil { return }
+                    if (try? single.decode(String.self)) != nil { return }
+                }
+                if var array = try? decoder.unkeyedContainer() {
+                    while !array.isAtEnd { _ = try? array.decode(Skip.self) }
+                    return
+                }
+                if let dict = try? decoder.container(keyedBy: AnyKey.self) {
+                    for key in dict.allKeys { _ = try? dict.decode(Skip.self, forKey: key) }
+                }
+            }
+            struct AnyKey: CodingKey {
+                var stringValue: String
+                var intValue: Int?
+                init?(stringValue: String) { self.stringValue = stringValue }
+                init?(intValue: Int) { self.intValue = intValue; self.stringValue = String(intValue) }
+            }
+        }
         enum Keys: String, CodingKey { case streams }
     }
 
@@ -430,7 +455,10 @@ public enum StreamParser {
                                 bingeGroup: hints?.bingeGroup, filename: hints?.filename, videoSize: hints?.videoSize)
         }
         guard let link = wire.url, let url = URL(string: link) else { return nil }
-        return AddonRelease(id: url.absoluteString, title: text, name: label, infoHash: nil, fileIndex: nil,
+        // Hash the link instead of using the raw URL as the ID so debrid API
+        // keys embedded in add-on URLs never leak into persisted DownloadRecords.
+        let digest = SHA256.hash(data: Data(url.absoluteString.utf8)).map { String(format: "%02x", $0) }.joined()
+        return AddonRelease(id: "link:\(digest)", title: text, name: label, infoHash: nil, fileIndex: nil,
                             trackers: [], seeders: nil, sizeText: nil, resolution: nil, container: nil, url: url,
                             addonID: addonID, addonName: addonName, info: info, cache: cacheMarker(label + " " + text),
                             bingeGroup: hints?.bingeGroup, filename: hints?.filename, videoSize: hints?.videoSize)

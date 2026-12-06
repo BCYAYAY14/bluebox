@@ -25,13 +25,16 @@ struct ToolsPanel: View {
     let onLoop: () -> Void
     let onSnapshot: () -> Void
     let onJump: () -> Void
+    let onChooseRelease: (() -> Void)?
     @State private var page: ToolsPage?
 
     init(session: PlayerSession, skip: SkipController, columns: Int, statsShown: Bool, initialPage: ToolsPage? = nil,
          onToggleStats: @escaping () -> Void, onLoop: @escaping () -> Void,
-         onSnapshot: @escaping () -> Void, onJump: @escaping () -> Void) {
+         onSnapshot: @escaping () -> Void, onJump: @escaping () -> Void,
+         onChooseRelease: (() -> Void)? = nil) {
         self.session = session; self.skip = skip; self.columns = columns; self.statsShown = statsShown
         self.onToggleStats = onToggleStats; self.onLoop = onLoop; self.onSnapshot = onSnapshot; self.onJump = onJump
+        self.onChooseRelease = onChooseRelease
         _page = State(initialValue: initialPage)
     }
 
@@ -83,6 +86,9 @@ struct ToolsPanel: View {
                 ToolTile(symbol: "clock.arrow.circlepath", title: "Jump to Time", value: Self.actionHint("J", touch: "Go to…"), isOn: false,
                          shortcut: "J", action: onJump)
                 ToolTile(symbol: "info.circle", title: "Stats", value: statsShown ? "On" : "Off", isOn: statsShown, action: onToggleStats)
+                if let onChooseRelease {
+                    ToolTile(symbol: "arrow.triangle.2.circlepath", title: "Switch Release", value: "Choose…", isOn: false, action: onChooseRelease)
+                }
             }
         }
     }
@@ -565,9 +571,13 @@ struct SleepPage: View {
 
     private var choice: Int {
         switch session.sleepTimer {
-        case .off: 0
-        case .endOfItem: -1
-        case .at: chosenMinutes
+        case .off: return 0
+        case .endOfItem: return -1
+        case .at(let date):
+            if chosenMinutes > 0 { return chosenMinutes }
+            let remaining = max(1, Int((date.timeIntervalSinceNow / 60).rounded()))
+            let presets = [15, 30, 45, 60, 90]
+            return presets.min(by: { abs($0 - remaining) < abs($1 - remaining) }) ?? 30
         }
     }
 

@@ -30,6 +30,7 @@ public struct HiddenTitlesSettingsPage: View {
                 }
             } header: {
                 Text("Not Interested")
+                    .settingsRow("Hidden Titles")
             } footer: {
                 Text("Hidden titles stay out of Home's rows. They still appear in Search and My List.")
             }

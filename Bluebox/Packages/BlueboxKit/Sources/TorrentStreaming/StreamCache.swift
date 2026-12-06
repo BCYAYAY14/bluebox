@@ -27,6 +27,10 @@ public enum StreamCache {
     static func touch(_ key: String, root: URL = root, now: Date = Date()) {
         let folder = folder(for: key, root: root)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        var backup = URLResourceValues()
+        backup.isExcludedFromBackup = true
+        var rootURL = root
+        try? rootURL.setResourceValues(backup)
         let file = folder.appending(path: marker)
         if !FileManager.default.fileExists(atPath: file.path) {
             FileManager.default.createFile(atPath: file.path, contents: nil)

@@ -74,9 +74,7 @@ public final class AVPlayerEngine: PlaybackEngine {
     public init(streams: (any StreamDataProvider)? = nil) {
         self.streams = streams
         player.automaticallyWaitsToMinimizeStalling = true
-        #if os(iOS)
-        player.allowsExternalPlayback = true  // AirPlay video
-        #endif
+        player.allowsExternalPlayback = true  // AirPlay video on iOS and macOS
         player.appliesMediaSelectionCriteriaAutomatically = false
     }
 
@@ -351,7 +349,14 @@ public final class AVPlayerEngine: PlaybackEngine {
     public func play() {
         guard item != nil else { return }
         wantsPlayback = true
-        if snapshot.status == .ended { Task { await seek(to: 0); player.playImmediately(atRate: snapshot.rate) } ; return }
+        if snapshot.status == .ended {
+            Task {
+                await seek(to: 0)
+                guard wantsPlayback, item != nil else { return }
+                player.playImmediately(atRate: snapshot.rate)
+            }
+            return
+        }
         player.playImmediately(atRate: snapshot.rate)
     }
 

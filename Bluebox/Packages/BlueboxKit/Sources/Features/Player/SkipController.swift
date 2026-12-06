@@ -254,7 +254,7 @@ struct SkipPill: View {
                         HStack(spacing: 8) {
                             Image(systemName: offer == .nextEpisode ? "play.fill" : "forward.end.fill")
                                 .font(.subheadline.weight(.bold))
-                            Text(title(offer))
+                            Text(ui: title(offer))
                                 .contentTransition(.numericText(countsDown: true))
                                 .monospacedDigit()
                         }

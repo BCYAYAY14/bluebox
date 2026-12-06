@@ -18,12 +18,14 @@ enum ExternalItem: Equatable {
     case magnet(String)
     case torrentFile(URL)
     case videoFile(URL)
+    case subtitleFile(URL)
     case folder(URL)
     /// An https link to a video file (your own server).
     case videoLink(URL)
 
     /// The same list a folder scan uses, so a file that shows in a folder source opens on its own too.
     static var videoExtensions: Set<String> { LocalFolderSource.videoExtensions }
+    static let subtitleExtensions: Set<String> = ["srt", "vtt", "ass", "ssa"]
 
     /// Bluebox's own links (`bluebox://…`) aren't external items: nil.
     /// - Parameter isDirectory: for file URLs; nil checks the disk.
@@ -36,6 +38,7 @@ enum ExternalItem: Equatable {
             if directory { return .folder(url) }
             let ext = url.pathExtension.lowercased()
             if ext == "torrent" { return .torrentFile(url) }
+            if subtitleExtensions.contains(ext) { return .subtitleFile(url) }
             if videoExtensions.contains(ext) { return .videoFile(url) }
             return nil
         case "https", "http":
@@ -98,6 +101,17 @@ extension AppModel {
         case .videoFile(let url):
             externalOpen = nil
             await playFile(at: url)
+        case .subtitleFile(let url):
+            externalOpen = nil
+            if let player = activePlayer {
+                let scoped = url.startAccessingSecurityScopedResource()
+                defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                player.importSubtitle(url)
+                showToast(AppToast(url.lastPathComponent, message: "Subtitle loaded", style: .success, verbatim: .title))
+            } else {
+                alert = AppAlert(title: "Start a video first",
+                                 message: "Drop “\(url.lastPathComponent)” while a video is playing to load it as subtitles.")
+            }
         case .videoLink(let url):
             let name = url.deletingPathExtension().lastPathComponent.removingPercentEncoding ?? url.lastPathComponent
             do {

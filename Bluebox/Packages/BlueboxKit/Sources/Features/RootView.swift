@@ -309,7 +309,11 @@ public struct RootView: View {
         .onChange(of: app.preparingItem?.key) { _, key in preparingChanged(key) }
         .onChange(of: app.activePlayer == nil) { _, closed in if !closed { playerArrived() } }
         .task(id: app.sourcesRevision) { await loadSources() }
-        .task(id: app.currentProfileID) { restoreTab() }
+        .task(id: app.currentProfileID) {
+            // Clear pushed stacks so switching to a Kids or restricted profile never leaves adult pages open.
+            paths = [:]
+            restoreTab()
+        }
         #if DEBUG
         .task { await openForReview() }
         #endif
@@ -660,7 +664,7 @@ public struct RootView: View {
         TopNavBar(tab: $tab, scrolled: topBarScrolled[tab]?[paths[tab]?.count ?? 0] ?? false,
                   sources: sources, downloads: activeDownloads,
                   canGoBack: !(paths[tab] ?? []).isEmpty,
-                  back: { paths[tab]?.removeLast() },
+                  back: { if !(paths[tab] ?? []).isEmpty { paths[tab]?.removeLast() } },
                   debridLibraryName: app.debridLibraryName,
                   openDebridLibrary: openDebridLibrary,
                   openSettings: openSettings,
@@ -754,7 +758,7 @@ public struct RootView: View {
         case .movies: HomeView(category: .movies)
         case .newHot: NewHotView()
         case .search: SearchView()
-        case .library, .myList: LibraryView(section: .myList, fixed: true)
+        case .library, .myList: LibraryView(section: .myList, fixed: false)
         case .watching: LibraryView(section: .watching, fixed: true)
         case .downloads: DownloadsView()
         case .source(let id): LibraryView(source: id, sourceName: sources.first { $0.id == id }?.name)

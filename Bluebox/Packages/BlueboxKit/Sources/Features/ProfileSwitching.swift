@@ -137,9 +137,15 @@ struct ProfilePINEntry: View {
     @State private var firstEntry: String?
     @State private var message: String?
     @State private var shake = 0
-    @State private var failures = 0
-    @State private var lockedUntil: Date?
     @FocusState private var focused: Bool
+
+    /// Persists failed PIN attempts and 30-second lockouts across prompt dismissals
+    /// so Cancel + reopen can't reset the 5-attempt limit.
+    @MainActor private final class Lockout {
+        static let shared = Lockout()
+        var failures: [String: Int] = [:]
+        var lockedUntil: [String: Date] = [:]
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -254,7 +260,7 @@ struct ProfilePINEntry: View {
     #endif
 
     private func type(_ c: Character) {
-        if let until = lockedUntil, until > .now {
+        if let until = Lockout.shared.lockedUntil[profile.id], until > .now {
             message = "Too many tries. Wait \(Int(until.timeIntervalSinceNow.rounded(.up))) seconds."
             return
         }
@@ -270,14 +276,17 @@ struct ProfilePINEntry: View {
         switch mode {
         case .unlock, .settings:
             if mode == .unlock ? app.verifyPIN(pin, for: profile.id) : app.unlockSettings(pin: pin) {
+                Lockout.shared.failures[profile.id] = 0
+                Lockout.shared.lockedUntil[profile.id] = nil
                 done(pin)
             } else {
-                failures += 1
-                if failures >= 5 {
-                    lockedUntil = Date.now.addingTimeInterval(30)
-                    failures = 0
+                let count = (Lockout.shared.failures[profile.id] ?? 0) + 1
+                if count >= 5 {
+                    Lockout.shared.lockedUntil[profile.id] = Date.now.addingTimeInterval(30)
+                    Lockout.shared.failures[profile.id] = 0
                     reject("Too many tries. Wait 30 seconds.")
                 } else {
+                    Lockout.shared.failures[profile.id] = count
                     reject("That PIN isn\u{2019}t right.")
                 }
             }

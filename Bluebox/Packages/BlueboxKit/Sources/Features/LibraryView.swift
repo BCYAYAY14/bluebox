@@ -545,9 +545,6 @@ struct LibraryView: View {
         Task {
             await app.removeFromContinueWatching(entry.progress)
             await load(force: true)
-            app.showToast(AppToast(entry.title.name, message: "Removed from Continue Watching", verbatim: .title, actionTitle: "Undo") { [app] in
-                Task { await app.restoreToContinueWatching(entry.progress) }
-            })
         }
     }
 

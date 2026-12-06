@@ -48,8 +48,13 @@ public struct TrailerPlayerView: View {
 public struct TrailerSheet: View {
     let video: TitleVideo
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
+    @State private var ready = false
+    @State private var failed = false
 
     public init(video: TitleVideo) { self.video = video }
+
+    private var youtubeURL: URL? { URL(string: "https://www.youtube.com/watch?v=\(video.youtubeKey)") }
 
     public var body: some View {
         VStack(spacing: 0) {
@@ -68,8 +73,34 @@ public struct TrailerSheet: View {
                 .accessibilityLabel("Close")
             }
             .padding(16)
-            TrailerPlayerView(youtubeKey: video.youtubeKey, muted: false, showsControls: true, onEnd: { dismiss() })
-                .aspectRatio(16 / 9, contentMode: .fit)
+            ZStack {
+                if failed {
+                    VStack(spacing: Spacing.m) {
+                        Image(systemName: "play.slash").font(.largeTitle).foregroundStyle(Palette.textSecondary)
+                        Text("This trailer couldn't play here.").font(.headline).foregroundStyle(.white)
+                        Text("Some studios restrict embedded playback on YouTube.").font(.callout).foregroundStyle(Palette.textSecondary)
+                        if let youtubeURL {
+                            Button {
+                                openURL(youtubeURL)
+                                dismiss()
+                            } label: {
+                                Label("Open in YouTube", systemImage: "arrow.up.right.square")
+                            }
+                            .buttonStyle(PrimaryButtonStyle())
+                        }
+                    }
+                    .padding(Spacing.xl)
+                } else {
+                    TrailerPlayerView(youtubeKey: video.youtubeKey, muted: false, showsControls: true,
+                                      onReady: { ready = true },
+                                      onEnd: { if ready { dismiss() } else { failed = true } })
+                    if !ready {
+                        ProgressView()
+                            .tint(.white)
+                    }
+                }
+            }
+            .aspectRatio(16 / 9, contentMode: .fit)
             Spacer(minLength: 0)
         }
         .background(Color.black.ignoresSafeArea())

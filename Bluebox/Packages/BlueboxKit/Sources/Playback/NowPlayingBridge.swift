@@ -30,8 +30,16 @@ public final class NowPlayingBridge {
             let token = command.addTarget { event in MainActor.assumeIsolated { handler(event) } }
             targets.append((command, token))
         }
-        add(rc.playCommand) { [weak self] _ in self?.session?.engine.play(); return .success }
-        add(rc.pauseCommand) { [weak self] _ in self?.session?.engine.pause(); return .success }
+        add(rc.playCommand) { [weak self] _ in
+            guard let s = self?.session else { return .noActionableNowPlayingItem }
+            if !s.appearsPlaying { s.togglePlayPause() }
+            return .success
+        }
+        add(rc.pauseCommand) { [weak self] _ in
+            guard let s = self?.session else { return .noActionableNowPlayingItem }
+            if s.appearsPlaying { s.togglePlayPause() }
+            return .success
+        }
         add(rc.togglePlayPauseCommand) { [weak self] _ in self?.session?.togglePlayPause(); return .success }
         rc.skipForwardCommand.preferredIntervals = [10]
         rc.skipBackwardCommand.preferredIntervals = [10]
@@ -82,9 +90,15 @@ public final class NowPlayingBridge {
     }
 
     public func detach() {
-        for (command, token) in targets { command.removeTarget(token) }
+        for (command, token) in targets {
+            command.removeTarget(token)
+            command.isEnabled = false
+        }
         targets = []
         center.nowPlayingInfo = nil
+        #if os(macOS)
+        center.playbackState = .stopped
+        #endif
         sent = nil
         session = nil
     }

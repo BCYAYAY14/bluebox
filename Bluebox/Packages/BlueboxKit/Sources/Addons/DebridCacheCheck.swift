@@ -40,12 +40,15 @@ public enum DebridCacheCheck {
                     guard (200..<300).contains(response.statusCode) else { throw AddonError.badStatus(response.statusCode) }
                     return data
                 }
+                let parsed: Set<String>?
                 switch service {
-                case .torBox: found.formUnion(parseTorBox(data))
-                case .premiumize: found.formUnion(parsePremiumize(data, asked: chunk))
-                case .debridLink: found.formUnion(parseDebridLink(data))
-                default: break
+                case .torBox: parsed = parseTorBox(data)
+                case .premiumize: parsed = parsePremiumize(data, asked: chunk)
+                case .debridLink: parsed = parseDebridLink(data)
+                default: parsed = nil
                 }
+                guard let parsed else { return nil }
+                found.formUnion(parsed)
             } catch {
                 return nil
             }
@@ -64,33 +67,36 @@ public enum DebridCacheCheck {
 
     /// `{"success": true, "data": [{"hash": "…", "name": "…", "size": 123}, …]}`
     /// (or, with `format=object`, `data` keyed by hash). Hashes not listed aren't cached.
-    static func parseTorBox(_ data: Data) -> Set<String> {
-        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return [] }
+    /// Returns nil on malformed JSON or `success: false` so add-on markers aren't wiped.
+    static func parseTorBox(_ data: Data) -> Set<String>? {
+        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+        if let ok = json["success"] as? Bool, !ok { return nil }
         if let list = json["data"] as? [[String: Any]] {
             return Set(list.compactMap { ($0["hash"] as? String)?.lowercased() })
         }
         if let object = json["data"] as? [String: Any] {
             return Set(object.keys.map { $0.lowercased() })
         }
-        return []
+        return json["success"] as? Bool == true ? [] : nil
     }
 
     static func premiumizeRequest(_ hashes: [String], key: String, timeout: TimeInterval) -> URLRequest {
         var request = URLRequest(url: URL(string: "https://www.premiumize.me/api/cache/check")!, timeoutInterval: timeout)
         request.httpMethod = "POST"
-        request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
         request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
         var form = URLComponents()
-        form.queryItems = hashes.map { URLQueryItem(name: "items[]", value: $0) }
+        // Premiumize accepts standard API keys as `apikey` (Bearer is OAuth-only).
+        form.queryItems = [URLQueryItem(name: "apikey", value: key)]
+            + hashes.map { URLQueryItem(name: "items[]", value: $0) }
         request.httpBody = Data((form.percentEncodedQuery ?? "").utf8)
         return request
     }
 
     /// `{"status": "success", "response": [true, false, …]}`, in the order asked.
-    static func parsePremiumize(_ data: Data, asked: [String]) -> Set<String> {
+    static func parsePremiumize(_ data: Data, asked: [String]) -> Set<String>? {
         guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               json["status"] as? String == "success",
-              let answers = json["response"] as? [Bool] else { return [] }
+              let answers = json["response"] as? [Bool] else { return nil }
         return Set(zip(asked, answers).compactMap { $1 ? $0 : nil })
     }
 
@@ -104,11 +110,14 @@ public enum DebridCacheCheck {
 
     /// `{"success": true, "value": {"<hash>": {"name": "…", "files": […]}, …}}`.
     /// Hashes not listed aren't cached; an empty `value` may come as `[]`.
-    static func parseDebridLink(_ data: Data) -> Set<String> {
+    static func parseDebridLink(_ data: Data) -> Set<String>? {
         guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              json["success"] as? Bool == true,
-              let value = json["value"] as? [String: Any] else { return [] }
-        return Set(value.keys.map { $0.lowercased() })
+              json["success"] as? Bool == true else { return nil }
+        if let value = json["value"] as? [String: Any] {
+            return Set(value.keys.map { $0.lowercased() })
+        }
+        if json["value"] is [Any] { return [] }
+        return nil
     }
 
     /// Marks debrid links whose hash the service reported. Links it didn't

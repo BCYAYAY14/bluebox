@@ -236,12 +236,12 @@ public actor PlexSource: MediaSource {
     /// Media URLs carry the token as `X-Plex-Token`, since players can't add
     /// headers; API calls use the header.
     func url(_ path: String, _ query: [String: String]) -> URL {
-        var c = URLComponents(url: credentials.server, resolvingAgainstBaseURL: false)!
-        c.percentEncodedPath = path.hasPrefix("/") ? path : "/" + path
+        var c = URLComponents(url: credentials.server, resolvingAgainstBaseURL: false) ?? URLComponents()
+        c.path = Self.joinedPath(base: c.path, path: path)
         var items = query.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) }
         items.append(URLQueryItem(name: "X-Plex-Token", value: credentials.token))
         c.queryItems = items
-        return c.url!
+        return c.url ?? credentials.server
     }
 
     private func get<T: Decodable>(_ path: String, _ query: [String: String]) async throws -> T {
@@ -250,11 +250,17 @@ public actor PlexSource: MediaSource {
 
     static var product: String { "Bluebox" }
 
+    static func joinedPath(base: String, path: String) -> String {
+        let prefix = base == "/" ? "" : (base.hasSuffix("/") ? String(base.dropLast()) : base)
+        let suffix = path.hasPrefix("/") ? path : "/" + path
+        return prefix + suffix
+    }
+
     static func request(_ base: URL, _ path: String, clientID: String, token: String?, query: [String: String] = [:]) -> URLRequest {
-        var c = URLComponents(url: base, resolvingAgainstBaseURL: false)!
-        c.percentEncodedPath = path
+        var c = URLComponents(url: base, resolvingAgainstBaseURL: false) ?? URLComponents()
+        c.path = joinedPath(base: c.path, path: path)
         c.queryItems = query.isEmpty ? nil : query.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) }
-        var r = URLRequest(url: c.url!)
+        var r = URLRequest(url: c.url ?? base)
         r.setValue("application/json", forHTTPHeaderField: "Accept")
         r.setValue(clientID, forHTTPHeaderField: "X-Plex-Client-Identifier")
         r.setValue(product, forHTTPHeaderField: "X-Plex-Product")

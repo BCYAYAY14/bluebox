@@ -474,7 +474,7 @@ struct AddWebDAVSheet: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(working ? "Connecting…" : "Add") { Task { await save() } }
-                        .disabled(server.isEmpty || username.isEmpty || working)
+                        .disabled(server.isEmpty || working)
                 }
             }
         }

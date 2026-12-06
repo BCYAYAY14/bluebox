@@ -108,6 +108,7 @@ struct PlayerView: View {
     @State private var swipe: PlayerSwipe?
     @State private var swipeSeekTarget: Double?
     #endif
+    @State private var showElapsedTime = false
     @FocusState private var focused: Bool
 
     private var hasNext: Bool { episodes.next != nil }
@@ -182,6 +183,11 @@ struct PlayerView: View {
                 return false
             }
             window.onWindowClose = { Task { await app.closePlayer() } }
+            window.onReturnInWindow = {
+                if skip.offer != nil {
+                    perform(skip.accept())
+                }
+            }
         }
         .onDisappear { window.detach() }
         #else
@@ -211,6 +217,10 @@ struct PlayerView: View {
                 stage.aspectRatio(16 / 9, contentMode: .fit)
                 PartyPanel(party: party, compact: true)
             }
+            .sheet(isPresented: $styleOpen) {
+                SubtitleStyleInspector(style: Bindable(app).subtitleStyle, session: session, onClose: closeStyle)
+                    .presentationDetents([.medium, .large])
+            }
         } else if platform == .phone, let party, panelOpen {
             stage.overlay(alignment: .trailing) {
                 PartyPanel(party: party, compact: true)
@@ -218,6 +228,16 @@ struct PlayerView: View {
                     .opacity(0.97)
                     .transition(.move(edge: .trailing))
             }
+            .sheet(isPresented: $styleOpen) {
+                SubtitleStyleInspector(style: Bindable(app).subtitleStyle, session: session, onClose: closeStyle)
+                    .presentationDetents([.medium, .large])
+            }
+        } else if platform == .phone {
+            stage
+                .sheet(isPresented: $styleOpen) {
+                    SubtitleStyleInspector(style: Bindable(app).subtitleStyle, session: session, onClose: closeStyle)
+                        .presentationDetents([.medium, .large])
+                }
         } else {
             sideBySide(party: party, panelOpen: panelOpen)
         }
@@ -277,6 +297,33 @@ struct PlayerView: View {
     }
 
     private var stage: some View {
+        // Type-erase the inner visual stack so the ~40 modifiers on `stage`
+        // don't exceed iOS's 1 MB main-thread stack during SwiftUI generic demangling.
+        AnyView(stageCore
+        .simultaneousGesture(MagnifyGesture()
+            .onChanged { v in
+                guard !locked, !subtitleEditing else { return }
+                let base = zoomBase ?? session.videoFraming.zoom
+                zoomBase = base
+                #if os(iOS)
+                // A swipe the pinch began as is dropped, so letting go doesn't seek.
+                swipe = nil
+                swipeSeekTarget = nil
+                #endif
+                session.videoFraming.setZoom(base * v.magnification)
+            }
+            .onEnded { _ in zoomBase = nil })
+        .simultaneousGesture(DragGesture(minimumDistance: 12)
+            .onChanged { v in
+                guard !locked, session.videoFraming.zoom > 1, !subtitleEditing, scrubFraction == nil else { return }
+                let base = panBase ?? CGPoint(x: session.videoFraming.panX, y: session.videoFraming.panY)
+                panBase = base
+                session.videoFraming.setPan(x: base.x - v.translation.width / 300, y: base.y - v.translation.height / 300)
+            }
+            .onEnded { _ in panBase = nil }))
+    }
+
+    private var stageCore: some View {
         ZStack {
             Color.black.ignoresSafeArea()
             GeometryReader { geo in
@@ -480,27 +527,6 @@ struct PlayerView: View {
             await avPlayer.seek(to: avPlayer.currentTime(), toleranceBefore: .zero, toleranceAfter: .zero)
         }
         #endif
-        .simultaneousGesture(MagnifyGesture()
-            .onChanged { v in
-                guard !locked, !subtitleEditing else { return }
-                let base = zoomBase ?? session.videoFraming.zoom
-                zoomBase = base
-                #if os(iOS)
-                // A swipe the pinch began as is dropped, so letting go doesn't seek.
-                swipe = nil
-                swipeSeekTarget = nil
-                #endif
-                session.videoFraming.setZoom(base * v.magnification)
-            }
-            .onEnded { _ in zoomBase = nil })
-        .simultaneousGesture(DragGesture(minimumDistance: 12)
-            .onChanged { v in
-                guard session.videoFraming.zoom > 1, !subtitleEditing, scrubFraction == nil else { return }
-                let base = panBase ?? CGPoint(x: session.videoFraming.panX, y: session.videoFraming.panY)
-                panBase = base
-                session.videoFraming.setPan(x: base.x - v.translation.width / 300, y: base.y - v.translation.height / 300)
-            }
-            .onEnded { _ in panBase = nil })
         #if os(macOS)
         .onContinuousHover { phase in if case .active = phase { poke() } }
         #endif
@@ -950,7 +976,8 @@ struct PlayerView: View {
             skip: { forward in skipBy(forward: forward) },
             forwardKey: forwardKey,
             close: {
-                if panel != nil { closePanel() } else { Task { await app.closePlayer() } }
+                guard !locked else { return }
+                if panel != nil { closePanel() } else if styleOpen { closeStyle() } else { Task { await app.closePlayer() } }
             },
             stepSpeed: { steps in
                 boostedFrom = nil  // a speed picked during a 2× hold is the one kept
@@ -1483,10 +1510,20 @@ struct PlayerView: View {
                                                  : Formatters.duration(timeline.position))
             .accessibilityAdjustableAction { dir in skipBy(forward: dir == .increment) }
             // Fixed width, so the timeline doesn't shift when 9:59 becomes 10:00.
-            Text(remaining)
-                .font(.footnote.weight(.semibold)).monospacedDigit()
-                .frame(minWidth: duration >= 3600 ? 64 : 48, alignment: .trailing)
-                .accessibilityLabel(timeline.isKnown ? "\(remaining.dropFirst()) remaining" : "Length unknown")
+            // Tapping toggles between remaining (−XX:XX) and elapsed (XX:XX).
+            Button {
+                showElapsedTime.toggle()
+                lastInteraction = Date()
+            } label: {
+                Text(showElapsedTime ? Formatters.duration(shown) : remaining)
+                    .font(.footnote.weight(.semibold)).monospacedDigit()
+                    .frame(minWidth: duration >= 3600 ? 64 : 48, alignment: .trailing)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(showElapsedTime ? "\(Formatters.duration(shown)) elapsed"
+                                                : (timeline.isKnown ? "\(remaining.dropFirst()) remaining" : "Length unknown"))
+            .accessibilityHint("Tap to switch between remaining and elapsed time")
         }
     }
 
@@ -1759,11 +1796,19 @@ struct PlayerView: View {
                 }
             }
         case .tools:
+            let item = session.item
+            let canPickRelease = item.map { canChooseRelease(for: $0.key) } ?? false
             ToolsPanel(session: session, skip: skip, columns: 3, statsShown: statsShown, initialPage: toolsStartPage,
                        onToggleStats: { statsShown.toggle() },
                        onLoop: cycleLoop,
                        onSnapshot: { Task { await saveSnapshot() } },
-                       onJump: { closePanel(); jumping = true })
+                       onJump: { closePanel(); jumping = true },
+                       onChooseRelease: canPickRelease ? {
+                           if let item {
+                               closePanel()
+                               releaseRequest = TitleDetailView.ReleaseRequest(item: item)
+                           }
+                       } : nil)
         case .chapters:
             ChaptersPanel(session: session)
         case .episodes:
@@ -1938,7 +1983,11 @@ struct PlayerView: View {
         let item = session.item
         var actions: [PlayerMessageCard.Action] = [
             .init(id: "watchAgain", title: "Watch Again", symbol: "arrow.counterclockwise", primary: true) {
-                Task { await session.seek(to: 0); session.togglePlayPause(); poke() }
+                Task {
+                    await session.seek(to: 0)
+                    if !session.appearsPlaying { session.togglePlayPause() }
+                    poke()
+                }
             },
         ]
         if hasNext {
@@ -1995,7 +2044,8 @@ struct PlayerView: View {
             try? await Task.sleep(for: .milliseconds(500))
             guard !Task.isCancelled else { return }
             let idle = Date().timeIntervalSince(lastInteraction) > 3
-            if idle, controlsVisible, scrubFraction == nil, panel == nil, !hoveringControls, !subtitleEditing, boostedFrom == nil {
+            if idle, controlsVisible, scrubFraction == nil, panel == nil, !styleOpen, app.party?.chatOpen != true,
+               !hoveringControls, !subtitleEditing, boostedFrom == nil {
                 withAnimation(Motion.disappear) { controlsVisible = false }
                 #if os(macOS)
                 window.hidePointer()
@@ -2299,29 +2349,84 @@ struct SubtitleSearchSheet: View {
     @State private var failures: [String] = []
     @State private var error: String?
     @State private var downloading: String?
+    @State private var filterText = ""
+    @State private var selectedLanguage: String?
+
+    private var availableLanguages: [String] {
+        guard let results else { return [] }
+        let langs = Set(results.compactMap { $0.language?.lowercased() }.filter { !$0.isEmpty })
+        return langs.sorted()
+    }
+
+    private var filteredResults: [OnlineSubtitle] {
+        guard let results else { return [] }
+        let q = filterText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return results.filter { r in
+            if let lang = selectedLanguage, r.language?.lowercased() != lang { return false }
+            if !q.isEmpty, !r.release.lowercased().contains(q) { return false }
+            return true
+        }
+    }
 
     var body: some View {
         NavigationStack {
-            Group {
-                if let results, results.isEmpty {
-                    ContentUnavailableView("No subtitles found", systemImage: "captions.bubble",
-                                           description: Text("Try another preferred language in Settings › Languages, or turn on more sites in Settings › Subtitles."))
-                } else if let results {
-                    List(results) { r in
-                        Button { Task { await pick(r) } } label: {
-                            HStack {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(r.release).lineLimit(2)
-                                    Text(details(r)).font(.caption).foregroundStyle(Palette.textSecondary)
+            VStack(spacing: 0) {
+                if let results, !results.isEmpty {
+                    VStack(spacing: Spacing.s) {
+                        HStack(spacing: Spacing.s) {
+                            Image(systemName: "magnifyingglass").foregroundStyle(Palette.textSecondary)
+                            TextField("Filter by release name…", text: $filterText)
+                                .textFieldStyle(.plain)
+                            if !filterText.isEmpty {
+                                Button { filterText = "" } label: {
+                                    Image(systemName: "xmark.circle.fill").foregroundStyle(Palette.textSecondary)
                                 }
-                                Spacer()
-                                if downloading == r.id { ProgressView().controlSize(.small) }
+                                .buttonStyle(.plain)
                             }
                         }
-                        .disabled(downloading != nil)
+                        .padding(.horizontal, Spacing.m).padding(.vertical, Spacing.s)
+                        .background(Palette.elevated, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
+                        if availableLanguages.count > 1 {
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: Spacing.xs) {
+                                    CategoryChip("All", selected: selectedLanguage == nil) { selectedLanguage = nil }
+                                    ForEach(availableLanguages, id: \.self) { code in
+                                        let name = Locale.current.localizedString(forLanguageCode: code) ?? code.uppercased()
+                                        CategoryChip(name, selected: selectedLanguage == code) {
+                                            selectedLanguage = selectedLanguage == code ? nil : code
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
-                } else if error == nil {
-                    ProgressView("Searching…")
+                    .padding(.horizontal, Spacing.m).padding(.vertical, Spacing.s)
+                }
+                Group {
+                    if let results, results.isEmpty {
+                        ContentUnavailableView("No subtitles found", systemImage: "captions.bubble",
+                                               description: Text("Try another preferred language in Settings › Languages, or turn on more sites in Settings › Subtitles."))
+                    } else if results != nil, filteredResults.isEmpty {
+                        ContentUnavailableView("No matching subtitles", systemImage: "line.3.horizontal.decrease.circle",
+                                               description: Text("Clear the filter to see all results."))
+                    } else if results != nil {
+                        List(filteredResults) { r in
+                            Button { Task { await pick(r) } } label: {
+                                HStack {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(r.release).lineLimit(2)
+                                        Text(details(r)).font(.caption).foregroundStyle(Palette.textSecondary)
+                                    }
+                                    Spacer()
+                                    if downloading == r.id { ProgressView().controlSize(.small) }
+                                }
+                            }
+                            .disabled(downloading != nil)
+                        }
+                    } else if error == nil {
+                        ProgressView("Searching…")
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    }
                 }
             }
             .safeAreaInset(edge: .bottom) {
@@ -2338,7 +2443,9 @@ struct SubtitleSearchSheet: View {
             .navigationTitle("Subtitles")
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
         }
+        #if os(macOS)
         .frame(minWidth: 460, minHeight: 420)
+        #endif
         .preferredColorScheme(.dark)
         .task {
             let found = await app.searchAllSubtitles(for: key, release: release, title: title)
@@ -2383,6 +2490,7 @@ struct JumpToTimeSheet: View {
     var position: TimeInterval = 0
     let onJump: (TimeInterval) -> Void
     @State private var text = ""
+    @State private var showElapsedTime = false
     @FocusState private var focused: Bool
 
     var body: some View {

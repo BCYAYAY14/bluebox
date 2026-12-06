@@ -69,6 +69,12 @@ public actor OpenSubtitlesService {
                   URLQueryItem(name: "episode_number", value: String(n.episode))]
         } else if let id = key.tmdbID {
             q.append(URLQueryItem(name: "tmdb_id", value: String(id)))
+        } else if let series = key.seriesKey?.imdbID, let n = key.episodeNumbers {
+            q += [URLQueryItem(name: "parent_imdb_id", value: Self.imdbNumeric(series)),
+                  URLQueryItem(name: "season_number", value: String(n.season)),
+                  URLQueryItem(name: "episode_number", value: String(n.episode))]
+        } else if let id = key.imdbID {
+            q.append(URLQueryItem(name: "imdb_id", value: Self.imdbNumeric(id)))
         } else {
             return []
         }
@@ -119,8 +125,14 @@ public actor OpenSubtitlesService {
         return r
     }
 
+    private static func imdbNumeric(_ id: String) -> String {
+        let lower = id.lowercased()
+        return lower.hasPrefix("tt") ? String(lower.dropFirst(2)) : id
+    }
+
     private func transport(_ req: URLRequest) async throws -> (Data, HTTPURLResponse) {
         do { return try await http.send(req) }
+        catch is CancellationError { throw CancellationError() }
         catch { throw SubtitleSearchError.offline }
     }
 

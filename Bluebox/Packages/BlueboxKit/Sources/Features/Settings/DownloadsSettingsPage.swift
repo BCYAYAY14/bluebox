@@ -37,6 +37,10 @@ struct DownloadsSettingsPage: View {
                 // Wi‑Fi Only is set on Mobile Data, with the rest of what may use it.
                 SettingsPageLink("Mobile Data", page: .mobileData,
                                  value: app.downloadSettings.wifiOnly ? "Wi‑Fi Only" : "Allowed")
+                #else
+                // Macs on a Personal Hotspot or Low Data Mode still need a way to allow downloads.
+                Toggle("Wi‑Fi Only", isOn: download(\.wifiOnly))
+                    .settingsRow("Wi‑Fi Only")
                 #endif
             } header: {
                 Text("Downloading")

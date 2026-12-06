@@ -171,6 +171,7 @@ public final class WatchParty {
     }
 
     private func float(_ emoji: String) {
+        guard !muted else { return }
         let now = Date()
         // A burst of the same one merges into one that counts up.
         if let i = floats.lastIndex(where: { $0.emoji == emoji && now.timeIntervalSince($0.born) < 1.2 }) {

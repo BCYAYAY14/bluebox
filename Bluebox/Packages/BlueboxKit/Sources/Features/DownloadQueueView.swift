@@ -19,6 +19,7 @@ struct DownloadQueueView: View {
     @State private var ids: [String] = []
     @State private var anyActive = false
     @State private var anyStopped = false
+    @State private var anyFailed = false
 
     var body: some View {
         List {
@@ -45,6 +46,9 @@ struct DownloadQueueView: View {
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
+        #if os(iOS)
+        .environment(\.editMode, .constant(.active))
+        #endif
         .animation(Motion.standard(reduceMotion), value: ids)
         .background { DownloadsChangeObserver { reload() } }
         .blueboxScreen()
@@ -60,20 +64,33 @@ struct DownloadQueueView: View {
     }
 
     @ViewBuilder private var allButton: some View {
-        if anyActive {
-            Button("Pause All") { app.pauseAllDownloads() }
+        HStack(spacing: Spacing.m) {
+            if anyFailed {
+                Button("Clear Failed") {
+                    for r in app.downloads.queue() where r.isFailed { app.deleteDownload(r) }
+                }
                 .buttonStyle(PressableStyle())
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Palette.brandBright)
-                .fixedSize()  // a toolbar item otherwise truncates it to "Pause…"
-                .accessibilityIdentifier("queuePauseAll")
-        } else if anyStopped {
-            Button("Resume All") { app.resumeAllDownloads() }
-                .buttonStyle(PressableStyle())
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Palette.brandBright)
+                .foregroundStyle(Palette.destructive)
                 .fixedSize()
-                .accessibilityIdentifier("queueResumeAll")
+                .accessibilityIdentifier("queueClearFailed")
+            }
+            if anyStopped {
+                Button("Resume All") { app.resumeAllDownloads() }
+                    .buttonStyle(PressableStyle())
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Palette.brandBright)
+                    .fixedSize()
+                    .accessibilityIdentifier("queueResumeAll")
+            }
+            if anyActive {
+                Button("Pause All") { app.pauseAllDownloads() }
+                    .buttonStyle(PressableStyle())
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Palette.brandBright)
+                    .fixedSize()  // a toolbar item otherwise truncates it to "Pause…"
+                    .accessibilityIdentifier("queuePauseAll")
+            }
         }
     }
 
@@ -84,8 +101,10 @@ struct DownloadQueueView: View {
         if fresh != ids { ids = fresh }
         let active = queue.contains(where: \.isActive)
         let stopped = queue.contains { $0.state == .paused || $0.isFailed }
+        let failed = queue.contains(where: \.isFailed)
         if active != anyActive { anyActive = active }
         if stopped != anyStopped { anyStopped = stopped }
+        if failed != anyFailed { anyFailed = failed }
     }
 }
 

@@ -109,7 +109,10 @@ struct PlayOnButton: View {
             // Bluebox's own menu, as everywhere else. Picking a device opens its remote too (`RemoteControl.choose`).
             BlueboxMenu(String(localized: "Play On")) {
                 BlueboxMenuSection(String(localized: "Play On")) {
-                    BlueboxMenuButton(String(localized: "This iPhone"), systemImage: "iphone", checked: remote.target == nil) { remote.choose(nil) }
+                    let isPad = UIDevice.current.userInterfaceIdiom == .pad
+                    BlueboxMenuButton(isPad ? String(localized: "This iPad") : String(localized: "This iPhone"),
+                                      systemImage: isPad ? "ipad" : "iphone",
+                                      checked: remote.target == nil) { remote.choose(nil) }
                     for d in remote.devices {
                         BlueboxMenuButton(d.name, systemImage: Self.symbol(d.kind),
                                           subtitle: d.playing.map { String(localized: "Playing \($0)") } ?? String(localized: "Idle"),
@@ -343,6 +346,9 @@ struct RemoteControlScreen: View {
         .presentationBackground(Palette.background)
         .sheet(isPresented: $showsTracks) {
             if let s = playing { RemoteTracksSheet(state: s).environment(app) }
+        }
+        .onChange(of: playing == nil) { _, gone in
+            if gone, showsTracks { showsTracks = false }
         }
         // A menu open on the Mac (a hold): the same items here. Its own view: one sheet per view.
         .background {
@@ -735,12 +741,18 @@ private struct PlayingRemote: View {
                 }
                 .padding(.horizontal, Spacing.xl).padding(.top, Spacing.l)
 
+            let backSecs = Int(app.settings.skipBackSeconds)
+            let fwdSecs = Int(app.settings.skipForwardSeconds)
             HStack {
                 RoundRemoteButton("Close", systemImage: "xmark") { app.remote.send(.closePlayer) }
                 Spacer()
-                RoundRemoteButton("10 s", systemImage: "gobackward.10") { app.remote.skip(by: -10) }
+                RoundRemoteButton("\(backSecs) s", systemImage: Self.skipSymbol(backSecs, forward: false)) {
+                    app.remote.skip(by: -Double(backSecs))
+                }
                 Spacer()
-                RoundRemoteButton("10 s", systemImage: "goforward.10") { app.remote.skip(by: 10) }
+                RoundRemoteButton("\(fwdSecs) s", systemImage: Self.skipSymbol(fwdSecs, forward: true)) {
+                    app.remote.skip(by: Double(fwdSecs))
+                }
                 Spacer()
                 RoundRemoteButton("Tracks", systemImage: "captions.bubble") { showsTracks = true }
                     .disabled(s.audioTracks.isEmpty && s.subtitleTracks.isEmpty)
@@ -853,10 +865,16 @@ private struct PlayingRemote: View {
                 Image(systemName: "minus").frame(width: 44, height: 50).contentShape(Rectangle())
             }
             .accessibilityLabel("Volume Down")
-            Image(systemName: s.volume == 0 ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                .font(.caption)
-                .foregroundStyle(Palette.textSecondary)
-                .accessibilityHidden(true)
+            Button {
+                app.remote.send(.volume(s.volume > 0 ? 0 : 0.7))
+            } label: {
+                Image(systemName: s.volume == 0 ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                    .font(.caption)
+                    .foregroundStyle(s.volume == 0 ? Palette.warning : Palette.textSecondary)
+                    .frame(width: 28, height: 50)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel(s.volume == 0 ? "Unmute" : "Mute")
             Button { app.remote.send(.volume(min(1, s.volume + 0.1))) } label: {
                 Image(systemName: "plus").frame(width: 44, height: 50).contentShape(Rectangle())
             }
@@ -870,6 +888,14 @@ private struct PlayingRemote: View {
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Mac Volume")
         .accessibilityValue("\(Int((s.volume * 100).rounded())) %")
+    }
+
+    private static func skipSymbol(_ seconds: Int, forward: Bool) -> String {
+        let dir = forward ? "goforward" : "gobackward"
+        switch seconds {
+        case 5, 10, 15, 30, 45, 60: return "\(dir).\(seconds)"
+        default: return dir
+        }
     }
 }
 

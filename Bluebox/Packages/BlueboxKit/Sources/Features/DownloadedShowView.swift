@@ -151,7 +151,13 @@ struct DownloadedShowView: View {
         let pending = PendingDownloadDeletes.shared
         let records = app.downloads.all().filter { $0.mediaKey?.seriesKey == seriesKey && !pending.contains($0.id) }
         let grouped = Dictionary(grouping: records) { $0.mediaKey?.episodeNumbers?.season ?? 0 }
-        let fresh = grouped.keys.sorted().map { n in
+        // Specials (season 0) sit after numbered seasons, matching SeasonPicker.
+        let orderedKeys = grouped.keys.sorted { a, b in
+            if a == 0 { return false }
+            if b == 0 { return true }
+            return a < b
+        }
+        let fresh = orderedKeys.map { n in
             SeasonIDs(number: n, ids: grouped[n]!.sorted { ($0.mediaKey?.episodeNumbers?.episode ?? 0) < ($1.mediaKey?.episodeNumbers?.episode ?? 0) }
                 .map(\.id))
         }

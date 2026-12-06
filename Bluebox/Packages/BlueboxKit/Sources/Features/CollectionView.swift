@@ -258,7 +258,7 @@ struct CollectionView: View {
                     Label("Download All", systemImage: "arrow.down.circle").frame(maxWidth: .infinity)
                 }
                 .buttonStyle(SecondaryButtonStyle(fullWidth: true))
-                .disabled(released.isEmpty)
+                .disabled(released.isEmpty || downloadCount == 0)
                 .accessibilityIdentifier("collection.downloadAll")
                 Button { Task { if let collection { await app.addCollectionToMyList(collection) } } } label: {
                     Label("Add All to My List", systemImage: "plus").frame(maxWidth: .infinity)

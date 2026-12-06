@@ -2,6 +2,62 @@
 
 What changed in each Bluebox release, newest first. Each version ships as one build for iPhone, iPad and Mac, on the [Releases](https://github.com/BCYAYAY14/bluebox/releases) page and through the AltStore source.
 
+## 1.2.9 (7 December 2026)
+
+### Player
+- AirPlay video now works on the Mac too.
+- Return accepts Skip Intro, Skip Recap and Next Episode on the Mac.
+- Drag up or down away from the scrub bar to scrub more slowly and land on the exact moment.
+- Tap the time to switch between time left and time played.
+- Switch Release in Tools picks another copy without leaving the player.
+- Watch Again plays from the start instead of pausing itself, and speed goes up to 4×.
+- Drop a subtitle file onto Bluebox while a video plays to load it.
+- Subtitle search can be filtered by release name and language, and fits the iPhone's screen.
+- Esc on an iPad keyboard closes the subtitle style editor before the player, and the sleep timer you set stays highlighted.
+- Media keys and Control Centre play and pause through Bluebox properly, so a Watch Party follows them.
+- A trailer that YouTube won't play here offers Open in YouTube instead of a blank box.
+
+### Profiles and parental controls
+- A 13+, 16+ or 18+ profile's limit now also applies to titles started from a row before their page was opened.
+- Switching profiles closes the pages that were open, and Home, New & Hot and Search reload under the new profile's limit.
+- Upcoming films follow the profile's limit too.
+- Cancelling the PIN prompt no longer resets its five-try limit.
+- Only the default profile's watching is sent to Trakt.
+
+### Downloads
+- Fixed deleting an episode from a season pack also deleting the season's other downloaded episodes.
+- On iPhone, a torrent that gets nothing for five minutes stops keeping Bluebox awake in the background, and tries again while charging.
+- Macs have a Wi‑Fi Only switch, so downloads on a Personal Hotspot or Low Data Mode aren't stuck waiting.
+- Clear Failed empties failed downloads from the queue, and a download's menu has Go to Title.
+- A downloaded episode always plays, even when no source has it any more, and specials are listed after the numbered seasons.
+- Streaming caches are left out of iCloud Backup.
+
+### Sources and subtitles
+- Debrid keys inside add-on links are no longer saved with downloads; a saved release fetches a fresh link instead.
+- Premiumize's cache check works, and a failed cache check no longer clears the Cached marks.
+- Sort by Size now sorts by size.
+- OpenSubtitles finds subtitles for titles from the Cinemeta catalogue.
+- Plex servers behind a path (a reverse proxy) work, and a WebDAV server without a username can be added.
+- An add-on answer with odd entries in it no longer freezes the search, and a damaged subtitle zip can't crash Bluebox.
+
+### Watch Party
+- The host can Leave Party and hand it on, and ending the party or removing someone asks first.
+- The panel says when it's reconnecting or has lost the room, and a short drop while signing in no longer ends the party.
+- Only the host can change the party's settings, start the countdown or queue the next episode.
+- Muting reactions hides them.
+
+### Remote control
+- The skip buttons use your skip lengths, the speaker mutes and unmutes, and an iPad calls itself an iPad.
+
+### Settings and sync
+- Reset All Settings also resets downloads and the theme colour, and says when it's done.
+- Per-show track choices and the SubDL key sync with your other settings.
+- Switching to an account's library starts its settings sync fresh.
+- Saved keys that can't be read during an upgrade are kept instead of deleted.
+- Choosing Same as System for the app language offers to relaunch when it differs.
+- Hidden Titles can be found with Settings search.
+- In a narrow Mac window, ⌘1–⌘6 still switch tabs and the Browse menu has Add Source….
+
 ## 1.2.8 (22 November 2026)
 
 ### AI, out in the open

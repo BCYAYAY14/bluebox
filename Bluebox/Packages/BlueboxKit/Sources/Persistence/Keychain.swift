@@ -122,14 +122,20 @@ extension KeychainStore {
                 return CachedSecretStore(backing: bundle, values: [:], failures: [:], everything: e)
             } catch {}
             let legacy = store.accounts().filter { $0 != Self.bundleAccount }
+            var migrated: [String] = []
             for account in legacy {
-                if values[account] == nil, let value = try? store.read(account) { values[account] = value }
+                do {
+                    if values[account] == nil, let value = try store.read(account) { values[account] = value }
+                    migrated.append(account)
+                } catch {
+                    // Leave unreadable legacy items untouched so a denied or locked Keychain never deletes secrets.
+                }
             }
             bundle.values = values
-            if !legacy.isEmpty {
+            if !migrated.isEmpty {
                 do {
                     try bundle.save()
-                    for account in legacy { try? store.write(nil, for: account) }
+                    for account in migrated { try? store.write(nil, for: account) }
                 } catch {}
             }
             return CachedSecretStore(backing: bundle, values: values, failures: [:])

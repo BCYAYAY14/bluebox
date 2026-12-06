@@ -179,14 +179,20 @@ public final class NotificationRouter: NSObject, UNUserNotificationCenterDelegat
         return [.banner, .list, .sound]
     }
 
-    public func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+    public func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+                                       withCompletionHandler completionHandler: @escaping () -> Void) {
         let info = response.notification.request.content.userInfo
-        guard let raw = info[EpisodeNotifications.mediaKeyField] as? String else { return }
+        let raw = info[EpisodeNotifications.mediaKeyField] as? String
         let series = (info[EpisodeNotifications.seriesKeyField] as? String).map(MediaKey.init(rawValue:))
-        let key = MediaKey(rawValue: raw)
-        await MainActor.run {
-            AppModel.pendingNotificationKey = (key, series)
-            AppModel.current?.openFromNotification()
+        nonisolated(unsafe) let done = completionHandler
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated {
+                if let raw {
+                    AppModel.pendingNotificationKey = (MediaKey(rawValue: raw), series)
+                    AppModel.current?.openFromNotification()
+                }
+                done()
+            }
         }
     }
 }
