@@ -1,5 +1,6 @@
 import Domain
 import Foundation
+import Synchronization
 
 /// Browsing without a TMDB key: Stremio's public Cinemeta catalogue
 /// (https://v3-cinemeta.strem.io), which needs no key.
@@ -15,6 +16,10 @@ public struct CinemetaMetadataProvider: MetadataProvider, MetadataExtras {
     let http: any HTTPClient
     let now: @Sendable () -> Date
     private let metas = MetaCache()
+    /// Trending is the "top" films and shows together, which are also Popular
+    /// Movies and Popular Series: Home asks for all three at once, so each
+    /// catalogue URL is fetched once and its answer shared.
+    private let catalogs = CatalogRequests()
     /// Cinemeta pages hold about 50 titles; `skip` moves through them.
     static let pageSize = 50
     /// Cinemeta catalogues run out after a few hundred titles.
@@ -131,10 +136,19 @@ public struct CinemetaMetadataProvider: MetadataProvider, MetadataExtras {
         guard page <= Self.maxPages else { return Page(items: [], page: page, totalPages: page) }
         var extra = extra
         if page > 1 { extra["skip"] = "\((page - 1) * Self.pageSize)" }
-        let list = try await get(CinemetaCatalog.self, path: Self.catalogPath(type: type, id: id, extra: extra))
-        let items = (list.metas ?? []).compactMap(\.value).compactMap { CinemetaMapping.title($0, fallbackType: type) }
-        let more = items.count >= Self.pageSize - 5 && page < Self.maxPages
-        return Page(items: items, page: page, totalPages: more ? page + 1 : page)
+        let path = Self.catalogPath(type: type, id: id, extra: extra)
+        let fetch: @Sendable () async throws -> Page<Title> = { [self] in
+            let list = try await get(CinemetaCatalog.self, path: path)
+            let items = (list.metas ?? []).compactMap(\.value).compactMap { CinemetaMapping.title($0, fallbackType: type) }
+            let more = items.count >= Self.pageSize - 5 && page < Self.maxPages
+            return Page(items: items, page: page, totalPages: more ? page + 1 : page)
+        }
+        // Searches change with every keystroke and are shared and cached a level up
+        // (`CachedMetadataProvider`); only the browsing lists are shared here. Kept
+        // only briefly: long enough for Home's lists asked together, short enough
+        // that pull to refresh still asks Cinemeta again.
+        guard extra["search"] == nil else { return try await fetch() }
+        return try await catalogs.page(path, maxAge: 10, now: now, fetch: fetch)
     }
 
     /// `/catalog/movie/top/genre=Sci-Fi&skip=50.json`, each value percent-encoded.
@@ -205,6 +219,87 @@ public struct CinemetaMetadataProvider: MetadataProvider, MetadataExtras {
         func store(_ meta: CinemetaMeta, for key: String, at date: Date) {
             if entries.count > 100 { entries = [:] }
             entries[key] = (meta, date)
+        }
+    }
+
+    /// Drops the short-lived catalogue reuse (pull to refresh asks Cinemeta again).
+    func clearRecentCatalogs() async { await catalogs.clearRecent() }
+
+    /// One request per catalogue path at a time, and its answer for `maxAge`
+    /// after. A caller that stops waiting leaves; the request is cancelled
+    /// only once nobody is left waiting for it.
+    private actor CatalogRequests {
+        private struct Flight { let id: UUID; let task: Task<Page<Title>, Error>; var waiters: Int }
+        private struct WaitState {
+            var continuation: CheckedContinuation<Page<Title>, Error>?
+            var result: Result<Page<Title>, Error>?
+        }
+        private var flights: [String: Flight] = [:]
+        private var recent: [String: (page: Page<Title>, at: Date)] = [:]
+
+        func clearRecent() { recent = [:] }
+
+        func page(_ path: String, maxAge: TimeInterval, now: @escaping @Sendable () -> Date,
+                  fetch: @escaping @Sendable () async throws -> Page<Title>) async throws -> Page<Title> {
+            if let hit = recent[path], now().timeIntervalSince(hit.at) < maxAge { return hit.page }
+            try Task.checkCancellation()
+            let flight: Flight
+            if var running = flights[path] {
+                running.waiters += 1
+                flights[path] = running
+                flight = running
+            } else {
+                flight = Flight(id: UUID(), task: Task { try await fetch() }, waiters: 1)
+                flights[path] = flight
+            }
+            let id = flight.id
+            let state = Mutex(WaitState())
+            let finish: @Sendable (Result<Page<Title>, Error>) -> Void = { result in
+                let cont: CheckedContinuation<Page<Title>, Error>? = state.withLock { s in
+                    guard s.result == nil else { return nil }
+                    s.result = result
+                    let c = s.continuation
+                    s.continuation = nil
+                    return c
+                }
+                cont?.resume(with: result)
+            }
+            let relay = Task {
+                do { finish(.success(try await flight.task.value)) }
+                catch { finish(.failure(error)) }
+            }
+            do {
+                let page = try await withTaskCancellationHandler {
+                    try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Page<Title>, Error>) in
+                        let immediate: Result<Page<Title>, Error>? = state.withLock { s in
+                            if let result = s.result { return result }
+                            s.continuation = cont
+                            return nil
+                        }
+                        if let immediate { cont.resume(with: immediate) }
+                    }
+                } onCancel: {
+                    relay.cancel()
+                    finish(.failure(CancellationError()))
+                    Task { await self.leave(path, id: id) }
+                }
+                if flights[path]?.id == id { flights[path] = nil }
+                if recent.count > 50 { recent = [:] }
+                recent[path] = (page, now())
+                return page
+            } catch {
+                relay.cancel()
+                if !(error is CancellationError), flights[path]?.id == id { flights[path] = nil }
+                throw error
+            }
+        }
+
+        private func leave(_ path: String, id: UUID) {
+            guard var flight = flights[path], flight.id == id else { return }
+            flight.waiters -= 1
+            if flight.waiters > 0 { flights[path] = flight; return }
+            flights[path] = nil
+            flight.task.cancel()
         }
     }
 }

@@ -202,6 +202,12 @@ enum GenreRowOrder {
     static let tvGenres: Set<Int> = [10759, 16, 35, 80, 99, 18, 10751, 10762, 9648, 10763, 10764, 10765, 10766, 10767, 10768, 37]
     /// Today's fixed rows, used when there's no taste to go on.
     static let defaults: Set<Int> = [878, 18, 35, 53, 9648, 16]
+    /// TMDB's genres for the fixed rows, for when its genre list is slow to
+    /// come and none was saved from an earlier launch (the rows needn't wait).
+    static let fallback: [Genre] = [
+        Genre(id: 878, name: "Science Fiction"), Genre(id: 18, name: "Drama"), Genre(id: 35, name: "Comedy"),
+        Genre(id: 53, name: "Thriller"), Genre(id: 9648, name: "Mystery"), Genre(id: 16, name: "Animation"),
+    ]
 
     /// The genre rows to fetch: your strongest genres first, then the usual
     /// ones, `count` in all, so it's the same number of requests as before.
@@ -448,10 +454,45 @@ struct PersonalHomeSnapshot: Codable, Equatable, Sendable {
         var titles: [Title]
     }
 
+    /// The hero and the editorial rows (lists and genres) as last shown, so a
+    /// cold launch draws them at once while the network brings today's.
+    struct Catalogue: Codable, Equatable, Sendable {
+        struct Row: Codable, Equatable, Sendable {
+            var id: String
+            var title: String
+            var titles: [Title]
+            var style: HomeRow.Style
+            var genre: Genre?
+            var genreKind: TitleKind?
+        }
+
+        /// What they were built for (the catalogue and the profile's maturity
+        /// limit): rows saved for another aren't shown.
+        var context: String
+        var savedAt: Date
+        var hero: Title?
+        var heroCandidates: [Title]
+        var rows: [Row]
+        /// The genre list the rows came from, standing in while it's slow to load.
+        var genres: [Genre]
+
+        /// Each row's first titles only: enough to fill the screen until the
+        /// network answers, and the file stays small.
+        static let titlesPerRow = 20
+
+        /// The same content, whenever it was saved (so an unchanged page isn't written again).
+        func sameContent(as other: Catalogue) -> Bool {
+            context == other.context && hero == other.hero && heroCandidates == other.heroCandidates
+                && rows == other.rows && genres == other.genres
+        }
+    }
+
     /// By `HomeCategory` raw value.
     var rows: [String: Rows] = [:]
     /// By seed title key raw value.
     var recommendations: [String: Recommendations] = [:]
+    /// By `HomeCategory` raw value. Optional so files written before it still read.
+    var catalogues: [String: Catalogue]?
 
     func freshRows(_ category: String, fingerprint: String, now: Date) -> Rows? {
         guard let r = rows[category], r.fingerprint == fingerprint,

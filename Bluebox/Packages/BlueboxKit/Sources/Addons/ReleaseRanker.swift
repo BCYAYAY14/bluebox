@@ -35,8 +35,15 @@ public struct DeviceProfile: Sendable, Equatable {
 
     /// Asks VideoToolbox and AVFoundation. HDR depends on the current screen
     /// (a Mac's external display, Low Power Mode), so ask again when it changes.
+    /// Asynchronous and away from the caller's thread: the first time,
+    /// VideoToolbox and AVFoundation take a while to answer, which held up
+    /// the main thread at launch.
     /// - Parameter airPlaying: an AirPlay route is active (`AirPlayRoute`).
-    @MainActor public static func current(airPlaying: Bool = false) -> DeviceProfile {
+    public static func current(airPlaying: Bool = false) async -> DeviceProfile {
+        await Task.detached(priority: .userInitiated) { probe(airPlaying: airPlaying) }.value
+    }
+
+    private static func probe(airPlaying: Bool) -> DeviceProfile {
         let hdr = AVPlayer.eligibleForHDRPlayback
         return DeviceProfile(decodesHEVC: VTIsHardwareDecodeSupported(kCMVideoCodecType_HEVC),
                              decodesAV1: VTIsHardwareDecodeSupported(kCMVideoCodecType_AV1),

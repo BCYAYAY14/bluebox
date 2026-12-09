@@ -424,7 +424,12 @@ extension AppModel {
 
         // Streams.
         if let session = activePlayer, let variant = settings.streamingVariant, variant.location == .remote {
-            if variant.sourceID == addons.id, DownloadRecord.infoHash(fromVariantID: variant.id) != nil {
+            if variant.sourceID == addons.id, DownloadRecord.infoHash(fromVariantID: variant.id) != nil, !mobile {
+                // Off mobile data nothing is counted, so don't ask libtorrent
+                // every 2 s (always, on a Mac); as with the baselines above,
+                // counting starts from zero once it's on mobile data.
+                meter.torrentBytes = nil
+            } else if variant.sourceID == addons.id, DownloadRecord.infoHash(fromVariantID: variant.id) != nil {
                 let stats = await addons.streamStats()
                 let total = stats.downloadedBytes + stats.uploadedBytes
                 streamed += max(0, total - (meter.torrentBytes ?? total))

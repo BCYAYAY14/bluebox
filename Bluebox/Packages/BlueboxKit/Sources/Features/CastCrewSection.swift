@@ -88,7 +88,9 @@ public struct CastCrewListView: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: Spacing.xl, pinnedViews: []) {
                     ForEach(credits.departments, id: \.name) { dept in
-                        VStack(alignment: .leading, spacing: 0) {
+                        // Lazy too: a long show's Crew runs to hundreds of rows,
+                        // built as they scroll in rather than with the department.
+                        LazyVStack(alignment: .leading, spacing: 0) {
                             Text(dept.name)
                                 .font(Typography.meta.weight(.semibold)).foregroundStyle(Palette.textTertiary)
                                 .textCase(.uppercase)

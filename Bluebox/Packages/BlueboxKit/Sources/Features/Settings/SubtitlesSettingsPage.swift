@@ -65,7 +65,7 @@ struct SubtitlesSettingsPage: View {
 
             if app.subtitleStyle.secondaryLanguage != nil {
                 Section {
-                    SettingsSlider("Size", value: $app.subtitleStyle.secondaryScale, in: 0.5...1.2) {
+                    SettingsSlider("Size", value: $app.subtitleStyle.secondaryScale, in: 0.5...1.2, defaultValue: SubtitleStyle().secondaryScale) {
                         "\(Int(($0 * 100).rounded()))%"
                     }
                     .settingsRow("Second Language Size")

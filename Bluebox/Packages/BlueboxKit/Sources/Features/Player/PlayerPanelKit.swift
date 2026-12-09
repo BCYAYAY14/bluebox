@@ -23,6 +23,13 @@ enum PanelMetrics {
     static let showsShortcuts = true
     #endif
     static let cardRadius: CGFloat = 14
+    /// A chip in a row of options (PanelChip): drawn this high, with these corners.
+    #if os(iOS)
+    static let chipHeight: CGFloat = 34
+    #else
+    static let chipHeight: CGFloat = 26
+    #endif
+    static let chipRadius: CGFloat = 8
     static let padding: CGFloat = 14
 }
 
@@ -55,19 +62,54 @@ struct PanelSection<Content: View, Accessory: View>: View {
     }
 }
 
-/// A segmented control whose last segment is a "More" menu for the rarer
-/// choices: Aspect and Crop's ten ratios, the sleep timer's minutes. When the
-/// choice is one of the rarer ones, More shows it, selected.
+/// One choice in a card's row of options: a square-cornered chip, filled in
+/// the theme colour when chosen (CategoryChip's look, squared to sit with the
+/// cards' other controls). Sized to its title; rows of them wrap.
+struct PanelChip<Label: View>: View {
+    let on: Bool
+    @ViewBuilder var label: Label
+    @State private var hovering = false
+
+    var body: some View {
+        label
+            .font(PanelMetrics.chipFont).monospacedDigit()
+            .lineLimit(1)
+            .padding(.horizontal, 11)
+            .frame(minHeight: PanelMetrics.chipHeight)
+            .foregroundStyle(.white)
+            .background(on ? Palette.brand.opacity(0.28) : (hovering ? Palette.glassFill : .clear),
+                        in: RoundedRectangle(cornerRadius: PanelMetrics.chipRadius, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: PanelMetrics.chipRadius, style: .continuous)
+                .strokeBorder(on ? Palette.brandBright.opacity(0.9) : .white.opacity(0.3), lineWidth: 1))
+            #if os(iOS)
+            // Drawn smaller; taken 44 high for a finger.
+            .frame(minHeight: PanelMetrics.control)
+            #endif
+            .contentShape(Rectangle())
+            .onHover { hovering = $0 }
+            .animation(Motion.hover, value: hovering)
+    }
+}
+
+/// A row of chips whose last is a "More" menu for the rarer choices:
+/// Aspect and Crop's ten ratios, the sleep timer's minutes. When the choice
+/// is one of the rarer ones, More shows it, chosen.
 struct PanelSegmentsWithMore<Value: Hashable>: View {
     @Binding var selection: Value
     let shown: [(String, Value)]
     let more: [(String, Value)]
+    /// Chips after More (Crop's Custom).
+    var after: [(String, Value)] = []
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let picked = more.first { $0.1 == selection }
-        HStack(spacing: 2) {
+        FlowLayout(spacing: 6) {
             ForEach(shown, id: \.1) { title, value in
-                segment(title, on: value == selection) { selection = value }
+                let on = value == selection
+                Button { selection = value } label: { PanelChip(on: on) { Text(ui: title) } }
+                    .buttonStyle(PanelPressStyle())
+                    .accessibilityAddTraits(on ? .isSelected : [])
             }
             // Bluebox's own menu, as everywhere else in the player.
             BlueboxMenu(String(localized: "More")) {
@@ -75,35 +117,22 @@ struct PanelSegmentsWithMore<Value: Hashable>: View {
                     BlueboxMenuButton(title, checked: value == selection) { selection = value }
                 }
             } label: {
-                HStack(spacing: 3) {
-                    Text(picked?.0 ?? "More")
-                    Image(systemName: "chevron.down").font(.caption2.weight(.bold))
+                PanelChip(on: picked != nil) {
+                    HStack(spacing: 3) {
+                        Text(picked?.0 ?? String(localized: "More"))
+                        Image(systemName: "chevron.down").font(.caption2.weight(.bold))
+                    }
                 }
-                .font(PanelMetrics.chipFont)
-                .lineLimit(1).minimumScaleFactor(0.8)
-                .frame(maxWidth: .infinity, minHeight: PanelMetrics.control - 4)
-                .foregroundStyle(picked != nil ? AnyShapeStyle(.background) : AnyShapeStyle(.primary))
-                .background(picked != nil ? AnyShapeStyle(.primary) : AnyShapeStyle(.clear), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-                .contentShape(Rectangle())
             }
             .accessibilityLabel(picked.map { "\($0.0), more choices" } ?? "More choices")
+            ForEach(after, id: \.1) { title, value in
+                let on = value == selection
+                Button { selection = value } label: { PanelChip(on: on) { Text(ui: title) } }
+                    .buttonStyle(PanelPressStyle())
+                    .accessibilityAddTraits(on ? .isSelected : [])
+            }
         }
-        .padding(2)
-        .background(.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-    }
-
-    private func segment(_ title: String, on: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(ui: title)
-                .font(PanelMetrics.chipFont).monospacedDigit()
-                .lineLimit(1).minimumScaleFactor(0.8)
-                .frame(maxWidth: .infinity, minHeight: PanelMetrics.control - 4)
-                .foregroundStyle(on ? AnyShapeStyle(.background) : AnyShapeStyle(.primary))
-                .background(on ? AnyShapeStyle(.primary) : AnyShapeStyle(.clear), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(PanelPressStyle())
-        .accessibilityAddTraits(on ? .isSelected : [])
+        .animation(Motion.snappy(reduceMotion), value: selection)
     }
 }
 
@@ -164,7 +193,8 @@ struct PanelSlider: View {
             HStack(spacing: Spacing.s) {
                 Text(ui: title).font(.subheadline)
                 Spacer(minLength: Spacing.s)
-                Text(format(value)).font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Palette.textSecondary)
+                // Reset sits before the value, so the value lines up with the
+                // slider's end whether or not there's anything to reset.
                 if let defaultValue {
                     Button { value = defaultValue } label: {
                         Image(systemName: "arrow.counterclockwise").font(.caption.weight(.bold))
@@ -178,12 +208,9 @@ struct PanelSlider: View {
                     .accessibilityLabel("Reset \(title)")
                     .help("Reset \(title)")
                 }
+                Text(format(value)).font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Palette.textSecondary)
             }
-            Group {
-                if let step { Slider(value: $value, in: range, step: step) } else { Slider(value: $value, in: range) }
-            }
-            .tint(Palette.brand)
-            .controlSize(.small)
+            BlueboxSlider(value: $value, in: range, step: step, defaultValue: defaultValue)
             .accessibilityLabel(title)
             .accessibilityValue(format(value))
         }
@@ -281,7 +308,7 @@ struct PanelPressStyle: ButtonStyle {
             #if os(iOS)
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
             #endif
-            .animation(.snappy(duration: 0.15), value: configuration.isPressed)
+            .animation(Motion.press, value: configuration.isPressed)
     }
 }
 
@@ -334,18 +361,8 @@ struct ValueDial: View {
                 step(coarse, key: coarseKeys?.1)
             }
             HStack(spacing: Spacing.s) {
-                // No fill (a delay of zero sits in the middle, not at the start), with a tick at the default.
-                Slider(value: Binding(get: { value }, set: { set(snap($0)) }), in: range)
-                    .tint(.white.opacity(0.25))
-                    .controlSize(.small)
-                    .background(alignment: .leading) {
-                        GeometryReader { g in
-                            let f = (defaultValue - range.lowerBound) / (range.upperBound - range.lowerBound)
-                            Capsule().fill(.white.opacity(0.6)).frame(width: 2, height: 10)
-                                .position(x: 8 + (g.size.width - 16) * f, y: g.size.height / 2)
-                        }
-                        .allowsHitTesting(false)
-                    }
+                // Fills from the default (a delay of zero sits in the middle), with a tick there.
+                BlueboxSlider(value: Binding(get: { value }, set: { set(snap($0)) }), in: range, defaultValue: defaultValue)
                     .accessibilityHidden(true)
                 Button { set(defaultValue) } label: {
                     Image(systemName: "arrow.counterclockwise").font(.caption.weight(.bold))
@@ -362,7 +379,7 @@ struct ValueDial: View {
         }
         .padding(PanelMetrics.dense ? 6 : 8)
         .background(Palette.elevated, in: RoundedRectangle(cornerRadius: PlayerCardMetrics.tileRadius, style: .continuous))
-        .animation(.snappy(duration: 0.2), value: value)
+        .animation(Motion.press, value: value)
     }
 
     private func clamp(_ v: Double) -> Double { min(max(v, range.lowerBound), range.upperBound) }

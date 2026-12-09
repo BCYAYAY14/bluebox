@@ -222,6 +222,8 @@ struct SearchView: View {
     @State private var filter = SearchFilter()
     /// Loaded when "Playable now" or "4K" is on.
     @State private var availability: SearchAvailability?
+    /// The debrid cloud's answer is still on its way after the quick one.
+    @State private var cloudPending = false
     @State private var genres: [Genre] = []
     @State private var topSearches: [Title] = []
     /// Top Searches and genres couldn't load (and there were none from before).
@@ -297,9 +299,11 @@ struct SearchView: View {
             guard !Task.isCancelled else { return }
             if quick != availability { availability = quick }
             guard app.searchHasCloud else { return }
+            cloudPending = true
+            defer { cloudPending = false }
             let full = await app.searchAvailability()
             guard !Task.isCancelled else { return }
-            if full != availability { availability = full }
+            if full != availability { withAnimation(Motion.standard(reduceMotion)) { availability = full } }
         }
         // Back online: the browse page and a failed search load again by themselves.
         .reloadsWhenBackOnline(browseFailed || results.error != nil || results.moreError != nil) {
@@ -307,8 +311,10 @@ struct SearchView: View {
             if results.error != nil { await search(query) }
             else if results.moreError != nil { await results.retryMore() }
         }
+        // Only a real switch clears the field: on first appear this ran after a
+        // query from Siri or the phone's remote had been typed in, and wiped it.
+        .onChange(of: app.currentProfileID) { query = "" }
         .task(id: app.currentProfileID) {
-            query = ""
             recents = RecentSearches.load(profile: app.currentProfileID)
             filter = SearchFilterMemory.filter(profile: app.currentProfileID)
         }
@@ -357,7 +363,11 @@ struct SearchView: View {
     }
 
     /// Waiting on "Playable now" / "4K" knowledge.
-    private var availabilityLoading: Bool { filter.needsAvailability && availability == nil }
+    /// While the cloud is still answering and the quick answer matched nothing,
+    /// the skeleton stays rather than a "Nothing matches" the cloud then takes back.
+    private var availabilityLoading: Bool {
+        filter.needsAvailability && (availability == nil || (cloudPending && sections.isEmpty))
+    }
 
     @ViewBuilder private func resultsBody(width: CGFloat, inset: CGFloat) -> some View {
         let matches = libraryMatches
@@ -399,7 +409,7 @@ struct SearchView: View {
                                   peopleLoading: peopleLoading && !results.isStale) { remember(query) }
                 // The last query's results stay, dimmed, until the new ones arrive: no blank flash.
                 .opacity(results.isStale ? 0.4 : 1)
-                .animation(.easeOut(duration: 0.15), value: results.isStale)
+                .animation(Motion.appear, value: results.isStale)
             if filter.needsAvailability {
                 Text(Self.availabilityNote)
                     .font(.footnote).foregroundStyle(Palette.textTertiary)
@@ -493,8 +503,12 @@ struct SearchView: View {
         browseLoading = true
         defer { browseLoading = false }
         var failed = false
-        do { genres = try await app.metadata.genres() } catch { failed = true }
-        do { topSearches = Array(try await app.metadata.list(.trending, page: 1).items.prefix(8)) } catch { failed = true }
+        // Both asked at once, not one after the other.
+        let metadata = app.metadata
+        async let foundGenres = metadata.genres()
+        async let trending = metadata.list(.trending, page: 1)
+        do { genres = try await foundGenres } catch { failed = true }
+        do { topSearches = Array(try await trending.items.prefix(8)) } catch { failed = true }
         browseFailed = failed
     }
 
@@ -503,11 +517,14 @@ struct SearchView: View {
     private func loadLibrary() async {
         var titles = (try? await app.store.watchlist()) ?? []
         var seen = Set(titles.map(\.key))
+        var keys: [MediaKey] = []
         for p in (try? await app.store.continueWatching(limit: 50)) ?? [] {
             let key = p.key.seriesKey ?? p.key
-            // Only what's already stored: this list is for instant matches, not more requests.
-            if seen.insert(key).inserted, let t = try? await app.store.title(for: key) { titles.append(t) }
+            if seen.insert(key).inserted { keys.append(key) }
         }
+        // Only what's already stored, in one read: this list is for instant matches, not more requests.
+        let cached = (try? await app.store.titles(for: keys)) ?? [:]
+        titles += keys.compactMap { cached[$0] }
         library = titles
     }
 

@@ -113,14 +113,48 @@ public enum ReleaseCollapser {
     /// matches, so the better-ranked copy leads.
     public static func collapse(_ releases: [AddonRelease]) -> [ReleaseCluster] {
         var clusters: [ReleaseCluster] = []
+        // Leads by torrent hash, and sized leads by what else has to match, so
+        // a release is only compared with the leads it could fold under rather
+        // than every row so far. It still joins the first row that matches.
+        var leadByHash: [String: Int] = [:]
+        var leadsByKind: [MatchKind: [Int]] = [:]
         for r in releases {
-            if let i = clusters.firstIndex(where: { isSimilar($0.lead, r) }) {
+            let hash = r.contentHash
+            let kind = MatchKind(r)
+            var match = hash.flatMap { leadByHash[$0] }
+            if let kind, let leads = leadsByKind[kind] {
+                for i in leads {
+                    if let m = match, i >= m { break }
+                    if isSimilar(clusters[i].lead, r) { match = i; break }
+                }
+            }
+            if let i = match {
                 clusters[i].similar.append(r)
             } else {
+                let i = clusters.count
                 clusters.append(ReleaseCluster(lead: r, similar: []))
+                if let hash, leadByHash[hash] == nil { leadByHash[hash] = i }
+                if let kind { leadsByKind[kind, default: []].append(i) }
             }
         }
         return clusters
+    }
+
+    /// What a release has to share with a row's lead, besides a near size, to
+    /// fold under it (see `isSimilar`); nil when its size isn't known.
+    private struct MatchKind: Hashable {
+        let resolution: String?
+        let source: ReleaseInfo.Source?
+        let videoCodec: ReleaseInfo.VideoCodec?
+        let hdr: [ReleaseInfo.HDRFormat]
+
+        init?(_ r: AddonRelease) {
+            guard let size = r.sizeBytes, size > 0 else { return nil }
+            resolution = r.resolution
+            source = r.info.source
+            videoCodec = r.info.videoCodec
+            hdr = r.info.hdr
+        }
     }
 
     /// The same torrent, or the same resolution, source, codec and HDR at

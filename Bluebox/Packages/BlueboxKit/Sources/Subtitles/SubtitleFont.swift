@@ -38,19 +38,49 @@ public enum SubtitleFontCatalog {
     /// Families that read well as subtitles, offered first (those installed here).
     public static let suggested = ["Helvetica Neue", "Avenir Next", "Futura", "Gill Sans", "Georgia", "Verdana", "Trebuchet MS"]
 
-    /// Registered for this process on first use, so Core Text, SwiftUI and
-    /// libVLC's Core Text font finder all see them by family name.
-    private static let installed: Set<String> = {
+    /// The bundled fonts, registered for this process on first use so Core
+    /// Text, SwiftUI and libVLC's Core Text font finder all see them by family
+    /// name. Holds the families the files gave.
+    private static let registered: Set<String> = {
+        var families = Set<String>()
         for url in Bundle.module.urls(forResourcesWithExtension: "ttf", subdirectory: "Fonts") ?? [] {
-            CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
+            var error: Unmanaged<CFError>?
+            let ok = CTFontManagerRegisterFontsForURL(url as CFURL, .process, &error)
+            // A user who already has Inter or Atkinson Hyperlegible installed
+            // gets alreadyRegistered here; the family is still available to use.
+            let alreadyRegistered = error.map {
+                let err = $0.takeRetainedValue()
+                return CFErrorGetDomain(err) as String == kCTFontManagerErrorDomain as String
+                    && CFErrorGetCode(err) == CTFontManagerError.alreadyRegistered.rawValue
+            } ?? false
+            guard ok || alreadyRegistered else { continue }
+            let descriptors = (CTFontManagerCreateFontDescriptorsFromURL(url as CFURL) as? [CTFontDescriptor]) ?? []
+            for d in descriptors {
+                if let family = CTFontDescriptorCopyAttribute(d, kCTFontFamilyNameAttribute) as? String { families.insert(family) }
+            }
         }
+        return families
+    }()
+
+    /// Every family on the device, bundled ones included. Asking Core Text for
+    /// them all is slow, so only a family Bluebox doesn't bring, or "All
+    /// Fonts…", builds it.
+    private static let installed: Set<String> = {
+        _ = registered
         return Set((CTFontManagerCopyAvailableFontFamilyNames() as? [String]) ?? [])
     }()
 
-    /// Registers the bundled fonts (call once early, before any subtitle draws).
-    public static func prepare() { _ = installed }
+    /// Registers the bundled fonts (call once early, before any subtitle
+    /// draws). Done off the calling thread so launch doesn't wait on it; a
+    /// subtitle drawn sooner waits for it on first use instead.
+    public static func prepare() {
+        Task.detached(priority: .utility) { _ = registered }
+    }
 
-    public static func isInstalled(_ family: String) -> Bool { installed.contains(family) }
+    public static func isInstalled(_ family: String) -> Bool {
+        if bundled.contains(family), registered.contains(family) { return true }
+        return installed.contains(family)
+    }
 
     /// Every installed family, for "All Fonts…".
     public static var allFamilies: [String] { installed.filter { !$0.hasPrefix(".") }.sorted() }

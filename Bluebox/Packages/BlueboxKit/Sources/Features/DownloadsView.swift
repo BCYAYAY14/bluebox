@@ -72,18 +72,22 @@ struct DownloadsView: View {
                         DownloadShowPoster(show: show, width: poster) {
                             ask(.deleteShow(title: show.title, show.rows.map(\.record)))
                         }
+                        .raiseOnHover()
                     }
                 }
             }
             if !shelves.movies.isEmpty {
                 shelf("Movies", inset: inset) {
-                    ForEach(shelves.movies) { row in DownloadPoster(model: row, width: poster).id(row.id) }
+                    ForEach(shelves.movies) { row in DownloadPoster(model: row, width: poster).id(row.id).raiseOnHover() }
                 }
             }
             Color.clear.frame(height: Spacing.xxl)
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .animation(Motion.standard(reduceMotion), value: shelves.ids)
+        // The first download (or the last one going) swaps the empty state
+        // for the queue card: a crossfade, not a cut.
+        .animation(Motion.standard(reduceMotion), value: hasDownloads)
         .reportsHeaderScroll()
         .background { DownloadsChangeObserver { await reload() } }
         .blueboxScreen()
@@ -142,6 +146,7 @@ struct DownloadsView: View {
             ScrollView(.horizontal) {
                 LazyHStack(alignment: .top, spacing: Spacing.m) { content() }
                     .padding(.horizontal, inset)
+                    .padding(.vertical, Spacing.s)  // room for the hover zoom, as on Home
             }
             .scrollIndicators(.hidden)
         }
@@ -247,13 +252,19 @@ struct DownloadsView: View {
 /// every progress tick, only when `action` changes its state.
 struct DownloadsChangeObserver: View {
     @Environment(AppModel.self) private var app
+    /// A tab kept alive behind the visible one doesn't follow downloads; it
+    /// catches up as it comes back.
+    @Environment(\.isTabVisible) private var isTabVisible
     let action: () async -> Void
 
     var body: some View {
         Color.clear
             .frame(width: 0, height: 0)
             .accessibilityHidden(true)
-            .task(id: "\(app.downloadsRevision)-\(PendingDownloadDeletes.shared.revision)") { await action() }
+            .task(id: isTabVisible ? "\(app.downloadsRevision)-\(PendingDownloadDeletes.shared.revision)" : "hidden") {
+                guard isTabVisible else { return }
+                await action()
+            }
     }
 }
 
@@ -335,10 +346,13 @@ struct DownloadQueueSummary: Equatable {
 /// Reads download progress in its own body, so ticks re-render only this.
 struct DownloadQueueCard: View {
     @Environment(AppModel.self) private var app
+    /// Hidden behind another tab, it skips progress ticks and stops walking the folder.
+    @Environment(\.isTabVisible) private var isTabVisible
     @State private var storage: DownloadStorage?
+    @State private var hovering = false
 
     var body: some View {
-        let _ = app.downloadsRevision
+        let _ = isTabVisible ? app.downloadsRevision : 0
         let manager = app.downloads
         let summary = DownloadQueueSummary(queue: manager.queue(), stats: manager.liveStats, wait: manager.wait)
         HStack(spacing: Spacing.m) {
@@ -349,10 +363,15 @@ struct DownloadQueueCard: View {
             .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(summary.headline).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.textPrimary)
-                if let detail = summary.detail {
-                    Text(detail).font(.caption.monospacedDigit()).foregroundStyle(Palette.textSecondary)
-                        .contentTransition(.numericText())
-                }
+                    .contentTransition(.numericText())
+                    .animation(Motion.progress, value: summary.headline)
+                // Always there (a blank line when there's nothing to say), so the
+                // card keeps its height as downloads start and stop.
+                Text(verbatim: summary.detail ?? " ").font(.caption.monospacedDigit()).foregroundStyle(Palette.textSecondary)
+                    .contentTransition(.numericText())
+                    // Ticks carry no animation of their own: this rolls the speed and time left.
+                    .animation(Motion.progress, value: summary.detail)
+                    .accessibilityHidden(summary.detail == nil)
                 Label(networkLine, systemImage: networkSymbol)
                     .font(.caption).foregroundStyle(Palette.textTertiary)
                     .labelStyle(CompactLabelStyle())
@@ -365,14 +384,17 @@ struct DownloadQueueCard: View {
                 .foregroundStyle(Palette.textTertiary)
         }
         .padding(Spacing.m)
-        .background(Palette.surface, in: RoundedRectangle(cornerRadius: Radius.hero, style: .continuous))
+        // Lifts a shade under the pointer (Mac, iPad), like rows elsewhere, so it reads as something to click.
+        .background(hovering ? Palette.elevated : Palette.surface, in: RoundedRectangle(cornerRadius: Radius.hero, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: Radius.hero, style: .continuous).strokeBorder(Palette.edge))
         .contentShape(RoundedRectangle(cornerRadius: Radius.hero, style: .continuous))
+        .onHover { hovering = $0 }
+        .animation(Motion.hover, value: hovering)
         .accessibilityElement(children: .combine)
         .accessibilityHint("Opens the download queue")
-        .task {
+        .task(id: isTabVisible) {
             // Walking the folder is cheap but not free: every few seconds while shown.
-            while !Task.isCancelled {
+            while isTabVisible && !Task.isCancelled {
                 storage = await Task.detached { manager.storage() }.value
                 try? await Task.sleep(for: .seconds(5))
             }
@@ -546,6 +568,7 @@ struct DownloadPoster: View {
     let width: CGFloat
     @State private var menuOpen = false
     @State private var gate = QuickActionGate()
+    @State private var hovering = false
 
     private var record: DownloadRecord { model.record }
     private var height: CGFloat { (width * 1.5).rounded() }
@@ -564,6 +587,8 @@ struct DownloadPoster: View {
                 }
                 .frame(width: width, height: height)
                 .clipShape(RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+                // Home's poster hover, a little smaller so it stays clear of the title under it.
+                .modifier(PosterHoverLook(on: hovering, scale: 1.05))
                 VStack(alignment: .leading, spacing: 1) {
                     Text(record.title).font(.footnote.weight(.semibold)).foregroundStyle(Palette.textPrimary)
                     Text(upgrade != nil ? "Better version available" : model.status)
@@ -576,6 +601,7 @@ struct DownloadPoster: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(PressableStyle())
+        .hoverHighlight($hovering)
         .blueboxMenu(isPresented: $menuOpen, title: record.title) { DownloadActions.menu(record, app: app, details: model.speedLine) }
         .opensMenuOnHold($menuOpen, gate: gate)
         .accessibilityLabel([record.title, upgrade != nil ? "Better version available" : "Downloaded"].joined(separator: ", "))
@@ -592,6 +618,7 @@ struct DownloadShowPoster: View {
     let width: CGFloat
     let deleteAll: () -> Void
     @State private var gate = QuickActionGate()
+    @State private var hovering = false
 
     private var route: Route { .downloadedShow(seriesKey: show.seriesKey, title: show.title, artworkURL: show.artworkURL) }
 
@@ -613,6 +640,7 @@ struct DownloadShowPoster: View {
                             .padding(6)
                             .accessibilityHidden(true)
                     }
+                    .modifier(PosterHoverLook(on: hovering, scale: 1.05))
                 VStack(alignment: .leading, spacing: 1) {
                     Text(show.title).font(.footnote.weight(.semibold)).foregroundStyle(Palette.textPrimary)
                     // The episode count is on the badge.
@@ -624,6 +652,7 @@ struct DownloadShowPoster: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(PressableStyle())
+        .hoverHighlight($hovering)
         // Bluebox's own menu, as on every poster, not the system's.
         .blueboxContextMenu(show.title, gate: gate) {
             BlueboxMenuSection {
@@ -762,6 +791,7 @@ enum DownloadActions {
 struct DownloadButton: View {
     @Environment(AppModel.self) private var app
     @Environment(\.selectTab) private var selectTab
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let key: MediaKey
     let title: String
     var subtitle: String?
@@ -827,11 +857,23 @@ struct DownloadButton: View {
             }
         }
         .accessibilityIdentifier("downloadButton")
+        // Tap → Preparing → Queued → Downloading eases from one face to the
+        // next, so the width doesn't jump and the words roll; the percent's
+        // ticks get the linear progress curve inside the face.
+        .animation(Motion.snappy(reduceMotion), value: phase(record))
         .task(id: "\(key.rawValue)-\(app.sourcesRevision)") {
             canDownload = await app.downloadableVariant(for: key) != nil
             checked = true
             await app.checkForUpgrade(key)
         }
+    }
+
+    /// Which face shows, without the percent: what the state animation keys
+    /// on, so progress ticks don't each start a spring.
+    private func phase(_ record: DownloadRecord?) -> String {
+        if let record { return "record.\(record.state)" }
+        if app.preparingDownloads.contains(key) { return "preparing" }
+        return canDownload ? "download" : checked ? "none" : "checking"
     }
 
     private func text(for r: DownloadRecord) -> String {
@@ -922,6 +964,8 @@ private struct DownloadButtonFace: View {
     /// Squared-off edges where the split button's two halves meet.
     var trailingSquare = false
     var leadingSquare = false
+    /// Fits "Downloading · 100%" and "Download S12·E24" in the button font.
+    private static let minWidth: CGFloat = 210
 
     private var shape: UnevenRoundedRectangle {
         let r = Radius.control
@@ -934,18 +978,26 @@ private struct DownloadButtonFace: View {
         HStack(spacing: 6) {
             Image(systemName: symbol)
                 .font(text == nil ? .caption.weight(.bold) : Typography.button)
+                .contentTransition(.symbolEffect(.replace))
             if let text {
                 Text(text)
                     .monospacedDigit()
                     .lineLimit(1)
                     .minimumScaleFactor(0.85)
                     .contentTransition(.numericText())
+                    // Progress ticks carry no animation of their own: this rolls the percent.
+                    .animation(Motion.progress, value: text)
             }
         }
         .font(Typography.button)
         .foregroundStyle(.white)
         .padding(.horizontal, text == nil ? 0 : Spacing.l)
         .frame(width: text == nil ? 44 : nil)
+        // Beside Play, a floor wide enough for most states keeps the
+        // neighbours still as "Download S2·E3" becomes "Downloading · 3%".
+        // The split button's text half leaves room for its 44-point chevron
+        // and the 2-point gap, so the pair spans the same floor.
+        .frame(minWidth: text == nil || fullWidth ? nil : trailingSquare ? Self.minWidth - 46 : Self.minWidth)
         .frame(maxWidth: fullWidth ? .infinity : nil, minHeight: 44)
         .background {
             ZStack(alignment: .leading) {
@@ -955,7 +1007,7 @@ private struct DownloadButtonFace: View {
                         (active ? Palette.brand.opacity(0.45) : Color.white.opacity(0.12))
                             .frame(width: geo.size.width * min(max(fraction, 0), 1))
                     }
-                    .animation(.easeOut(duration: 0.3), value: fraction)
+                    .animation(Motion.progress, value: fraction)
                 }
             }
             .clipShape(shape)

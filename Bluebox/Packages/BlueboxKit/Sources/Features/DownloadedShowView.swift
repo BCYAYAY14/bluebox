@@ -17,6 +17,7 @@ struct DownloadedShowView: View {
 
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let seriesKey: MediaKey
     let title: String
     let artworkURL: URL?
@@ -61,6 +62,8 @@ struct DownloadedShowView: View {
             .padding(.bottom, Spacing.xxl)
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        // A deleted episode slides out and an Undo brings it back the same way.
+        .animation(Motion.standard(reduceMotion), value: seasons)
         .background { DownloadsChangeObserver { await reloadDownloads() } }
         .task(id: app.libraryRevision) { await loadProgress() }
         .task { await loadArtworkAndNames() }
@@ -180,7 +183,8 @@ struct DownloadedShowView: View {
             guard let season = try? await app.metadata.season(n, of: seriesKey) else { continue }
             for ep in season.episodes { found[ep.key] = ep }
         }
-        episodes = found
+        // Names arrive after the rows are drawn: "Episode 3" eases into "E3 · Name".
+        withAnimation(Motion.standard(reduceMotion)) { episodes = found }
     }
 }
 

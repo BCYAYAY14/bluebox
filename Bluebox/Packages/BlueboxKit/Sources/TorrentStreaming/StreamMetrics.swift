@@ -33,6 +33,13 @@ final class StreamMetrics: @unchecked Sendable {
     private let lock = NSLock()
     private var streamID: String?
     private var streamStarted: Date?
+    /// The metrics file, kept open while a stream plays so a sample every 2 s
+    /// is one write rather than a directory check, a stat, an open and a
+    /// close. Only touched on `queue`; closed when the stream ends.
+    private var handle: FileHandle?
+    /// How long the open file is, so it can start over near `maxBytes`
+    /// without asking the file system each time. Only touched on `queue`.
+    private var size: UInt64 = 0
     private let isoFormatter: ISO8601DateFormatter = {
         let f = ISO8601DateFormatter()
         f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
@@ -52,6 +59,8 @@ final class StreamMetrics: @unchecked Sendable {
             streamID = nil
             streamStarted = nil
         }
+        // After the stream-stop line queued before this.
+        queue.async { self.closeFile() }
     }
 
     var isStreaming: Bool { lock.withLock { streamID != nil } }
@@ -81,21 +90,50 @@ final class StreamMetrics: @unchecked Sendable {
               var encoded = try? JSONSerialization.data(withJSONObject: row, options: [.sortedKeys]) else { return }
         encoded.append(0x0A)
         let line = encoded
-        queue.async { Self.append(line) }
+        queue.async { self.append(line) }
     }
 
-    private static func append(_ line: Data) {
+    /// Call on `queue`.
+    private func append(_ line: Data) {
+        // Settings › Advanced › Clear Diagnostics deletes the folder under an
+        // open file; one fstat notices, and the next line starts a new file.
+        if let file = handle {
+            var info = stat()
+            // openFile starts over a file that's grown past maxBytes.
+            if fstat(file.fileDescriptor, &info) != 0 || info.st_nlink == 0 || size > Self.maxBytes { closeFile() }
+        }
+        if handle == nil { openFile() }
+        guard let handle else { return }
+        do {
+            try handle.write(contentsOf: line)
+            size += UInt64(line.count)
+        } catch {
+            closeFile()
+        }
+        // Events outside a stream (a network change, say) are rare: don't
+        // hold the file open for them.
+        if !isStreaming { closeFile() }
+    }
+
+    /// Call on `queue`.
+    private func openFile() {
         let fm = FileManager.default
-        let url = fileURL
-        try? fm.createDirectory(at: directory, withIntermediateDirectories: true)
-        if let size = (try? fm.attributesOfItem(atPath: url.path))?[.size] as? UInt64, size > maxBytes {
+        let url = Self.fileURL
+        try? fm.createDirectory(at: Self.directory, withIntermediateDirectories: true)
+        if let existing = (try? fm.attributesOfItem(atPath: url.path))?[.size] as? UInt64, existing > Self.maxBytes {
             try? fm.removeItem(at: url)
         }
         if !fm.fileExists(atPath: url.path) { fm.createFile(atPath: url.path, contents: nil) }
-        guard let handle = try? FileHandle(forWritingTo: url) else { return }
-        defer { try? handle.close() }
-        _ = try? handle.seekToEnd()
-        try? handle.write(contentsOf: line)
+        guard let opened = try? FileHandle(forWritingTo: url) else { return }
+        size = (try? opened.seekToEnd()) ?? 0
+        handle = opened
+    }
+
+    /// Call on `queue`.
+    private func closeFile() {
+        try? handle?.close()
+        handle = nil
+        size = 0
     }
 
     /// Waits for queued lines to reach the file (tests and shutdown).

@@ -141,6 +141,13 @@ public enum ThemeAccent: String, CaseIterable, Identifiable, Sendable {
 
     public var iconSaturation: Double { self == .graphite ? 0 : 1 }
 
+    /// `brand` as sRGB red, green and blue (0…1), for the widget extension,
+    /// which doesn't link DesignSystem (LibrarySnapshot.accent).
+    public var brandRGB: [Double] {
+        let c = brand.resolve(in: EnvironmentValues())
+        return [Double(c.red), Double(c.green), Double(c.blue)]
+    }
+
     /// The alternate app icon's name (iOS asset catalog), nil for the main icon.
     public var alternateIconName: String? { self == .blue ? nil : "AppIcon-\(rawValue.capitalized)" }
 }

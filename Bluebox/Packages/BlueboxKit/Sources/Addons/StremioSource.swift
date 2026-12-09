@@ -161,7 +161,8 @@ public actor StremioSource: MediaSource {
         if case .some(.none) = found { return [] }  // answered: it has no IMDb ID
         // A movie's page is open: look its releases up now so Play needn't wait.
         // Episodes are skipped; a series page asks about many at once.
-        if settings.prefetchReleases, key.seriesKey == nil { prefetch(key) }
+        // Not when the question is only whether it plays (Home's hero).
+        if settings.prefetchReleases, key.seriesKey == nil, MediaSourceRegistry.prefetchesReleases { prefetch(key) }
         return [MediaVariant(id: Self.bestReleaseID, sourceID: id, mediaKey: key,
                              displayName: "Best release", location: .remote, isDownloadable: hasDebrid || canStreamTorrents)]
     }
@@ -270,9 +271,19 @@ public actor StremioSource: MediaSource {
 
     /// Starts looking a title's releases up in the background (ignored when fresh or in flight).
     public func prefetch(_ key: MediaKey) {
+        // Ranking needs the runtime too; learn it now so Play needn't wait for it.
+        if runtimes[key] == nil { Task { _ = await self.runtimeMinutes(key) } }
         if let hit = cache[key], Date().timeIntervalSince(hit.fetched) < Self.freshFor { return }
         guard inflight[key] == nil else { return }
         startSearch(key)
+    }
+
+    /// `prefetch` for a Play tap, which needs the releases whatever "Find
+    /// Releases Early" says; skipped when this source couldn't offer anything.
+    public func prefetchForPlay(_ key: MediaKey) {
+        guard settings.isEnabled, !settings.resolvedAddons(debridKey: debridKey).isEmpty else { return }
+        guard canStreamTorrents || hasDebrid else { return }
+        prefetch(key)
     }
 
     /// The release group and resolution last played for this show, if remembered.
@@ -409,7 +420,12 @@ public actor StremioSource: MediaSource {
     // MARK: Searching
 
     private func rankedReleases(for key: MediaKey) async throws -> [AddonRelease] {
+        // The runtime (a metadata lookup) is learnt while the add-ons are
+        // searched rather than after, so ranking doesn't wait on it; `context`
+        // then finds it remembered.
+        async let minutes = self.runtimeMinutes(key)
         let found = try await foundReleases(for: key)
+        _ = await minutes
         return ReleaseRanker.rank(withDebridState(found), context: await context(for: key, mobileData: mobileData))
     }
 

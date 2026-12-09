@@ -21,7 +21,7 @@ private struct SpoilerBlur: ViewModifier {
         content
             .blur(radius: hidden ? 18 : 0, opaque: true)
             .overlay { if hidden { Color.black.opacity(0.35) } }
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.25), value: hidden)
+            .animation(reduceMotion ? nil : Motion.standard(reduceMotion), value: hidden)
     }
 }
 

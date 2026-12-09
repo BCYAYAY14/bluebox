@@ -148,6 +148,8 @@ extension AppModel {
 struct CollectionView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// The root's lookup, so download progress doesn't redraw every poster.
+    @Environment(\.isDownloaded) private var isDownloaded
     /// What the film's row knew, shown while the collection loads.
     let ref: CollectionRef
 
@@ -283,7 +285,7 @@ struct CollectionView: View {
                     TitleCardLink(t) {
                         VStack(alignment: .leading, spacing: 4) {
                             PosterCard(title: t.name, url: app.imageURL(t.poster, width: grid.itemWidth), width: grid.itemWidth,
-                                       isDownloaded: app.isDownloaded(t.key))
+                                       isDownloaded: isDownloaded(t.key))
                             Group {
                                 if let year = t.year, released.contains(t) {
                                     Text(verbatim: String(year))

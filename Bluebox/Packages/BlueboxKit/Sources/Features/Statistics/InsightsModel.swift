@@ -50,10 +50,9 @@ extension AppModel {
         let store = self.store
         let records = (try? await store.recent(limit: 20_000)) ?? []
         // Names and genres from the cached title data: nothing is fetched for this.
-        var titles: [MediaKey: WatchStatistics.TitleInfo] = [:]
-        for key in Set(records.map { $0.key.seriesKey ?? $0.key }) {
-            if let t = try? await store.title(for: key) { titles[key] = .init(name: t.name, genreIDs: t.genreIDs) }
-        }
+        // Read in one batch: a long history is thousands of titles.
+        let cached = (try? await store.titles(for: Array(Set(records.map { $0.key.seriesKey ?? $0.key })))) ?? [:]
+        let titles = cached.mapValues { WatchStatistics.TitleInfo(name: $0.name, genreIDs: $0.genreIDs) }
         let names = await statisticsGenreNames()
         let stats = await Task.detached(priority: .userInitiated) {
             WatchStatistics.compute(records: records, titles: titles, genreNames: names, now: now)

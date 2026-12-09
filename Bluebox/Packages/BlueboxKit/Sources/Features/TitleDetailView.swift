@@ -61,6 +61,12 @@ final class TitleDetailModel {
     /// way back from a pushed page (a related title, a person); then only
     /// what can have changed while away is read again.
     @ObservationIgnored private var loaded = PageLoadMemory<LoadKey>()
+    /// A season picked from the list, loading; cancelled when the page goes away.
+    @ObservationIgnored private var seasonTask: Task<Void, Never>?
+    /// True when leaving the page cut a picked season's lookup short.
+    @ObservationIgnored private var seasonInterrupted = false
+    /// The season menu's size lookup, while it runs.
+    @ObservationIgnored private var sizeTask: Task<Void, Never>?
 
     struct LoadKey: Hashable, Sendable {
         let sourcesRevision: Int
@@ -78,6 +84,16 @@ final class TitleDetailModel {
             let on = (try? await app.store.isOnWatchlist(title.key)) ?? false
             if on != onList { onList = on }
             await refreshProgress(app)
+            await resumeInterruptedSeason(app)
+            return
+        }
+        // Only the sources changed since a recent load: the detail, ratings and
+        // extras don't come from them, so only what plays and downloads is
+        // asked again (the load keeps its age, so it still goes stale on time).
+        if let last = loaded.key, let loadedAt = loaded.loadedAt, last.sourcesRevision != key.sourcesRevision,
+           loaded.isCurrent(LoadKey(sourcesRevision: last.sourcesRevision, profileID: key.profileID, live: key.live)) {
+            await refreshForSources(app)
+            if seasonError == nil, !Task.isCancelled { loaded.remember(key, at: loadedAt) }
             return
         }
         await load(app)
@@ -85,16 +101,68 @@ final class TitleDetailModel {
         if error == nil, seasonError == nil, detail != nil, !Task.isCancelled { loaded.remember(key) }
     }
 
+    /// After the sources change: My List, progress and what each episode of
+    /// the season shown plays or downloads from.
+    private func refreshForSources(_ app: AppModel) async {
+        sizeEstimate.bytesPerMinute = nil
+        sizeTask?.cancel()
+        sizeTask = nil
+        let on = (try? await app.store.isOnWatchlist(title.key)) ?? false
+        if on != onList { onList = on }
+        // A media server just added may know of watching too.
+        Task { [key = title.key] in await app.refreshServerProgress(for: key) }
+        async let progress: Void = refreshProgress(app)
+        let interrupted = seasonInterrupted
+        seasonInterrupted = false
+        if let n = selectedSeason {
+            if let s = season, s.number == n {
+                await checkEpisodes(of: s, number: n, app)
+            } else {
+                await loadSeason(n, app)
+            }
+            if interrupted { await loadExtras(app) }
+        }
+        await progress
+    }
+
+    /// A season picked just before leaving the page had its lookup cancelled:
+    /// it's asked again on the way back.
+    private func resumeInterruptedSeason(_ app: AppModel) async {
+        guard seasonInterrupted, let n = selectedSeason else { return }
+        seasonInterrupted = false
+        await loadSeason(n, app)
+        await loadExtras(app)
+    }
+
+    /// The season the page opens on, fetched alongside the detail when it's
+    /// known before it (a refresh, an episode to open on, the season last
+    /// picked here); nil when it isn't.
+    private nonisolated static func prefetchSeason(_ number: Int?, of key: MediaKey,
+                                                   _ metadata: any MetadataProvider) async -> Result<Season, Error>? {
+        guard let number else { return nil }
+        do { return .success(try await metadata.season(number, of: key)) } catch { return .failure(error) }
+    }
+
     func load(_ app: AppModel) async {
-        onList = (try? await app.store.isOnWatchlist(title.key)) ?? false
+        let key = title.key
+        let store = app.store
+        let metadata = app.metadata
+        let knownSeason: Int? = title.kind != .series ? nil
+            : selectedSeason ?? focus?.episodeNumbers?.season ?? ViewMemory.int(seasonMemoryKey, profile: app.currentProfileID)
+        // My List, the detail and (when it's already known) the season are
+        // asked at once rather than one after another.
+        async let listed = store.isOnWatchlist(key)
+        async let earlySeason = Self.prefetchSeason(knownSeason, of: key, metadata)
         // Whether it plays is asked alongside TMDB's detail, not after it: a
         // slow detail (or OMDb's ratings) no longer leaves Play grey. A show
         // you've started already knows its episode; one whose next episode
         // needs the season list asks again once the detail is in.
         async let early: Void = refreshProgress(app)
+        async let fetchedDetail = metadata.detail(for: key)
+        onList = (try? await listed) ?? false
         var fetched: TitleDetail?
         do {
-            let d = try await app.metadata.detail(for: title.key)
+            let d = try await fetchedDetail
             detail = d
             error = nil
             fetched = d
@@ -119,7 +187,15 @@ final class TitleDetailModel {
             selectedSeason = upTo ?? remembered ?? target?.season ?? detail?.seasons.first { $0.number > 0 }?.number ?? detail?.seasons.first?.number
         }
         async let extras: Void = loadExtras(app)
-        if let s = selectedSeason { await loadSeason(s, app) }
+        if let s = selectedSeason {
+            // The season fetched alongside the detail, when it's the one chosen;
+            // otherwise that fetch is cancelled as the load ends.
+            if s == knownSeason, let prefetched = await earlySeason {
+                await loadSeason(s, app, prefetched: prefetched)
+            } else {
+                await loadSeason(s, app)
+            }
+        }
         await extras
         await rated
     }
@@ -137,15 +213,23 @@ final class TitleDetailModel {
 
     /// Trailers & More: the season's videos when it has its own, else the title's.
     func loadExtras(_ app: AppModel) async {
+        // The title's videos and the season's are asked at once.
+        let season = title.kind == .series ? selectedSeason : nil
+        async let ofSeason = seasonVideos(season, app)
         let own = await app.videos(for: title.key)
         trailer = VideoRanking.heroTrailer(own, language: AppModel.preferredLanguage)
-        if title.kind == .series, let s = selectedSeason, !(await app.videos(for: title.key, season: s)).isEmpty {
+        if let s = season, !(await ofSeason).isEmpty {
             extrasSeason = s
             hasExtras = true
             return
         }
         extrasSeason = nil
         hasExtras = !own.isEmpty
+    }
+
+    private func seasonVideos(_ season: Int?, _ app: AppModel) async -> [TitleVideo] {
+        guard let season else { return [] }
+        return await app.videos(for: title.key, season: season)
     }
 
     /// Films not out yet, and shows (whose next episodes can be announced), get Remind Me.
@@ -178,45 +262,76 @@ final class TitleDetailModel {
         }
     }
 
-    func loadSeason(_ number: Int, _ app: AppModel) async {
+    /// `prefetched` is the season already fetched alongside the detail.
+    func loadSeason(_ number: Int, _ app: AppModel, prefetched: Result<Season, Error>? = nil) async {
         seasonError = nil
         do {
-            let s = try await app.metadata.season(number, of: title.key)
+            let s: Season
+            if let prefetched { s = try prefetched.get() } else { s = try await app.metadata.season(number, of: title.key) }
             guard selectedSeason == number else { return }
             season = s
-            let keys = s.episodes.map(\.key)
-            // Each row fills in as its own answer arrives, rather than every row
-            // waiting for the slowest episode. Until then a row is "checking",
-            // which isn't the same as "not in your sources".
-            var answers = EpisodeAvailabilityAnswers(keys: keys, answered: answeredEpisodes,
-                                                     playable: playableEpisodes, downloadable: downloadableEpisodes)
-            checkingEpisodes = answers.checking
-            playableEpisodes = answers.playable
-            downloadableEpisodes = answers.downloadable
-            await withTaskGroup(of: (MediaKey, Bool, Bool).self) { group in
-                for k in keys {
-                    group.addTask {
-                        let a = await app.availability(for: k)
-                        return (k, a.isPlayable, a.variants.contains { $0.isDownloadable && $0.location == .remote })
-                    }
-                }
-                for await (k, ok, canDownload) in group {
-                    guard selectedSeason == number else { continue }
-                    answers.answer(k, playable: ok, downloadable: canDownload)
-                    answeredEpisodes.insert(k)
-                    if answers.checking != checkingEpisodes { checkingEpisodes = answers.checking }
-                    if answers.playable != playableEpisodes { playableEpisodes = answers.playable }
-                    if answers.downloadable != downloadableEpisodes { downloadableEpisodes = answers.downloadable }
-                }
-            }
-            guard selectedSeason == number else { return }
-            #if DEBUG
-            // Screenshots: `-demo-downloadable` treats every episode as downloadable (the season's ↓ menu shows).
-            if ProcessInfo.processInfo.arguments.contains("-demo-downloadable") { downloadableEpisodes = Set(keys) }
-            #endif
-            await estimateSizes(for: s, app)
+            await checkEpisodes(of: s, number: number, app)
         } catch {
             seasonError = error
+        }
+    }
+
+    /// Asks the sources about every episode of the season shown: what plays
+    /// and what downloads.
+    private func checkEpisodes(of s: Season, number: Int, _ app: AppModel) async {
+        let keys = s.episodes.map(\.key)
+        // Each row fills in as its own answer arrives, rather than every row
+        // waiting for the slowest episode. Until then a row is "checking",
+        // which isn't the same as "not in your sources".
+        var answers = EpisodeAvailabilityAnswers(keys: keys, answered: answeredEpisodes,
+                                                 playable: playableEpisodes, downloadable: downloadableEpisodes)
+        checkingEpisodes = answers.checking
+        playableEpisodes = answers.playable
+        downloadableEpisodes = answers.downloadable
+        // Answers are written in batches (at most every 150 ms, and once at the
+        // end): one write per answer redrew every row and the page header
+        // per episode, so rows shuffled one at a time while the page scrolled.
+        let clock = ContinuousClock()
+        var lastWrite = clock.now
+        func write() {
+            if answers.checking != checkingEpisodes { checkingEpisodes = answers.checking }
+            if answers.playable != playableEpisodes { playableEpisodes = answers.playable }
+            if answers.downloadable != downloadableEpisodes { downloadableEpisodes = answers.downloadable }
+            lastWrite = clock.now
+        }
+        await withTaskGroup(of: (MediaKey, Bool, Bool).self) { group in
+            for k in keys {
+                group.addTask {
+                    let a = await app.availability(for: k)
+                    return (k, a.isPlayable, a.variants.contains { $0.isDownloadable && $0.location == .remote })
+                }
+            }
+            for await (k, ok, canDownload) in group {
+                // Leaving the page cancels the round: what a cancelled
+                // lookup gives back isn't an answer.
+                if Task.isCancelled { group.cancelAll(); break }
+                guard selectedSeason == number else { continue }
+                answers.answer(k, playable: ok, downloadable: canDownload)
+                answeredEpisodes.insert(k)
+                if clock.now - lastWrite >= .milliseconds(150) { write() }
+            }
+        }
+        guard selectedSeason == number, !Task.isCancelled else { return }
+        write()
+        #if DEBUG
+        // Screenshots: `-demo-downloadable` treats every episode as downloadable (the season's ↓ menu shows).
+        if ProcessInfo.processInfo.arguments.contains("-demo-downloadable") { downloadableEpisodes = Set(keys) }
+        #endif
+    }
+
+    /// The season's download menu is about to open: its sizes come from the
+    /// best release of one episode, looked up now rather than on every visit
+    /// to a show (that's a full add-on search).
+    func estimateSizesSoon(_ app: AppModel) {
+        guard sizeEstimate.bytesPerMinute == nil, sizeTask == nil, let season else { return }
+        sizeTask = Task {
+            await estimateSizes(for: season, app)
+            if !Task.isCancelled { sizeTask = nil }
         }
     }
 
@@ -238,10 +353,25 @@ final class TitleDetailModel {
         selectedSeason = number
         ViewMemory.set(number, seasonMemoryKey, profile: app.currentProfileID)
         season = nil
-        Task {
+        seasonInterrupted = false
+        seasonTask?.cancel()
+        seasonTask = Task {
             await loadSeason(number, app)
             await loadExtras(app)
+            if selectedSeason == number, !Task.isCancelled { seasonTask = nil }
         }
+    }
+
+    /// The page went away (closed, or a page pushed over it): the season
+    /// lookups stop, and a season it hadn't finished is asked again on return.
+    func pageWentAway() {
+        if let seasonTask {
+            seasonTask.cancel()
+            self.seasonTask = nil
+            seasonInterrupted = true
+        }
+        sizeTask?.cancel()
+        sizeTask = nil
     }
 }
 
@@ -333,6 +463,11 @@ struct TitleDetailView: View {
                         }
                     }
                     .padding(.bottom, Spacing.xxxl)
+                    // The detail and the ratings land after the page is up: the
+                    // tagline, credits, tabs and ratings row ease in and what's
+                    // below them glides down, instead of everything jumping in one frame.
+                    .animation(Motion.standard(reduceMotion), value: model.detail != nil)
+                    .animation(Motion.standard(reduceMotion), value: model.ratings != nil)
                 }
                 .scrollIndicators(.hidden)
                 .reportsHeaderScroll()
@@ -362,7 +497,9 @@ struct TitleDetailView: View {
         // The bar's background (clear over the art, solid once scrolled) comes from RootView's `PageChrome`.
         #endif
         // In full when the sources change; on the way back from a pushed page, progress only.
+        // When only the sources changed, `appear` asks just what plays and downloads again.
         .task(id: app.sourcesRevision) { await model.appear(app) }
+        .onDisappear { model.pageWentAway() }
         .reloadsWhenBackOnline(model.error != nil && model.detail == nil) { await model.load(app) }
         .onChange(of: app.libraryRevision) { Task { await model.refreshProgress(app) } }
         .sheet(item: $releaseItem) { request in ReleasePickerSheet(item: request.item, canOpenSettings: true).remoteModal() }
@@ -521,7 +658,7 @@ struct TitleDetailView: View {
                     .accessibilityAddTraits(.isHeader)
             }
             metaLine
-            if let ratings = model.ratings { RatingsRow(ratings: ratings) }
+            if let ratings = model.ratings { RatingsRow(ratings: ratings).transition(.opacity) }
         }
     }
 
@@ -959,7 +1096,9 @@ struct TitleDetailView: View {
     @ViewBuilder private func overview(compact: Bool) -> some View {
         let t = model.display
         VStack(alignment: .leading, spacing: Spacing.s) {
-            if model.detail == nil && model.error == nil {
+            // Only where there's no overview yet: drawn above one already showing,
+            // it pushed the overview down and then let it jump back up.
+            if model.detail == nil && model.error == nil && t.overview.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
                     SkeletonBlock(height: 14, radius: 4)
                     SkeletonBlock(height: 14, radius: 4)
@@ -1164,6 +1303,8 @@ struct TitleDetailView: View {
         .padding(.horizontal, inset)
         .frame(maxWidth: (columns == 2 ? 1400 : 1000) + inset * 2, alignment: .leading)
         .animation(Motion.standard(reduceMotion), value: model.season?.number)
+        // Each batch of source answers eases the rows' "Checking…" lines away.
+        .animation(Motion.standard(reduceMotion), value: model.checkingEpisodes)
     }
 
     private func episodeRow(_ ep: Episode, thumbnailWidth: CGFloat) -> some View {
@@ -1299,6 +1440,11 @@ struct TitleDetailView: View {
             downloadAll: { requestSeasonDownload(season, episodes: offers.notDownloaded) },
             downloadUnwatched: { requestSeasonDownload(season, episodes: offers.remaining) },
             editRules: { editingRules = true })
+        // The menu's "about" sizes are looked up as the pointer reaches the ↓
+        // or it's tapped, not on every visit to the show; the typical rate
+        // for the preferred quality stands in until then.
+        .onHover { if $0 { model.estimateSizesSoon(app) } }
+        .simultaneousGesture(TapGesture().onEnded { model.estimateSizesSoon(app) })
     }
 
     /// The season's download line under the picker: progress with Pause and Cancel, or done.

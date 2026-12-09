@@ -3,6 +3,7 @@ import Domain
 import Downloads
 import DownloadsActivity
 import Foundation
+import Observation
 import Persistence
 import Playback
 import TorrentStreaming
@@ -75,18 +76,26 @@ extension AppModel {
         let keep = Set(downloads.all().filter(\.isTorrent).map(\.id))
         let torrents = torrentDownloads
         let manager = downloads
+        // Not delayed with the chores below: the prune works from the list
+        // taken here, so it has to run before the queue starts adding to it.
         Task { [weak self] in
             await torrents.pruneFolders(keeping: keep)
             manager.activate()
             self?.finishUpgrades()  // swaps that completed while Bluebox wasn't running
-            await self?.sweepWatchedFilms()
-            await self?.dailyUpgradeCheck()
         }
-        // Once a launch: titles not seen for months leave the title cache,
-        // except downloaded ones, whose rows and pages read it offline.
-        let downloaded = Set(downloads.all().compactMap(\.mediaKey))
+        // Housekeeping waits until launch has settled, at low priority, so
+        // Home's reads of the library and the add-ons' first searches go first.
         let store = store
-        Task { _ = try? await store.pruneTitleCache(keeping: downloaded) }
+        Task(priority: .background) { [weak self] in
+            try? await Task.sleep(for: .seconds(15))
+            guard let self else { return }
+            // Once a launch: titles not seen for months leave the title cache,
+            // except downloaded ones, whose rows and pages read it offline.
+            let downloaded = Set(self.downloads.all().compactMap(\.mediaKey))
+            _ = try? await store.pruneTitleCache(keeping: downloaded)
+            await self.sweepWatchedFilms()
+            await self.dailyUpgradeCheck()
+        }
         DownloadPowerMonitor.shared.start(manager: downloads)
         downloadLifecycle.isPlaying = { [weak self] in self?.activePlayer?.snapshot.status.isActive == true }  // buffering too
         downloadLifecycle.isPlayerOpen = { [weak self] in self?.activePlayer != nil }
@@ -149,9 +158,11 @@ extension AppModel {
         return downloads.isDownloaded(key)
     }
 
-    /// The newest download of `key`, in any state.
+    /// The newest download of `key`, in any state. Views that call this
+    /// refresh when that key's downloads change, not on every other
+    /// download's progress (`DownloadKeyRevisions`).
     public func download(for key: MediaKey) -> DownloadRecord? {
-        _ = downloadsRevision
+        downloadKeyRevisions.observe(key)
         return downloads.records(for: key).sorted { $0.createdAt > $1.createdAt }.first
     }
 
@@ -348,8 +359,9 @@ extension AppModel {
     /// app, and with a notification when Bluebox is out of sight. The first
     /// look compares with the index as it was at launch, so a background
     /// launch for transfers that finished meanwhile still says so.
-    func announceDownloadChanges() {
-        let all = downloads.all()
+    /// `records`: the downloads already read, when the caller has them.
+    func announceDownloadChanges(_ records: [DownloadRecord]? = nil) {
+        let all = records ?? downloads.all()
         let before = lastDownloadStates ?? downloads.launchStates
         lastDownloadStates = Dictionary(all.map { ($0.id, $0.state) }, uniquingKeysWith: { a, _ in a })
         let outOfSight = DownloadLifecycle.isOutOfSight
@@ -611,4 +623,64 @@ enum DownloadNews: Equatable {
             ?? URL(string: r.origin.id)?.pathComponents.first { $0.count == 40 && $0.allSatisfy(\.isHexDigit) }?.lowercased()
         return ranked.filter { c in c.id != r.origin.id && (hash == nil || c.contentHash != hash) }
     }
+}
+
+/// A change count per title or episode, for the views that show one key's
+/// download (episode rows, the title page's Download button). Each reads
+/// only its own key's count (`AppModel.download(for:)`), so one download's
+/// progress redraws the rows showing it rather than every row on screen.
+/// AppModel feeds it every change the download manager reports.
+@MainActor
+final class DownloadKeyRevisions {
+    /// What a download looked like last time: the record, and why it waits
+    /// (rows say "waiting for Wi‑Fi", which isn't in the record).
+    private struct Seen: Equatable {
+        var record: DownloadRecord
+        var wait: DownloadWait?
+    }
+
+    private var counters: [MediaKey: DownloadKeyCounter] = [:]
+    private var seen: [String: Seen] = [:]
+
+    /// Makes the calling view's body depend on `key`'s downloads.
+    func observe(_ key: MediaKey) {
+        if let counter = counters[key] { _ = counter.value; return }
+        let counter = DownloadKeyCounter()
+        counters[key] = counter
+        _ = counter.value
+    }
+
+    /// Bumps the keys whose downloads came, went or changed (progress
+    /// included). Returns true when a download came, went or changed state,
+    /// and false for a progress tick.
+    func update(_ records: [DownloadRecord], wait: (String) -> DownloadWait?) -> Bool {
+        var now: [String: Seen] = [:]
+        now.reserveCapacity(records.count)
+        var changedKeys: Set<MediaKey> = []
+        var statesChanged = records.count != seen.count
+        for r in records {
+            let current = Seen(record: r, wait: r.isActive ? wait(r.id) : nil)
+            now[r.id] = current
+            guard let old = seen[r.id] else {
+                statesChanged = true
+                if let key = r.mediaKey { changedKeys.insert(key) }
+                continue
+            }
+            if old.record.state != r.state || old.record.failedForSpace != r.failedForSpace { statesChanged = true }
+            if old != current, let key = r.mediaKey { changedKeys.insert(key) }
+        }
+        for (id, old) in seen where now[id] == nil {
+            statesChanged = true
+            if let key = old.record.mediaKey { changedKeys.insert(key) }
+        }
+        seen = now
+        for key in changedKeys { counters[key]?.value += 1 }
+        return statesChanged
+    }
+}
+
+/// One key's count in `DownloadKeyRevisions`.
+@MainActor @Observable
+final class DownloadKeyCounter {
+    var value = 0
 }

@@ -86,17 +86,31 @@ public actor ImagePipeline {
     }
 
     /// A waiter's view went away. When nobody still wants the image, the
-    /// download stops and leaves the table, so a later look starts afresh
-    /// instead of joining the cancelled one.
+    /// download gets a short grace (`abandonGrace`) before it stops: a card
+    /// scrolled a little way off and back, or a page looked at and left,
+    /// finds the poster finished and cached, drawn in its first frame,
+    /// instead of starting again and fading in over the placeholder. Posters
+    /// flung far past still stop, so the ones you stop on load first.
     private func giveUp(_ slot: String, _ id: UUID, _ task: Task<CGImage, Error>) {
         guard var loading = inFlight[slot], loading.task == task, loading.waiting.contains(id) else { return }
         loading.gaveUp.insert(id)
-        if loading.gaveUp.isSuperset(of: loading.waiting) {
-            task.cancel()
-            inFlight[slot] = nil
-        } else {
-            inFlight[slot] = loading
+        inFlight[slot] = loading
+        guard loading.gaveUp.isSuperset(of: loading.waiting) else { return }
+        Task {
+            try? await Task.sleep(for: Self.abandonGrace)
+            await self.cancelIfAbandoned(slot, task)
         }
+    }
+
+    static let abandonGrace: Duration = .seconds(2)
+
+    /// Stops a download that nobody came back for during its grace, and takes
+    /// it out of the table, so a later look starts afresh instead of joining it.
+    private func cancelIfAbandoned(_ slot: String, _ task: Task<CGImage, Error>) {
+        guard let loading = inFlight[slot], loading.task == task,
+              loading.gaveUp.isSuperset(of: loading.waiting) else { return }
+        task.cancel()
+        inFlight[slot] = nil
     }
 
     private func stopWaiting(_ slot: String, _ id: UUID, _ task: Task<CGImage, Error>) {

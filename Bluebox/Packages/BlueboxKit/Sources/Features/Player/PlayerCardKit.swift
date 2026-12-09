@@ -240,11 +240,11 @@ struct BufferingRing: View {
                     Circle().trim(from: 0, to: max(fraction, 0.02))
                         .stroke(Palette.brand, style: StrokeStyle(lineWidth: 3, lineCap: .round))
                         .rotationEffect(.degrees(-90))
-                        .animation(.easeOut(duration: 0.4), value: fraction)
+                        .animation(Motion.progress, value: fraction)
                     Text("\(Int((fraction * 100).rounded()))%")
                         .font(.system(size: size * 0.26, weight: .bold)).monospacedDigit()
                         .contentTransition(.numericText())
-                        .animation(.easeOut(duration: 0.2), value: Int(fraction * 100))
+                        .animation(Motion.progress, value: Int(fraction * 100))
                 } else {
                     Circle().trim(from: 0, to: 0.28)
                         .stroke(.white, style: StrokeStyle(lineWidth: 3, lineCap: .round))
@@ -261,7 +261,7 @@ struct BufferingRing: View {
                     .fixedSize()
                     .shadow(color: .black.opacity(0.7), radius: 3)
                     .contentTransition(.numericText())
-                    .animation(.easeOut(duration: 0.2), value: caption)
+                    .animation(Motion.appear, value: caption)
             }
         }
         .accessibilityElement(children: .ignore)

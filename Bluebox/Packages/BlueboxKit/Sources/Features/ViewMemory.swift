@@ -63,10 +63,11 @@ extension AppTab {
 }
 
 extension AppModel {
-    /// For pull to refresh (and ⌘R on Mac): drops cached catalogue pages so the
-    /// next load asks the service again.
+    /// For pull to refresh (and ⌘R on Mac): drops cached catalogue lists so the
+    /// next load asks the service again. Title pages, seasons and credits stay
+    /// cached: dropping them made every page after a refresh load from scratch.
     func refreshCatalog() async {
-        if let cached = metadata as? CachedMetadataProvider { await cached.removeAll() }
+        if let cached = metadata as? CachedMetadataProvider { await cached.removeLists() }
     }
 
     /// Plays the episode after `key` (from Continue Watching, once an episode

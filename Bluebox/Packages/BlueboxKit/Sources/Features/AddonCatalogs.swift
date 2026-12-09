@@ -109,14 +109,28 @@ enum AddonItemMapping {
 
     static func date(_ s: String?) -> Date? {
         guard let s, !s.isEmpty else { return nil }
+        if let d = fractionalDate.date(from: s) { return d }
+        if let d = wholeDate.date(from: s) { return d }
+        return dayDate.date(from: String(s.prefix(10)))
+    }
+
+    // Made once, not per item: a catalog page has a hundred. (ISO8601DateFormatter
+    // is safe to share between threads.)
+    private nonisolated(unsafe) static let fractionalDate: ISO8601DateFormatter = {
         let f = ISO8601DateFormatter()
         f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        if let d = f.date(from: s) { return d }
+        return f
+    }()
+    private nonisolated(unsafe) static let wholeDate: ISO8601DateFormatter = {
+        let f = ISO8601DateFormatter()
         f.formatOptions = [.withInternetDateTime]
-        if let d = f.date(from: s) { return d }
+        return f
+    }()
+    private nonisolated(unsafe) static let dayDate: ISO8601DateFormatter = {
+        let f = ISO8601DateFormatter()
         f.formatOptions = [.withFullDate]
-        return f.date(from: String(s.prefix(10)))
-    }
+        return f
+    }()
 
     /// "2008–2013" or "1999" → the middle of the first year, so it reads as
     /// that year in every time zone.

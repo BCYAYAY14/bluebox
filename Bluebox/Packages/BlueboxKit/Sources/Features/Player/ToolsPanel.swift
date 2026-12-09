@@ -201,7 +201,9 @@ struct ToolTile: View {
 struct PicturePage: View {
     @Bindable var session: PlayerSession
     let onBack: () -> Void
+    /// Custom is chosen in the crop row: the four edge sliders show.
     @State private var customCrop = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Frame (shape and size) or Colour (the adjustments).
     @State private var tab = Tab.frame
 
@@ -225,14 +227,15 @@ struct PicturePage: View {
             PanelSegments(selection: $tab, options: [("Frame", .frame), ("Colour", .colour)])
             if tab == .frame { frame } else { adjustments }
         }
-        .animation(.snappy(duration: 0.2), value: tab)
+        .animation(Motion.press, value: tab)
     }
 
     @ViewBuilder private var frame: some View {
         PanelSection("Aspect", accessory: { KeyCap("A") }) {
             ratioChoice(selection: $session.videoFraming.aspect, none: "Auto")
         }
-        PanelSection("Fit", accessory: { KeyCap("Z") }) {
+        // "Size", not "Fit": Fit is one of its choices.
+        PanelSection("Size", accessory: { KeyCap("Z") }) {
             PanelSegments(selection: $session.videoFraming.scaling,
                           options: [("Fit", VideoFraming.Scaling.fit), ("Fill", .fill), ("Stretch", .stretch)])
             PanelSlider(title: "Zoom", value: Binding(get: { session.videoFraming.zoom }, set: { session.videoFraming.setZoom($0) }),
@@ -248,30 +251,30 @@ struct PicturePage: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         PanelSection("Crop", accessory: { KeyCap("⇧C") }) {
-            ratioChoice(selection: $session.videoFraming.crop, none: "None")
-            DisclosureGroup(isExpanded: $customCrop) {
+            cropChoice
+            if showsCustomCrop {
                 VStack(spacing: Spacing.s) {
                     PanelSlider(title: "Top", value: $session.videoFraming.cropTop, range: 0...0.45, defaultValue: 0, format: pct)
                     PanelSlider(title: "Bottom", value: $session.videoFraming.cropBottom, range: 0...0.45, defaultValue: 0, format: pct)
                     PanelSlider(title: "Left", value: $session.videoFraming.cropLeft, range: 0...0.45, defaultValue: 0, format: pct)
                     PanelSlider(title: "Right", value: $session.videoFraming.cropRight, range: 0...0.45, defaultValue: 0, format: pct)
                 }
-                .padding(.top, Spacing.s)
-            } label: {
-                Text("Custom Crop").font(.subheadline.weight(.semibold))
+                .padding(10)
+                .background(.white.opacity(0.05), in: RoundedRectangle(cornerRadius: PlayerCardMetrics.tileRadius, style: .continuous))
+                .transition(Motion.nudge(from: .top, reduceMotion, distance: 6))
             }
-            .tint(Palette.textSecondary)
         }
+        .animation(Motion.standard(reduceMotion), value: showsCustomCrop)
         PanelSection("Rotate, Flip and Step") {
+            // A word under each, so they read without a tooltip (iPad and iPhone have none).
             HStack(spacing: 6) {
-                iconButton("rotate.right", label: "Rotate (R)", isOn: session.videoFraming.quarterTurns % 4 != 0) { session.videoFraming.rotate() }
-                iconButton("arrow.left.and.right.righttriangle.left.righttriangle.right", label: "Flip Horizontally",
+                iconButton("rotate.right", word: "Rotate", label: "Rotate (R)", isOn: session.videoFraming.quarterTurns % 4 != 0) { session.videoFraming.rotate() }
+                iconButton("arrow.left.and.right.righttriangle.left.righttriangle.right", word: "Flip ↔", label: "Flip Horizontally",
                            isOn: session.videoFraming.flipHorizontal) { session.videoFraming.flipHorizontal.toggle() }
-                iconButton("arrow.up.and.down.righttriangle.up.righttriangle.down", label: "Flip Vertically",
+                iconButton("arrow.up.and.down.righttriangle.up.righttriangle.down", word: "Flip ↕", label: "Flip Vertically",
                            isOn: session.videoFraming.flipVertical) { session.videoFraming.flipVertical.toggle() }
-                Spacer(minLength: Spacing.s)
-                iconButton("backward.frame", label: "Previous Frame (<)", isOn: false) { session.stepFrame(by: -1) }
-                iconButton("forward.frame", label: "Next Frame (>)", isOn: false) { session.stepFrame(by: 1) }
+                iconButton("backward.frame", word: "Frame", label: "Previous Frame (<)", isOn: false) { session.stepFrame(by: -1) }
+                iconButton("forward.frame", word: "Frame", label: "Next Frame (>)", isOn: false) { session.stepFrame(by: 1) }
             }
         }
     }
@@ -285,13 +288,49 @@ struct PicturePage: View {
                                      more: rest.map { ($0.label, $0) })
     }
 
-    private func iconButton(_ symbol: String, label: String, isOn: Bool, action: @escaping () -> Void) -> some View {
+    /// Crop's choices: None, the common ratios, More, then Custom (the four
+    /// edges). A ratio clears the edges, so nothing crops out of sight.
+    private var cropChoice: some View {
+        let common = Self.commonRatios
+        let rest = VideoFraming.Ratio.allCases.filter { $0 != .auto && !common.contains($0) }
+        let selection = Binding<CropChoice> {
+            showsCustomCrop ? .custom : .ratio(session.videoFraming.crop)
+        } set: { choice in
+            switch choice {
+            case .custom:
+                customCrop = true
+                session.videoFraming.crop = .auto
+            case .ratio(let r):
+                customCrop = false
+                session.videoFraming.cropTop = 0; session.videoFraming.cropBottom = 0
+                session.videoFraming.cropLeft = 0; session.videoFraming.cropRight = 0
+                session.videoFraming.crop = r
+            }
+        }
+        return PanelSegmentsWithMore(selection: selection,
+                                     shown: [("None", .ratio(.auto))] + common.map { ($0.label, .ratio($0)) },
+                                     more: rest.map { ($0.label, .ratio($0)) },
+                                     after: [("Custom", .custom)])
+    }
+
+    private enum CropChoice: Hashable { case ratio(VideoFraming.Ratio), custom }
+
+    /// Custom was picked, or the edges are already cropped (from before).
+    private var showsCustomCrop: Bool {
+        let f = session.videoFraming
+        return customCrop || f.cropTop > 0 || f.cropBottom > 0 || f.cropLeft > 0 || f.cropRight > 0
+    }
+
+    private func iconButton(_ symbol: String, word: String, label: String, isOn: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: symbol)
-                .frame(width: PanelMetrics.control + 6, height: PanelMetrics.control + 2)
-                .foregroundStyle(isOn ? Color.black : Palette.textPrimary)
-                .background(isOn ? Color.white : .white.opacity(0.08), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                .contentShape(Rectangle())
+            VStack(spacing: 3) {
+                Image(systemName: symbol).font(.body)
+                Text(ui: word).font(.caption2.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
+            }
+            .frame(maxWidth: .infinity, minHeight: PanelMetrics.control + 8)
+            .foregroundStyle(isOn ? Color.black : Palette.textPrimary)
+            .background(isOn ? Color.white : .white.opacity(0.08), in: RoundedRectangle(cornerRadius: PanelMetrics.chipRadius, style: .continuous))
+            .contentShape(Rectangle())
         }
         .buttonStyle(PanelPressStyle())
         .accessibilityLabel(label)

@@ -63,7 +63,9 @@ struct ReleasePickerSheet: View {
         #endif
     }
 
-    private var sorted: [AddonRelease] { sort.apply(releases) }
+    /// Sorted, filtered and folded once per change, not per redraw.
+    @State private var listCache = ReleaseListCache()
+    private var lists: ReleaseListCache.Lists { listCache.lists(releases: releases, sort: sort, filter: filter) }
 
     /// The mobile data limits releases are marked against, or nil on Wi‑Fi.
     private var mobileRanking: MobileDataRanking? {
@@ -140,6 +142,8 @@ struct ReleasePickerSheet: View {
                     Text(summary)
                         .font(.footnote).foregroundStyle(Palette.textTertiary).lineLimit(1)
                         .contentTransition(.numericText())
+                        // Add-ons answer one by one with no animation: this rolls "12 found" up.
+                        .animation(Motion.progress, value: summary)
                 }
             }
             Spacer(minLength: Spacing.s)
@@ -192,10 +196,7 @@ struct ReleasePickerSheet: View {
     // MARK: Chips
 
     /// The rest of the list, below "Best for you", in the chosen order.
-    private var others: [AddonRelease] {
-        let best = releases.first?.id
-        return sorted.filter { $0.id != best }
-    }
+    private var others: [AddonRelease] { lists.others }
 
     /// Settings › Playback › Audio Language, when one is set.
     private var audioLanguage: String? { app.settings.preferredAudioLanguage.flatMap { $0.isEmpty ? nil : $0 } }
@@ -260,9 +261,7 @@ struct ReleasePickerSheet: View {
 
     /// "31 releases": how many the cap leaves with the other chips as they are.
     private func count(_ cap: ReleaseSizeCap) -> String {
-        var f = filter
-        f.sizeCap = cap
-        let n = f.apply(others).count
+        let n = lists.capCounts[cap] ?? 0
         return n == 1 ? "1 release" : "\(n) releases"
     }
 
@@ -275,12 +274,13 @@ struct ReleasePickerSheet: View {
     // MARK: List
 
     private var list: some View {
-        let rest = others
-        let shown = filter.apply(rest)
-        let sections = ReleaseCollapser.sections(ReleaseCollapser.collapse(shown))
+        let lists = self.lists
+        let rest = lists.others
+        let shown = lists.shown
+        let sections = lists.sections
         let best = releases.first  // the ranked top: what Play uses
         let mobile = mobileRanking
-        let small = ReleaseTag.smallThresholds(releases)
+        let small = lists.small
         // Eyebrows are plain rows, not section headers: those turn into grey
         // sticky bars on the Mac.
         return List {
@@ -546,6 +546,49 @@ struct ReleaseMarks: Equatable {
             aboveCap = mobile.isAboveCap(release)
         }
         sameGroup = ChoiceMatch.of(release, choice).isMatch
+    }
+}
+
+/// The picker's lists, worked out again only when the releases, the order or
+/// the chips change rather than on every redraw: folding near-copies compares
+/// rows with each other, and a menu opening or a row expanding redraws.
+@MainActor
+private final class ReleaseListCache {
+    struct Lists {
+        /// Every release but "Best for you", in the chosen order.
+        let others: [AddonRelease]
+        /// What the chips leave of them.
+        let shown: [AddonRelease]
+        let sections: [ReleaseSection]
+        let small: [QualityTier: Int64]
+        /// How many each size cap would leave, with the other chips as they are.
+        let capCounts: [ReleaseSizeCap: Int]
+    }
+
+    private var releases: [AddonRelease]?
+    private var sort: ReleaseListSort?
+    private var filter: ReleaseFilter?
+    private var cached: Lists?
+
+    func lists(releases: [AddonRelease], sort: ReleaseListSort, filter: ReleaseFilter) -> Lists {
+        if let cached, sort == self.sort, filter == self.filter, releases == self.releases { return cached }
+        let best = releases.first?.id
+        let others = sort.apply(releases).filter { $0.id != best }
+        let shown = filter.apply(others)
+        var capCounts: [ReleaseSizeCap: Int] = [:]
+        for cap in ReleaseSizeCap.allCases {
+            var f = filter
+            f.sizeCap = cap
+            capCounts[cap] = f.apply(others).count
+        }
+        let lists = Lists(others: others, shown: shown,
+                          sections: ReleaseCollapser.sections(ReleaseCollapser.collapse(shown)),
+                          small: ReleaseTag.smallThresholds(releases), capCounts: capCounts)
+        self.releases = releases
+        self.sort = sort
+        self.filter = filter
+        cached = lists
+        return lists
     }
 }
 
@@ -943,7 +986,7 @@ struct StreamPreparingOverlay: View {
                             .progressViewStyle(.linear)
                             .tint(Palette.brand)
                             .frame(width: 240)
-                            .animation(.easeOut(duration: 0.25), value: progress)
+                            .animation(Motion.progress, value: progress)
                     } else {
                         ProgressView().tint(.white).controlSize(.large)
                     }

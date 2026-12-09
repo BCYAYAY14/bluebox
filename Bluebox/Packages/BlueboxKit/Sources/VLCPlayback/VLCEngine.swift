@@ -293,7 +293,8 @@ public final class VLCEngine: PlaybackEngine {
         let start = ContinuousClock.now
         var openedAt: ContinuousClock.Instant?
         while true {
-            try? await Task.sleep(for: .milliseconds(100))
+            // A short look: every step here is a wait before the first frame shows.
+            try? await Task.sleep(for: .milliseconds(20))
             guard self.resource == resource else { throw CancellationError() }
             if case .failed(let e) = snapshot.status { throw e }
             switch player.state {

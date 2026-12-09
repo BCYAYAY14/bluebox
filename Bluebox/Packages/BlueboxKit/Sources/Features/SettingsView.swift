@@ -185,6 +185,13 @@ struct SettingsTarget: Identifiable, Equatable {
     let route: SettingsRoute?
 }
 
+/// A menu bar item asking for Settings, at a page or wherever it was.
+public struct SettingsOpenRequest: Equatable, Sendable {
+    let id = UUID()
+    public let page: SettingsPage?
+    public init(page: SettingsPage? = nil) { self.page = page }
+}
+
 /// Settings, styled after Netflix's account pages.
 /// iPhone: one sheet holding one navigation stack. The category list pushes
 /// a page per category, and everything below (Account, a profile's editor,
@@ -288,11 +295,18 @@ public struct SettingsView: View {
             .frame(width: 300)
             #endif
             Rectangle().fill(SettingsMetrics.hairline).frame(width: 1).ignoresSafeArea()
-            NavigationStack(path: $detailPath) {
-                SettingsPageView(page: selection.wrappedValue)
-                    .settingsDestinations()
+            // A ZStack, so the page you leave and the one you pick share one spot
+            // while they crossfade (a switch was a hard cut).
+            ZStack {
+                NavigationStack(path: $detailPath) {
+                    SettingsPageView(page: selection.wrappedValue)
+                        .settingsDestinations()
+                }
+                .id(selection.wrappedValue)  // each page starts at its root
+                .transition(.opacity)
             }
-            .id(selection.wrappedValue)  // each page starts at its root
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .animation(Motion.appear, value: selection.wrappedValue)
             // A link to another page ("Language" on Appearance) moves the sidebar there too.
             .environment(\.selectSettingsPage, SelectSettingsPageAction { page in
                 detailPath = []

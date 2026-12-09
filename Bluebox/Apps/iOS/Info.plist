@@ -112,6 +112,8 @@
 	<string>$(TRAKT_CLIENT_ID)</string>
 	<key>TraktClientSecret</key>
 	<string>$(TRAKT_CLIENT_SECRET)</string>
+	<key>UIApplicationSupportsIndirectInputEvents</key>
+	<true/>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>

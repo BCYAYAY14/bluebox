@@ -219,6 +219,8 @@ private struct QuickActionsMenu: ViewModifier {
                     gate?.held()
                     present()
                 })
+                .gesture(SecondaryClick { present() })
+                .modifier(PosterDrag(url: UIDevice.current.userInterfaceIdiom == .pad ? shareURL : nil))
                 #else
                 .overlay { SecondaryClickCatcher { present() } }
                 #endif
@@ -370,12 +372,43 @@ private struct OpensMenuOnHold: ViewModifier {
                 gate?.held()
                 open = true
             })
+            // iPad with a trackpad or mouse: a two-finger or right click.
+            .gesture(SecondaryClick { open = true })
             #else
             .overlay { SecondaryClickCatcher { open = true } }
             #endif
             .accessibilityAction(named: "More Actions") { open = true }
     }
 }
+
+#if os(iOS)
+/// iPad: a poster dragged into Messages, Notes or Mail (or the app beside
+/// Bluebox) arrives as its link, the same one Share… sends.
+private struct PosterDrag: ViewModifier {
+    let url: URL?
+
+    func body(content: Content) -> some View {
+        if let url { content.draggable(url) } else { content }
+    }
+}
+
+/// A two-finger click on a trackpad or a right click with a mouse (iPad). Touches
+/// never match it (it asks for the secondary button), so taps and holds are untouched.
+/// Needs `UIApplicationSupportsIndirectInputEvents` (project.yml) to see the button.
+struct SecondaryClick: UIGestureRecognizerRepresentable {
+    let action: () -> Void
+
+    func makeUIGestureRecognizer(context: Context) -> UITapGestureRecognizer {
+        let tap = UITapGestureRecognizer()
+        tap.buttonMaskRequired = .secondary
+        return tap
+    }
+
+    func handleUIGestureRecognizerAction(_ recognizer: UITapGestureRecognizer, context: Context) {
+        if recognizer.state == .ended { action() }
+    }
+}
+#endif
 
 extension View {
     /// A Bluebox menu on hold or right-click. Pass a `gate` when the view is a

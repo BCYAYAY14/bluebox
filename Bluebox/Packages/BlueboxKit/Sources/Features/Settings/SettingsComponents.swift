@@ -69,6 +69,7 @@ struct SettingsForm<Content: View, Preview: View>: View {
 
     @Environment(\.settingsReveal) private var reveal
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var highlighted: String?
     @State private var position = ScrollPosition(edge: .top)
     @State private var rowFrames = SettingsRowFrames()
@@ -151,7 +152,7 @@ struct SettingsForm<Content: View, Preview: View>: View {
             // The big title is in the page; the bar's small one fades in once it scrolls away.
             ToolbarItem(placement: .principal) {
                 Text(ui: title).font(.headline).opacity(scrolledPastTitle ? 1 : 0)
-                    .animation(.easeOut(duration: 0.18), value: scrolledPastTitle)
+                    .animation(Motion.appear, value: scrolledPastTitle)
                     .accessibilityHidden(!scrolledPastTitle)
             }
         }
@@ -183,12 +184,12 @@ struct SettingsForm<Content: View, Preview: View>: View {
         do {
             try await Task.sleep(for: .milliseconds(350))  // let the page lay out first
             if let y = rowFrames.minY[target.title] {
-                withAnimation(.smooth(duration: 0.45)) { position.scrollTo(y: max(0, y - 160)) }
+                withAnimation(Motion.spatial(reduceMotion)) { position.scrollTo(y: max(0, y - 160)) }
             }
-            withAnimation(.easeOut(duration: 0.2)) { highlighted = target.title }
+            withAnimation(Motion.snappy(reduceMotion)) { highlighted = target.title }
             try await Task.sleep(for: .seconds(1.6))
         } catch {}
-        withAnimation(.easeInOut(duration: 0.6)) { highlighted = nil }
+        withAnimation(Motion.standard(reduceMotion)) { highlighted = nil }
         if reveal.target == target { reveal.target = nil }
     }
 }
@@ -620,11 +621,14 @@ struct SettingsSlider: View {
     @Binding var value: Double
     let range: ClosedRange<Double>
     var step: Double?
+    /// Where it fills from and catches (BlueboxSlider), when that's not the start.
+    var defaultValue: Double?
     let format: (Double) -> String
 
     init(_ title: String, value: Binding<Double>, in range: ClosedRange<Double>, step: Double? = nil,
-         format: @escaping (Double) -> String) {
-        self.title = title; _value = value; self.range = range; self.step = step; self.format = format
+         defaultValue: Double? = nil, format: @escaping (Double) -> String) {
+        self.title = title; _value = value; self.range = range; self.step = step
+        self.defaultValue = defaultValue; self.format = format
     }
 
     var body: some View {
@@ -634,8 +638,7 @@ struct SettingsSlider: View {
                 Spacer()
                 Text(format(value)).monospacedDigit().foregroundStyle(Palette.textSecondary)
             }
-            // Bluebox blue on Mac too, where AppKit's slider ignores `.tint`.
-            BrandSlider(value: $value, range: range, step: step)
+            BlueboxSlider(value: $value, in: range, step: step, defaultValue: defaultValue)
             .accessibilityLabel(title)
             .accessibilityValue(format(value))
         }

@@ -99,8 +99,11 @@ public actor SyncEngine {
         try await syncSettings(user: session.userID, &report)
         try await pushProgress(&report)
         try await pushWatchlist(&report)
-        try await pullProgress(user: session.userID, &report)
-        try await pullWatchlist(user: session.userID, &report)
+        // Side by side: separate tables, cursors and records, each pulled after its own push.
+        async let progressApplied = pullProgress(user: session.userID)
+        async let watchlistApplied = pullWatchlist(user: session.userID)
+        let (progressCount, watchlistCount) = try await (progressApplied, watchlistApplied)
+        report.applied += progressCount + watchlistCount
         try await syncLists(user: session.userID, &report)
         prefs.set(session.userID, for: Keys.lastAccountID)
         return report
@@ -260,16 +263,22 @@ public actor SyncEngine {
 
     // MARK: Pull
 
-    private func pullProgress(user: String, _ report: inout Report) async throws {
+    /// Returns how many records changed locally.
+    private func pullProgress(user: String) async throws -> Int {
+        var applied = 0
         try await pull(table: "watch_progress", columns: ProgressRow.columns, user: user, as: ProgressRow.self) { rows in
             try await self.store.applyRemote(rows.compactMap(\.progress))
-        } report: { report.applied += $0 }
+        } report: { applied += $0 }
+        return applied
     }
 
-    private func pullWatchlist(user: String, _ report: inout Report) async throws {
+    /// Returns how many entries changed locally.
+    private func pullWatchlist(user: String) async throws -> Int {
+        var applied = 0
         try await pull(table: "watchlist_entries", columns: WatchlistRow.columns, user: user, as: WatchlistRow.self) { rows in
             try await self.store.applyRemoteWatchlist(rows.compactMap(\.entry))
-        } report: { report.applied += $0 }
+        } report: { applied += $0 }
+        return applied
     }
 
     private func pull<Row: PulledRow>(

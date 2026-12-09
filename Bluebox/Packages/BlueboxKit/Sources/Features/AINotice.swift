@@ -109,13 +109,21 @@ struct AITransparencySheet: View {
     var body: some View {
         VStack(spacing: 0) {
             ScrollView {
-                pageView(pages[min(page, pages.count - 1)])
-                    .id(page)
-                    .transition(Motion.slide(from: forward ? .trailing : .leading, reduceMotion))
-                    .padding(.horizontal, Spacing.xl)
-                    .padding(.top, Spacing.xxl)
-                    .padding(.bottom, Spacing.l)
+                // A ZStack, so the leaving and arriving pages share one spot while
+                // they slide: straight in the scroll view, they stacked one above
+                // the other and the new page hopped up when the old one went.
+                ZStack(alignment: .top) {
+                    pageView(pages[min(page, pages.count - 1)])
+                        // See Everything stays on page 0 but is another page.
+                        .id("\(everything)-\(page)")
+                        // A push: the old page leaves the way the new one pushes it, instead of both crossing.
+                        .transition(reduceMotion ? .opacity : .push(from: forward ? .trailing : .leading))
+                }
+                .padding(.horizontal, Spacing.xl)
+                .padding(.top, Spacing.xxl)
+                .padding(.bottom, Spacing.l)
             }
+            .clipped()
             .scrollBounceBehavior(.basedOnSize)
             footer
         }

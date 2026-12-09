@@ -29,10 +29,22 @@ func concurrentMap<Item: Sendable, Result: Sendable>(
 }
 
 extension AppModel {
-    /// `title(for:)` for many keys at once, side by side, in the keys' order.
+    /// `title(for:)` for many keys at once, in the keys' order: the cache is
+    /// read in one batch, and only the misses go to the network, side by side.
     func titles(for keys: [MediaKey]) async -> [Title?] {
-        let resolver = TitleLookup(app: self)
-        return await concurrentMap(keys) { await resolver.title(for: $0) }
+        guard !keys.isEmpty else { return [] }
+        let cached = (try? await store.titles(for: keys)) ?? [:]
+        // Each missing key is fetched once, however often it repeats (episodes of one series).
+        var missing: [MediaKey] = []
+        var asked = Set<MediaKey>()
+        for key in keys where cached[key] == nil && asked.insert(key).inserted { missing.append(key) }
+        var found = cached
+        if !missing.isEmpty {
+            let resolver = TitleLookup(app: self)
+            let fetched = await concurrentMap(missing) { await resolver.title(for: $0) }
+            for (key, title) in zip(missing, fetched) { found[key] = title }
+        }
+        return keys.map { found[$0] }
     }
 }
 

@@ -87,6 +87,7 @@ struct ShowDownloadRulesCard: View {
 struct ShowDownloadRulesSheet: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let series: MediaKey
     let showName: String
 
@@ -141,6 +142,10 @@ struct ShowDownloadRulesSheet: View {
                     }
                 }
             }
+            // Smart Downloads' four rows, and Reset once the show has its own
+            // rules, ease in and out instead of snapping the form.
+            .animation(Motion.standard(reduceMotion), value: current.smartDownloads)
+            .animation(Motion.standard(reduceMotion), value: isCustom)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }

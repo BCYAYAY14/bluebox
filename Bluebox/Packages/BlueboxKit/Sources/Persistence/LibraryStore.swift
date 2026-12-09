@@ -57,6 +57,40 @@ public actor LibraryStore: LibraryRepository, ProgressRepository, TitleCache {
         try store([title])
     }
 
+    /// `setWatchlisted` for many titles with one read and one save (a first
+    /// Trakt sync adds hundreds). Each title is applied in order, as if set in turn.
+    public func setWatchlisted(_ titles: [Title], _ on: Bool) throws {
+        guard !titles.isEmpty else { return }
+        let now = Date.now.millisecondRounded
+        var records: [String: WatchlistEntryRecord] = [:]
+        for chunk in Self.chunked(Array(Set(titles.map(\.key.rawValue)))) {
+            for r in try modelContext.fetch(FetchDescriptor<WatchlistEntryRecord>(predicate: #Predicate { chunk.contains($0.key) })) {
+                records[r.key] = r
+            }
+        }
+        for title in titles {
+            let raw = title.key.rawValue
+            if let r = records[raw] {
+                if r.isRemoved == !on { continue }
+                r.isRemoved = !on
+                r.updatedAt = now
+                r.needsSync = true
+                if on {
+                    r.addedAt = now; r.titleData = try Self.encoder.encode(title)
+                    r.position = WatchlistEntry.defaultPosition(addedAt: now)
+                }
+            } else if on {
+                let r = WatchlistEntryRecord(key: raw, addedAt: now, titleData: try Self.encoder.encode(title),
+                                             updatedAt: now, needsSync: true,
+                                             position: WatchlistEntry.defaultPosition(addedAt: now))
+                modelContext.insert(r)
+                records[raw] = r
+            }
+        }
+        if modelContext.hasChanges { try modelContext.save() }
+        try store(titles)
+    }
+
     /// My List with each entry's manual position, in manual order.
     public func watchlistEntries() throws -> [WatchlistEntry] {
         let d = FetchDescriptor<WatchlistEntryRecord>(predicate: #Predicate { !$0.isRemoved })
@@ -380,6 +414,24 @@ public actor LibraryStore: LibraryRepository, ProgressRepository, TitleCache {
         return try? Self.decoder.decode(Title.self, from: r.titleData)
     }
 
+    /// `title(for:)` for many keys in a fetch per chunk rather than one per key
+    /// (Home's taste, statistics and history read hundreds at once). Keys with
+    /// no cached title, or one that won't decode, are left out.
+    public func titles(for keys: [MediaKey]) throws -> [MediaKey: Title] {
+        let raws = Array(Set(keys.map(\.rawValue)))
+        guard !raws.isEmpty else { return [:] }
+        let now = Date.now
+        var out: [MediaKey: Title] = [:]
+        for chunk in Self.chunked(raws) {
+            for r in try modelContext.fetch(FetchDescriptor<CachedTitleRecord>(predicate: #Predicate { chunk.contains($0.key) })) {
+                // Seen, as in title(for:): saved with the next write.
+                if now.timeIntervalSince(r.cachedAt) > Self.titleSeenInterval { r.cachedAt = now }
+                if let t = try? Self.decoder.decode(Title.self, from: r.titleData) { out[MediaKey(rawValue: r.key)] = t }
+            }
+        }
+        return out
+    }
+
     /// Deletes cached titles nothing has stored or read for `lifetime`, except
     /// ones the library refers to: My List, your lists, watch history and
     /// progress, title facts, and `keeping` (downloads, which this store
@@ -389,9 +441,12 @@ public actor LibraryStore: LibraryRepository, ProgressRepository, TitleCache {
     public func pruneTitleCache(keeping: Set<MediaKey> = [], olderThan lifetime: TimeInterval = LibraryStore.titleCacheLifetime,
                                 now: Date = .now) throws -> Int {
         let cutoff = now.addingTimeInterval(-lifetime)
-        let stale = try modelContext.fetch(FetchDescriptor<CachedTitleRecord>(predicate: #Predicate { $0.cachedAt < cutoff }))
-        // Most launches stop here, before reading the library.
-        guard !stale.isEmpty else { return 0 }
+        var staleRecords = FetchDescriptor<CachedTitleRecord>(predicate: #Predicate { $0.cachedAt < cutoff })
+        // Most launches stop here, before reading the library or any title's data.
+        guard try modelContext.fetchCount(staleRecords) > 0 else { return 0 }
+        // Only the key is needed to choose which go.
+        staleRecords.propertiesToFetch = [\.key]
+        let stale = try modelContext.fetch(staleRecords)
         var keep = Set<String>()
         // A key and, for an episode, its series (whose cached title its rows show).
         func referred(_ raw: String) -> [String] {

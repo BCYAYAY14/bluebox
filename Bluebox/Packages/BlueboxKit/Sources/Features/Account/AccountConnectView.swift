@@ -12,6 +12,7 @@ struct AccountConnectView: View {
     @State private var token = ""
     @State private var revealToken = false
     @State private var tokenError: String?
+    @State private var tokenFocused = false
 
     var body: some View {
         AccountTitle(title: "Set Up Sync",
@@ -33,7 +34,7 @@ struct AccountConnectView: View {
 
         VStack(alignment: .leading, spacing: Spacing.l) {
             FloatingField(label: "Access token", text: $token, secure: !revealToken, error: tokenError,
-                          submitLabel: .go, onSubmit: start) {
+                          submitLabel: .go, onSubmit: start, isFocused: $tokenFocused) {
                 RevealButton(revealed: $revealToken, noun: "Token")
                 FieldPasteButton { pasted in
                     token = pasted
@@ -53,6 +54,8 @@ struct AccountConnectView: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .onChange(of: token) { tokenError = nil }
+        // Opens ready to paste the token.
+        .onAppear { tokenFocused = true }
 
         AccountJoinFromLink()
             .padding(.top, Spacing.xxl)

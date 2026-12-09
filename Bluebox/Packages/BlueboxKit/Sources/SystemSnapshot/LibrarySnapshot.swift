@@ -41,6 +41,9 @@ public struct LibrarySnapshot: Codable, Equatable, Sendable {
     public var upNext: [Item]
     /// My List, newest first (titles; no progress).
     public var myList: [Item]
+    /// The theme colour's red, green and blue (sRGB, 0…1), so the widgets
+    /// draw in the colour the app does; nil from builds before it was written.
+    public var accent: [Double]?
 
     public init(generatedAt: Date = .now, continueWatching: [Item] = [], upNext: [Item] = [], myList: [Item] = []) {
         self.version = Self.version
@@ -148,6 +151,11 @@ public struct LibrarySnapshotStore: Sendable {
     }
 
     var fileURL: URL { folder.appending(path: "snapshot.json") }
+
+    /// When the snapshot was last written, so a reader can skip an unchanged one.
+    public var modificationDate: Date? {
+        (try? FileManager.default.attributesOfItem(atPath: fileURL.path))?[.modificationDate] as? Date
+    }
     var thumbnailFolder: URL { folder.appending(path: "Thumbnails", directoryHint: .isDirectory) }
 
     /// The saved snapshot; nil when there's none yet (or it's from another version).

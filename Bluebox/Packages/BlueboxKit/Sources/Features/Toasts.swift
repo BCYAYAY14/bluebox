@@ -98,6 +98,9 @@ public struct ToastHost: ViewModifier {
         content.overlay(alignment: .bottom) {
             if let toast = model.toast {
                 ToastView(toast: toast) { dismiss(toast) }
+                    // A new toast is a new view: the old one slides away as it slides
+                    // in, instead of one card resizing and crossfading its words.
+                    .id(toast.id)
                     .padding(.horizontal, Spacing.l)
                     .padding(.bottom, bottomInset)
                     .frame(maxWidth: 560)

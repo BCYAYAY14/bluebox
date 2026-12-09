@@ -295,6 +295,7 @@ struct PlayingOnMacBar: View {
 struct RemoteControlScreen: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showsTracks = false
 
     var body: some View {
@@ -340,6 +341,10 @@ struct RemoteControlScreen: View {
             // A tap that can't land shouldn't look like it did. Amber still takes taps: they're being sent.
             .opacity(remote.connection == .connected || remote.connection == .lagging ? 1 : 0.45)
             .disabled(remote.connection != .connected && remote.connection != .lagging && remote.connection != .notAnswering)
+            // The remote reconnects on every unlock: the dim and the Reconnecting
+            // page come and go softly rather than flashing.
+            .animation(Motion.standard(reduceMotion), value: remote.connection)
+            .animation(Motion.standard(reduceMotion), value: remote.reconnecting)
         }
         .background(Palette.background.ignoresSafeArea())
         .preferredColorScheme(.dark)
@@ -512,17 +517,23 @@ private struct RemoteHighlightStrip: View {
                     Image(systemName: "cursorarrow.motionlines")
                         .font(.system(size: 34, weight: .medium))
                         .foregroundStyle(Palette.brandBright)
-                } else if let focused, screen?.horizontal == true {
+                } else if focused != nil, screen?.horizontal == true {
+                    // Keyed by item, so a step slides the strip: the item you left
+                    // moves aside, the next one moves to the middle, and only the
+                    // newcomer at the edge fades in.
                     HStack(spacing: Spacing.s) {
-                        neighbour(screen?.before)
-                        tile(focused, on: true)
-                        neighbour(screen?.after)
+                        ForEach(slots) { slot in
+                            Group {
+                                if let item = slot.item { tile(item, on: slot.on) } else { Color.clear.frame(width: 52, height: 78) }
+                            }
+                            .transition(Motion.pop(reduceMotion, scale: 0.8))
+                        }
                     }
-                } else if let focused {
+                } else if focused != nil {
                     VStack(spacing: 4) {
-                        if let b = screen?.before { line(b, on: false) }
-                        line(focused, on: true)
-                        if let a = screen?.after { line(a, on: false) }
+                        ForEach(slots.filter { $0.item != nil }) { slot in
+                            if let item = slot.item { line(item, on: slot.on).transition(Motion.pop(reduceMotion, scale: 0.9)) }
+                        }
                     }
                 } else {
                     Image(systemName: "hand.draw")
@@ -542,8 +553,33 @@ private struct RemoteHighlightStrip: View {
                 .foregroundStyle(Palette.textTertiary)
                 .lineLimit(1)
         }
-        .animation(Motion.snappy(reduceMotion), value: screen?.focused)
+        // On a step, not on typing: a field's text is part of the item too.
+        .animation(Motion.snappy(reduceMotion), value: slots.map(\.id))
+        .animation(Motion.snappy(reduceMotion), value: screen?.focused?.isOn)
         .accessibilityElement(children: .combine)
+    }
+
+    /// Before, focused and after, each keyed by what it is (not a field's text),
+    /// with an empty place kept either side of a row so the focused tile stays centred.
+    private struct Slot: Identifiable {
+        let id: String
+        let item: RemoteScreenItem?
+        let on: Bool
+    }
+
+    private var slots: [Slot] {
+        guard let screen, let focused = screen.focused else { return [] }
+        var seen: [String: Int] = [:]
+        func key(_ item: RemoteScreenItem?, empty: String) -> String {
+            guard let item else { return empty }
+            let base = "\(item.kind.rawValue)|\(item.label)|\(item.image?.absoluteString ?? "")"
+            let n = seen[base, default: 0]
+            seen[base] = n + 1
+            return n == 0 ? base : "\(base)#\(n)"
+        }
+        return [Slot(id: key(screen.before, empty: "empty.before"), item: screen.before, on: false),
+                Slot(id: key(focused, empty: ""), item: focused, on: true),
+                Slot(id: key(screen.after, empty: "empty.after"), item: screen.after, on: false)]
     }
 
     private func hint(_ item: RemoteScreenItem?) -> String {
@@ -555,10 +591,6 @@ private struct RemoteHighlightStrip: View {
         case .field: return String(localized: "Tap to type here")
         default: return String(localized: "Tap to press · Hold for options")
         }
-    }
-
-    @ViewBuilder private func neighbour(_ item: RemoteScreenItem?) -> some View {
-        if let item { tile(item, on: false) } else { Color.clear.frame(width: 52, height: 78) }
     }
 
     /// A poster (by its picture) or a button (by its name) in a row.
@@ -823,29 +855,17 @@ private struct PlayingRemote: View {
         let duration = max(s.duration ?? 0, 1)
         let position = scrubbing ?? s.position
         return VStack(spacing: Spacing.xs) {
-            Slider(value: Binding(get: { min(position, duration) }, set: { new in
+            // Chapter starts as small ticks along the track.
+            BlueboxSlider(value: Binding(get: { min(position, duration) }, set: { new in
                 scrubbing = new
                 app.remote.scrub(to: new)  // live: the Mac's picture follows
-            }), in: 0...duration) { editing in
+            }), in: 0...duration, marks: s.chapters ?? []) { editing in
                 if !editing, let target = scrubbing {
                     app.remote.endScrub(at: target)
                     scrubbing = nil
                 }
             }
-            .tint(Palette.brand)
             .disabled(s.duration == nil)
-            .background(alignment: .leading) {
-                // Chapter starts, as small ticks along the track.
-                GeometryReader { g in
-                    ForEach(Array((s.chapters ?? []).enumerated()), id: \.offset) { _, t in
-                        if t > 0, t < duration {
-                            Capsule().fill(Palette.textTertiary).frame(width: 2, height: 8)
-                                .position(x: g.size.width * t / duration, y: g.size.height / 2)
-                        }
-                    }
-                }
-                .allowsHitTesting(false)
-            }
             .accessibilityLabel("Position")
             .accessibilityValue(Formatters.duration(position))
             HStack {

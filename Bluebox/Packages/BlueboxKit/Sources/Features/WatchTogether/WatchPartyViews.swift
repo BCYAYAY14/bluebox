@@ -27,6 +27,7 @@ struct PartyPanel: View {
     @State private var confirmingEnd = false
     @State private var removingParticipant: TogetherParticipant?
     @FocusState private var typing: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     static let width: CGFloat = 300
 
@@ -54,10 +55,13 @@ struct PartyPanel: View {
                     .padding(.horizontal, Spacing.m).padding(.vertical, Spacing.s)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(Palette.elevated)
+                    .transition(Motion.nudge(from: .bottom, reduceMotion))
             }
             reactionPad
             input
         }
+        .animation(Motion.snappy(reduceMotion), value: party.copyProblem)
+        .animation(Motion.snappy(reduceMotion), value: party.replyingTo?.id)
         .frame(maxHeight: .infinity)
         .background(Palette.chrome)
         .foregroundStyle(Palette.textPrimary)
@@ -89,7 +93,7 @@ struct PartyPanel: View {
                 Text("Watch Party").font(.headline)
                 Spacer(minLength: 0)
                 Button("Invite") { inviteOpen = true }
-                    .buttonStyle(.plain).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.brandBright)
+                    .buttonStyle(PressableStyle()).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.brandBright)
                     .popover(isPresented: $inviteOpen) { PartyInviteCard(party: party).environment(app) }
                     .accessibilityIdentifier("partyInvite")
                 BlueboxMenu("Party") { partyMenu } label: {
@@ -99,8 +103,9 @@ struct PartyPanel: View {
                 .accessibilityLabel("Party Options")
                 Button { party.chatOpen = false } label: {
                     Image(systemName: "xmark").font(.caption.weight(.bold)).frame(width: 26, height: 26)
+                        .hitTarget(width: 26, height: 26)
                 }
-                .buttonStyle(.plain).foregroundStyle(Palette.textSecondary)
+                .buttonStyle(PressableStyle()).foregroundStyle(Palette.textSecondary)
                 .accessibilityLabel("Close Chat")
                 .help("Close the chat (⌘/)")
             }
@@ -185,13 +190,23 @@ struct PartyPanel: View {
                     if !typingNames.isEmpty {
                         Text(ListFormatter.localizedString(byJoining: typingNames) + (typingNames.count == 1 ? " is typing…" : " are typing…"))
                             .font(.caption.italic()).foregroundStyle(Palette.textTertiary)
+                            .transition(.opacity)
                     }
                     Color.clear.frame(height: 1).id("end")
                 }
                 .padding(.horizontal, Spacing.m).padding(.vertical, Spacing.s)
+                .animation(Motion.snappy(reduceMotion), value: party.room.feed.count)
+                .animation(Motion.snappy(reduceMotion), value: party.room.typingNames)
             }
             .scrollIndicators(.hidden)
-            .onChange(of: party.room.feed.count, initial: true) { proxy.scrollTo("end", anchor: .bottom) }
+            .onChange(of: party.room.feed.count, initial: true) { old, new in
+                // Straight to the end on opening; glide down to each new message after that.
+                if old == new {
+                    proxy.scrollTo("end", anchor: .bottom)
+                } else {
+                    withAnimation(Motion.standard(reduceMotion)) { proxy.scrollTo("end", anchor: .bottom) }
+                }
+            }
         }
     }
 
@@ -221,9 +236,10 @@ struct PartyPanel: View {
                     Text("\(reply.name): \(reply.text)").font(.caption).lineLimit(1)
                     Spacer(minLength: 0)
                     Button { party.replyingTo = nil } label: { Image(systemName: "xmark.circle.fill") }
-                        .buttonStyle(.plain).accessibilityLabel("Cancel Reply")
+                        .buttonStyle(PressableStyle()).accessibilityLabel("Cancel Reply")
                 }
                 .foregroundStyle(Palette.textSecondary)
+                .transition(Motion.nudge(from: .bottom, reduceMotion))
             }
             HStack(spacing: Spacing.s) {
                 TextField(party.isLobby ? "Say hello…" : "Message · @ to mention", text: $draft, axis: .vertical)
@@ -291,7 +307,7 @@ private struct PartyMessageRow: View {
                                     .padding(.horizontal, 6).padding(.vertical, 2)
                                     .background(Palette.elevated, in: Capsule())
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(PressableStyle())
                         }
                     }
                 }
@@ -312,9 +328,10 @@ private struct PartyMessageRow: View {
                 .buttonStyle(.plain).font(.caption)
                 .padding(.horizontal, 6).padding(.vertical, 3)
                 .background(Palette.elevated, in: Capsule())
+                .transition(.opacity)
             }
         }
-        .onHover { hovering = $0 }
+        .onHover { h in withAnimation(Motion.hover) { hovering = h } }
         .blueboxContextMenu(mine ? String(localized: "Your Message") : message.name) {
             BlueboxMenuButton("Reply", systemImage: "arrowshape.turn.up.left") { party.replyingTo = message }
             BlueboxMenuSection(String(localized: "React")) {
@@ -363,6 +380,7 @@ struct PartyFaces: View {
 struct PartyInviteCard: View {
     let party: WatchParty
     @State private var copied = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// The join page's link, saying who's inviting and to what.
     private var link: URL { party.invite.webURL(from: party.room.me.name, watching: party.title?.name) }
@@ -395,9 +413,17 @@ struct PartyInviteCard: View {
                     #else
                     UIPasteboard.general.url = link
                     #endif
-                    copied = true
-                } label: { Label(copied ? "Copied" : "Copy Link", systemImage: copied ? "checkmark" : "link") }
+                    withAnimation(Motion.snappy(reduceMotion)) { copied = true }
+                } label: {
+                    Label(copied ? "Copied" : "Copy Link", systemImage: copied ? "checkmark" : "link")
+                        .contentTransition(.symbolEffect(.replace))
+                }
                 .buttonStyle(SecondaryButtonStyle())
+                // Back to Copy Link after a moment, so a second copy gets the same confirmation.
+                .task(id: copied) {
+                    guard copied, (try? await Task.sleep(for: .seconds(1.5))) != nil else { return }
+                    withAnimation(Motion.snappy(reduceMotion)) { copied = false }
+                }
             }
             if party.room.settings?.locked == true {
                 Label("The party is locked: nobody new can join.", systemImage: "lock.fill")
@@ -465,15 +491,22 @@ struct PartyOverlay: View {
 
             if party.isLobby || party.countdown != nil {
                 PartyLobby(party: party).zIndex(3)
+                    .transition(Motion.pop(reduceMotion))
             } else if let next = party.room.upNext {
                 PartyUpNextCard(party: party, next: next).zIndex(3)
+                    .transition(Motion.pop(reduceMotion))
             }
             if case .finding(let name) = party.phase {
                 PartyStatusCard(text: "Finding your copy of \(name)…")
+                    .transition(Motion.pop(reduceMotion))
             }
         }
         .animation(Motion.snappy(reduceMotion), value: party.bubbles)
         .animation(Motion.snappy(reduceMotion), value: party.away)
+        // The lobby giving way to 3, 2, 1 and the film, up next coming and going, "Finding your copy…".
+        .animation(Motion.standard(reduceMotion), value: party.isLobby || party.countdown != nil)
+        .animation(Motion.standard(reduceMotion), value: party.room.upNext?.id)
+        .animation(Motion.standard(reduceMotion), value: party.phase)
     }
 
     private var floats: some View {
@@ -509,7 +542,8 @@ struct PartyOverlay: View {
                 }
                 .padding(.horizontal, 10).padding(.vertical, 6)
                 .playerNoticeSurface()
-                .transition(.move(edge: .leading).combined(with: .opacity))
+                // A few points in, not the width of the stage the column is laid out in.
+                .transition(Motion.nudge(from: .leading, reduceMotion))
             }
         }
         .frame(maxWidth: 360, alignment: .leading)
@@ -568,12 +602,14 @@ struct PartyLobby: View {
                 Text("\(n)")
                     .font(.system(size: 120, weight: .black, design: .rounded))
                     .contentTransition(.numericText(countsDown: true))
-                    .animation(Motion.snappy(reduceMotion), value: n)
                     .accessibilityLabel("Starting in \(n)")
+                    .transition(Motion.pop(reduceMotion, scale: 0.8))
             } else {
-                card
+                card.transition(Motion.pop(reduceMotion))
             }
         }
+        // Out here rather than on the number, so the card giving way to the first number animates too.
+        .animation(Motion.snappy(reduceMotion), value: party.countdown)
     }
 
     private var card: some View {
@@ -602,11 +638,21 @@ struct PartyLobby: View {
                     .buttonStyle(SecondaryButtonStyle())
                     .popover(isPresented: $inviteOpen) { PartyInviteCard(party: party) }
                 if party.isHost {
-                    Button("Start · 3, 2, 1") { party.startTogether() }
-                        .buttonStyle(PrimaryButtonStyle())
-                        .disabled(party.room.title == nil)
-                        .keyboardShortcut(.defaultAction)
-                        .accessibilityIdentifier("partyStart")
+                    // Disabled until the room knows the title, so it says why rather than just greying out.
+                    Button { party.startTogether() } label: {
+                        if party.room.title == nil {
+                            HStack(spacing: Spacing.s) {
+                                ProgressView().controlSize(.small)
+                                Text("Getting ready…")
+                            }
+                        } else {
+                            Text("Start · 3, 2, 1")
+                        }
+                    }
+                    .buttonStyle(PrimaryButtonStyle())
+                    .disabled(party.room.title == nil)
+                    .keyboardShortcut(.defaultAction)
+                    .accessibilityIdentifier("partyStart")
                 } else {
                     Button("Leave") { Task { await app.leaveParty() } }
                         .buttonStyle(SecondaryButtonStyle())
@@ -740,18 +786,53 @@ struct PartyJoiningBanner: View {
     @Environment(AppModel.self) private var app
     let party: WatchParty
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
         HStack(spacing: Spacing.m) {
-            ProgressView().controlSize(.small).tint(Palette.brandBright)
+            // A failure isn't still working on it: a warning, not a spinner that never stops.
+            if failed {
+                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Palette.warning)
+                    .transition(Motion.pop(reduceMotion))
+                    .accessibilityHidden(true)
+            } else {
+                ProgressView().controlSize(.small).tint(Palette.brandBright)
+                    .transition(Motion.pop(reduceMotion))
+            }
             VStack(alignment: .leading, spacing: 1) {
                 Text(headline).font(.callout.weight(.semibold))
                 Text("Watch Party · \(party.invite.code.description)").font(.caption).foregroundStyle(Palette.textSecondary)
+            }
+            if canRetry {
+                Button("Try Again") { rejoin() }
+                    .buttonStyle(PrimaryButtonStyle())
+                    .transition(Motion.pop(reduceMotion))
             }
             Button("Leave") { Task { await app.leaveParty() } }.buttonStyle(SecondaryButtonStyle())
         }
         .padding(.horizontal, 16).padding(.vertical, 10)
         .playerNoticeSurface()
         .padding(Spacing.l)
+        .animation(Motion.snappy(reduceMotion), value: failed)
+    }
+
+    private var connectionFailed: Bool {
+        if case .failed = party.room.connection { return true }
+        return false
+    }
+
+    private var failed: Bool {
+        if case .ended = party.phase { return true }
+        return party.phase == .connecting && connectionFailed
+    }
+
+    /// Only a connection that gave up is worth another go; an ended party stays ended.
+    private var canRetry: Bool { party.phase == .connecting && connectionFailed }
+
+    /// Joins again as the same person (name and colour), which leaves this attempt first.
+    private func rejoin() {
+        let me = party.room.me
+        Task { await app.joinParty(party.invite, as: me.name, color: me.color) }
     }
 
     private var headline: String {

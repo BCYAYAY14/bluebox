@@ -63,6 +63,8 @@ public final class AVPlayerEngine: PlaybackEngine {
     private var audioEffects = AudioEffects()
     private var watchdog = PlaybackWatchdog()
     private var watchdogTask: Task<Void, Never>?
+    /// Reads the stats' track formats and the chapters after the item is current.
+    private var detailsTask: Task<Void, Never>?
     private var isRecovering = false
     /// The user pressed play and hasn't paused since; recovery resumes only then.
     private var wantsPlayback = false
@@ -75,6 +77,12 @@ public final class AVPlayerEngine: PlaybackEngine {
         self.streams = streams
         player.automaticallyWaitsToMinimizeStalling = true
         player.allowsExternalPlayback = true  // AirPlay video on iOS and macOS
+        #if os(iOS)
+        // A display plugged into the iPad (mirroring) shows the film full screen
+        // while the iPad keeps the controls, as AirPlay video does; subtitles go
+        // into the picture then (PlayerSession.drawsSubtitlesInPicture).
+        player.usesExternalPlaybackWhileExternalScreenIsActive = true
+        #endif
         player.appliesMediaSelectionCriteriaAutomatically = false
     }
 
@@ -121,46 +129,25 @@ public final class AVPlayerEngine: PlaybackEngine {
             watchdog.stallThreshold = PlaybackWatchdog().stallThreshold
         }
         do {
-            let (playable, duration) = try await asset.load(.isPlayable, .duration)
-            guard playable else { throw PlaybackError.unsupportedFormat(resource.variant.container ?? "codec") }
-            if duration.isNumeric { snapshot.duration = duration.seconds }
-            audioGroup = try await asset.loadMediaSelectionGroup(for: .audible)
-            legibleGroup = try await asset.loadMediaSelectionGroup(for: .legible)
+            // Only what starting needs; the rest is read once the item is playing.
+            let opened = try await Self.open(Unchecked(asset))
+            guard opened.playable else { throw PlaybackError.unsupportedFormat(resource.variant.container ?? "codec") }
+            if opened.duration.isNumeric { snapshot.duration = opened.duration.seconds }
+            audioGroup = opened.audible.value
+            legibleGroup = opened.legible.value
         } catch {
             throw Self.map(error)
         }
+        // Stopped or replaced while the asset opened: install nothing.
         guard self.resource == resource else { throw CancellationError() }
 
         self.asset = asset
         videoCodec = nil; videoDetails = nil; audioDetails = [:]
-        if let track = try? await asset.loadTracks(withMediaType: .video).first,
-           let desc = try? await track.load(.formatDescriptions).first {
-            videoCodec = Self.codecName(CMFormatDescriptionGetMediaSubType(desc))
-            let fps = (try? await track.load(.nominalFrameRate)).map(Double.init)
-            videoDetails = Self.videoDetails(desc, frameRate: fps)
-        }
-        // Every audio track's format, so the stats can show the one that's playing.
-        for track in (try? await asset.loadTracks(withMediaType: .audio)) ?? [] {
-            if let desc = try? await track.load(.formatDescriptions).first { audioDetails[track.trackID] = Self.audioDetails(desc) }
-        }
         let isHLS = (resource.variant.container ?? resource.url.pathExtension).lowercased() == "m3u8"
         snapshot.supportsVideoAdjustments = !isHLS
         snapshot.supportsAudioEffects = !isHLS  // AVFoundation ignores audio mixes for HLS
         // Its embedded text lines are drawn by Bluebox, and held for the delay here.
         snapshot.delaysEmbeddedSubtitles = true
-        if let groups = try? await asset.loadChapterMetadataGroups(bestMatchingPreferredLanguages: Locale.preferredLanguages) {
-            var chapters: [Chapter] = []
-            for (i, g) in groups.enumerated() {
-                let start = g.timeRange.start.seconds
-                guard start.isFinite else { continue }
-                let item = AVMetadataItem.metadataItems(from: g.items, filteredByIdentifier: .commonIdentifierTitle).first
-                let title = (try? await item?.load(.stringValue)) ?? nil
-                chapters.append(Chapter(title: title ?? "Chapter \(i + 1)", start: start))
-            }
-            snapshot.chapters = chapters
-        }
-        // Stopped or replaced while the tracks and chapters loaded: install nothing.
-        guard self.resource == resource else { throw CancellationError() }
         let item = AVPlayerItem(asset: asset)
         item.preferredForwardBufferDuration = 0  // let AVFoundation choose
         // Voices keep their pitch at every speed offered (0.25–4×): the time-domain
@@ -187,6 +174,9 @@ public final class AVPlayerEngine: PlaybackEngine {
         publishTracks(for: item)
         // Embedded subtitles start off; the session decides what to show.
         if let legibleGroup { item.select(nil, in: legibleGroup) }
+        detailsTask?.cancel()
+        let shared = Unchecked(asset)
+        detailsTask = Task { [weak self] in await self?.loadDetails(of: shared, for: item) }
 
         if needsComposition, !isHLS { await applyComposition(to: item) }
         if audioEffects.isActive, !isHLS { await installAudioTap(on: item) }
@@ -195,6 +185,89 @@ public final class AVPlayerEngine: PlaybackEngine {
         if let start, start > 0 {
             await seek(to: start)
         }
+    }
+
+    /// The stats' track formats and the chapter list, read once the item is
+    /// current: the first frame needn't wait for them, and the stats and the
+    /// chapter marks (the skip lookup looks again) pick them up when they land.
+    private func loadDetails(of asset: Unchecked<AVURLAsset>, for item: AVPlayerItem) async {
+        let found = await Self.details(of: asset)
+        // Stopped, replaced or reopened meanwhile: these belong to an old item.
+        guard !Task.isCancelled, item === self.item else { return }
+        if let video = found.video { videoCodec = video.codec; videoDetails = video.details }
+        audioDetails = found.audio
+        if let chapters = found.chapters { snapshot.chapters = chapters }
+    }
+
+    struct LoadedDetails: Sendable {
+        var video: (codec: String?, details: VideoDetails)?
+        var audio: [CMPersistentTrackID: AudioDetails]
+        /// Nil when the file's chapters couldn't be read (the list stays as it was).
+        var chapters: [Chapter]?
+    }
+
+    /// The video format, the audio formats and the chapters, read side by side.
+    private nonisolated static func details(of asset: Unchecked<AVURLAsset>) async -> LoadedDetails {
+        async let video = loadVideoDetails(of: asset)
+        async let audio = loadAudioDetails(of: asset)
+        async let chapters = loadChapters(of: asset)
+        return await LoadedDetails(video: video, audio: audio, chapters: chapters)
+    }
+
+    /// What starting needs: whether it plays, its length and its audio and
+    /// subtitle groups, asked for together rather than one after another.
+    private nonisolated static func open(_ asset: Unchecked<AVURLAsset>) async throws
+        -> (playable: Bool, duration: CMTime, audible: Unchecked<AVMediaSelectionGroup?>, legible: Unchecked<AVMediaSelectionGroup?>) {
+        async let basics = asset.value.load(.isPlayable, .duration)
+        async let audible = selectionGroup(of: asset, for: .audible)
+        async let legible = selectionGroup(of: asset, for: .legible)
+        let (playable, duration) = try await basics
+        // Not playable: the groups don't matter (and their errors aren't the one to show).
+        guard playable else { return (false, duration, Unchecked(nil), Unchecked(nil)) }
+        return (true, duration, try await audible, try await legible)
+    }
+
+    private nonisolated static func selectionGroup(of asset: Unchecked<AVURLAsset>,
+                                                   for characteristic: AVMediaCharacteristic) async throws -> Unchecked<AVMediaSelectionGroup?> {
+        Unchecked(try await asset.value.loadMediaSelectionGroup(for: characteristic))
+    }
+
+    private nonisolated static func loadVideoDetails(of asset: Unchecked<AVURLAsset>) async -> (codec: String?, details: VideoDetails)? {
+        guard let track = try? await asset.value.loadTracks(withMediaType: .video).first,
+              let desc = try? await track.load(.formatDescriptions).first else { return nil }
+        let fps = (try? await track.load(.nominalFrameRate)).map(Double.init)
+        return (codecName(CMFormatDescriptionGetMediaSubType(desc)), videoDetails(desc, frameRate: fps))
+    }
+
+    /// Every audio track's format, so the stats can show the one that's playing.
+    private nonisolated static func loadAudioDetails(of asset: Unchecked<AVURLAsset>) async -> [CMPersistentTrackID: AudioDetails] {
+        var out: [CMPersistentTrackID: AudioDetails] = [:]
+        for track in (try? await asset.value.loadTracks(withMediaType: .audio)) ?? [] {
+            if let desc = try? await track.load(.formatDescriptions).first { out[track.trackID] = audioDetails(desc) }
+        }
+        return out
+    }
+
+    private nonisolated static func loadChapters(of asset: Unchecked<AVURLAsset>) async -> [Chapter]? {
+        guard let groups = try? await asset.value.loadChapterMetadataGroups(bestMatchingPreferredLanguages: Locale.preferredLanguages)
+        else { return nil }
+        // The titles are read together rather than one chapter at a time.
+        let titles = await withTaskGroup(of: (Int, String?).self) { group in
+            for (i, g) in groups.enumerated() {
+                let item = Unchecked(AVMetadataItem.metadataItems(from: g.items, filteredByIdentifier: .commonIdentifierTitle).first)
+                group.addTask { (i, (try? await item.value?.load(.stringValue)) ?? nil) }
+            }
+            var titles: [Int: String] = [:]
+            for await (i, title) in group { if let title { titles[i] = title } }
+            return titles
+        }
+        var chapters: [Chapter] = []
+        for (i, g) in groups.enumerated() {
+            let start = g.timeRange.start.seconds
+            guard start.isFinite else { continue }
+            chapters.append(Chapter(title: titles[i] ?? "Chapter \(i + 1)", start: start))
+        }
+        return chapters
     }
 
     // MARK: Picture
@@ -443,7 +516,7 @@ public final class AVPlayerEngine: PlaybackEngine {
         return d
     }
 
-    struct VideoDetails: Equatable {
+    struct VideoDetails: Equatable, Sendable {
         var size: CGSize?
         var frameRate: Double?
         var range: PlaybackDiagnostics.DynamicRange?
@@ -451,7 +524,7 @@ public final class AVPlayerEngine: PlaybackEngine {
         var bitDepth: Int?
     }
 
-    struct AudioDetails: Equatable {
+    struct AudioDetails: Equatable, Sendable {
         var codec: String
         var channels: Int?
         var sampleRate: Int?
@@ -584,6 +657,7 @@ public final class AVPlayerEngine: PlaybackEngine {
         observations = []
         notificationTasks.forEach { $0.cancel() }
         notificationTasks = []
+        detailsTask?.cancel(); detailsTask = nil
         player.replaceCurrentItem(with: nil)
         item = nil; audioGroup = nil; legibleGroup = nil; videoOutput = nil; legibleOutput = nil; asset = nil
         snapshot.embeddedSubtitleText = nil
@@ -615,7 +689,9 @@ public final class AVPlayerEngine: PlaybackEngine {
         }
         let now = item.currentTime()
         var newFrame = false
-        if let videoOutput, videoOutput.hasNewPixelBuffer(forItemTime: now) {
+        // Frames only count while playing (paused and waiting samples ignore
+        // them), so a paused film isn't copied out of the decoder every second.
+        if state == .playing, let videoOutput, videoOutput.hasNewPixelBuffer(forItemTime: now) {
             _ = videoOutput.copyPixelBuffer(forItemTime: now, itemTimeForDisplay: nil)
             newFrame = true
         }
@@ -797,6 +873,14 @@ public final class AVPlayerEngine: PlaybackEngine {
         let detail = underlying.map { " (\($0.domain) \($0.code))" } ?? " (\(ns.domain) \(ns.code))"
         return .decodeFailed(ns.localizedDescription + detail)
     }
+}
+
+/// Carries an AVFoundation object into a task that loads alongside others.
+/// Assets, tracks, metadata items and selection groups are safe to read from
+/// any thread (their async `load` calls are made for it) but aren't marked Sendable.
+fileprivate struct Unchecked<Value>: @unchecked Sendable {
+    let value: Value
+    init(_ value: Value) { self.value = value }
 }
 
 /// Receives embedded subtitle text from AVFoundation on the main queue.

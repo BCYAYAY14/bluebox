@@ -176,7 +176,21 @@ public final class CachedMetadataProvider: MetadataProvider, @unchecked Sendable
     }
 
     /// Forgets everything (pull to refresh, a new credential).
-    public func removeAll() async { await store.removeAll() }
+    public func removeAll() async {
+        await store.removeAll()
+        if let cinemeta = base as? CinemetaMetadataProvider { await cinemeta.clearRecentCatalogs() }
+    }
+
+    /// Forgets the lists only (pull to refresh): Trending, Popular, Discover's
+    /// genres, coming soon and add-on catalogs. Title pages, seasons, credits
+    /// and people stay, since refreshing a list doesn't make them stale and
+    /// asking for them all again is slow.
+    public func removeLists() async {
+        await store.remove { key in
+            key == "genres" || ["list:", "discover:", "upcoming:", "other:"].contains { key.hasPrefix($0) }
+        }
+        if let cinemeta = base as? CinemetaMetadataProvider { await cinemeta.clearRecentCatalogs() }
+    }
 
     private actor Store {
         private struct Entry { let value: any Sendable; let stored: Date; var used: Date }
@@ -244,6 +258,10 @@ public final class CachedMetadataProvider: MetadataProvider, @unchecked Sendable
         }
 
         func removeAll() { entries = [:] }
+
+        func remove(where matches: @Sendable (String) -> Bool) {
+            entries = entries.filter { !matches($0.key) }
+        }
 
         func put<T: Sendable>(_ key: String, _ value: T) {
             entries[key] = Entry(value: value, stored: now(), used: now())

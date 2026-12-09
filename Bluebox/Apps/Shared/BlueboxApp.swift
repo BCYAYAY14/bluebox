@@ -65,6 +65,9 @@ struct BlueboxApp: App {
     @State private var pendingURL: URL?
     /// A Handoff (or Spotlight result) that arrived before the library finished opening.
     @State private var pendingHandoff: NSUserActivity?
+    /// The window shows before the sources finish registering; links and
+    /// Handoffs wait for them in `pendingURL` and `pendingHandoff` until then.
+    @State private var sourcesReady = false
     /// Home is built only once the launch ident's sweep has played: building
     /// it stalls the main thread, which would freeze the sweep.
     @State private var introHoldsContent = LaunchIntroOverlay.playsOnLaunch
@@ -104,16 +107,16 @@ struct BlueboxApp: App {
             .updateStatus()
             // Links from another device (bluebox://connect…), party invites (bluebox://party…) and refused sign-in links (bluebox://auth-callback…)
             .onOpenURL { url in
-                if let model { model.handleOpenURL(url) } else { pendingURL = url }
+                if let model, sourcesReady { model.handleOpenURL(url) } else { pendingURL = url }
             }
             // Handoff: open what the other device was playing, at that second.
             .onContinueUserActivity(WatchActivityPayload.activityType) { activity in
-                guard let model else { pendingHandoff = activity; return }
+                guard let model, sourcesReady else { pendingHandoff = activity; return }
                 Task { await model.continueWatching(from: activity) }
             }
             // A Bluebox result in Spotlight (Features/AppModel+System.swift).
             .onContinueUserActivity(CSSearchableItemActionType) { activity in
-                if let model { model.continueFromSpotlight(activity) } else { pendingHandoff = activity }
+                if let model, sourcesReady { model.continueFromSpotlight(activity) } else { pendingHandoff = activity }
             }
             #if os(macOS)
             .frame(minWidth: 820, minHeight: 560)
@@ -126,6 +129,8 @@ struct BlueboxApp: App {
         .backgroundTask(.appRefresh(AppModel.episodeRefreshTaskID)) {
             await AppModel.handleBackgroundRefresh()
         }
+        // The iPad's menu bar (and the list a held ⌘ shows): the Mac's menus.
+        .commands { PadCommands(model: model) }
         #endif
         #if os(macOS)
         .windowStyle(.hiddenTitleBar)
@@ -160,7 +165,9 @@ struct BlueboxApp: App {
             // ⌃⌘1–4 and the profile list (Features/ProfileCommands.swift).
             ProfileCommands(model: model)
             CommandMenu("Playback") {
-                Button(model?.activePlayer?.snapshot.status == .playing ? "Pause" : "Play") {
+                // slowSnapshot: the full snapshot carries the playhead and would
+                // rebuild every scene several times a second while playing.
+                Button(model?.activePlayer?.slowSnapshot.status == .playing ? "Pause" : "Play") {
                     model?.activePlayer?.togglePlayPause()
                 }
                 .disabled(model?.activePlayer == nil)  // Space works in the player itself
@@ -236,7 +243,11 @@ struct BlueboxApp: App {
             } else {
                 m = try await AppModel.liveReadingSecrets()
             }
-            await m.bootstrap()
+            // The window shows once the saved profile is open; the sources register
+            // behind it, and its views reload when they're in (`sourcesRevision`).
+            // UI tests wait for everything, so their seeded screens come up whole.
+            let uiTesting = args.contains("-ui-testing")
+            await m.bootstrap { if !uiTesting { show(m) } }
             #if DEBUG
             // README graphics: with -empty-library, so the sample library doesn't mix in.
             if args.contains("-ui-testing") && args.contains("-showcase") {
@@ -246,10 +257,8 @@ struct BlueboxApp: App {
             if args.contains("-ui-testing") && args.contains("-seed-profiles") { m.seedProfilesForReview() }
             if args.contains("-ui-testing") && args.contains("-seed-remote") { m.remote.seedForReview() }
             #endif
-            model = m
-            #if os(macOS)
-            appDelegate.model = m
-            #endif
+            show(m)
+            sourcesReady = true
             if let url = pendingURL { pendingURL = nil; m.handleOpenURL(url) }
             if let handoff = pendingHandoff {
                 pendingHandoff = nil
@@ -269,6 +278,16 @@ struct BlueboxApp: App {
         } catch {
             launchError = error.localizedDescription
         }
+    }
+
+    /// Puts the library on screen (once).
+    @MainActor
+    private func show(_ m: AppModel) {
+        guard model == nil else { return }
+        model = m
+        #if os(macOS)
+        appDelegate.model = m
+        #endif
     }
 }
 
@@ -345,5 +364,54 @@ struct MenuBarContent: View {
 #else
 extension BlueboxApp {
     static let mainWindowID = "main"
+}
+
+/// The iPad's menu bar: File (Open…, Join a Party, Close Player), Settings…,
+/// Playback and Profiles, with the Mac's shortcuts, so a Magic Keyboard
+/// works the same and a held ⌘ lists them.
+struct PadCommands: Commands {
+    let model: AppModel?
+
+    var body: some Commands {
+        CommandGroup(replacing: .newItem) {
+            Button("Open…") { model?.pickingFiles = true }
+                .keyboardShortcut("o", modifiers: .command)
+                .disabled(model == nil)
+            if model?.party != nil {
+                Button("Leave Party") { Task { await model?.leaveParty() } }
+            } else {
+                Button("Join a Party…") { model?.partyJoin = PartyJoinRequest() }
+                    .keyboardShortcut("j", modifiers: [.command, .shift])
+                    .disabled(model == nil)
+            }
+        }
+        // ⌘W closes the player; with none up there's no window of ours to close.
+        CommandGroup(before: .saveItem) {
+            Button("Close Player") { Task { await model?.closePlayer() } }
+                .keyboardShortcut("w", modifiers: .command)
+                .disabled(model?.activePlayer == nil)
+        }
+        CommandGroup(replacing: .appSettings) {
+            Button("Settings…") { model?.settingsOpenRequest = SettingsOpenRequest() }
+                .keyboardShortcut(",", modifiers: .command)
+                .disabled(model == nil)
+        }
+        ProfileCommands(model: model)
+        CommandMenu("Playback") {
+            // slowSnapshot: the full snapshot carries the playhead (see the Mac's menu).
+            Button(model?.activePlayer?.slowSnapshot.status == .playing ? "Pause" : "Play") {
+                model?.activePlayer?.togglePlayPause()
+            }
+            .disabled(model?.activePlayer == nil)  // Space works in the player itself
+            Button("Next Episode") { Task { await model?.activePlayer?.playNext() } }
+                .keyboardShortcut(.rightArrow, modifiers: [.command, .shift])
+                .disabled(model?.activePlayer?.item?.key.episodeNumbers == nil)
+            Divider()
+            Toggle("Allow Remote Control", isOn: Binding(
+                get: { model?.featureSwitches.allowRemoteControl ?? false },
+                set: { model?.featureSwitches.allowRemoteControl = $0 }))
+                .disabled(model == nil)
+        }
+    }
 }
 #endif

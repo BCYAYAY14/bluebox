@@ -50,6 +50,11 @@ public final class DownloadManager: NSObject, @unchecked Sendable {
     /// Orders index writes (never taken while holding `lock`).
     private let saveLock = NSLock()
     private var records: [String: DownloadRecord] = [:]
+    /// The downloads of each title or episode, so per-key lookups (an
+    /// episode row asks at every redraw) don't walk every record. Kept in
+    /// step with `records` where one is added or removed; a record's key
+    /// never changes.
+    private var idsByKey: [MediaKey: Set<String>] = [:]
     private var tasks: [String: URLSessionDownloadTask] = [:]
     /// HTTP downloads resolving a fresh link before their task exists.
     private var starting: Set<String> = []
@@ -151,10 +156,15 @@ public final class DownloadManager: NSObject, @unchecked Sendable {
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         var excluded = URLResourceValues(); excluded.isExcludedFromBackup = true
         var dir = directory; try? dir.setResourceValues(excluded)
+        var duplicates = false
         if let data = try? Data(contentsOf: indexURL), let list = try? JSONDecoder().decode([DownloadRecord].self, from: data) {
             records = Dictionary(list.map { ($0.id, $0) }) { a, _ in a }
+            duplicates = records.count != list.count
+            for r in records.values { indexLocked(r) }
         }
-        repairAfterLaunch()
+        // Written back only when the repair (or dropping a duplicate) changed
+        // the records: an unchanged index needn't be rewritten every launch.
+        if repairAfterLaunch() || duplicates { save() }
         launchStates = records.mapValues(\.state)
         let config = configuration ?? {
             let c = URLSessionConfiguration.background(withIdentifier: Self.backgroundIdentifier)
@@ -217,7 +227,11 @@ public final class DownloadManager: NSObject, @unchecked Sendable {
                           waits seededWaits: [String: DownloadWait] = [:]) {
         lock.withLock {
             frozenForReview = true
-            for r in seeded { records[r.id] = r }
+            for r in seeded {
+                if let old = records[r.id] { unindexLocked(old) }
+                records[r.id] = r
+                indexLocked(r)
+            }
             live.merge(seededLive) { $1 }
             waits.merge(seededWaits) { $1 }
         }
@@ -250,7 +264,7 @@ public final class DownloadManager: NSObject, @unchecked Sendable {
     }
 
     public func records(for key: MediaKey) -> [DownloadRecord] {
-        lock.withLock { records.values.filter { $0.mediaKey == key } }
+        lock.withLock { idsByKey[key]?.compactMap { records[$0] } ?? [] }
     }
 
     /// True when a finished download of `key` is on the device. For a series
@@ -264,7 +278,7 @@ public final class DownloadManager: NSObject, @unchecked Sendable {
     /// The finished download of `key`, if any.
     public func completedRecord(for key: MediaKey) -> DownloadRecord? {
         lock.withLock {
-            records.values.filter { $0.state == .completed && $0.mediaKey == key }.max { $0.createdAt < $1.createdAt }
+            (idsByKey[key] ?? []).compactMap { records[$0] }.filter { $0.state == .completed }.max { $0.createdAt < $1.createdAt }
         }
     }
 
@@ -383,7 +397,9 @@ public final class DownloadManager: NSObject, @unchecked Sendable {
             if automatic { r.isAutomatic = true }
             r.replaces = replaces
             if let mobileData { r.allowsMobileData = mobileData }
+            if let old = records[id] { unindexLocked(old) }
             records[id] = r
+            indexLocked(r)
             if let resource { pendingResources[id] = resource }
             return r
         }
@@ -578,6 +594,7 @@ public final class DownloadManager: NSObject, @unchecked Sendable {
                 speedSamples[id] = nil
                 awaitingResumeData.remove(id); resumeDataReady[id] = nil; taskAllowsCellular[id] = nil
                 let record = records.removeValue(forKey: id)
+                if let record { unindexLocked(record) }
                 if record?.isTorrent == true, let external { runExternalLocked(id) { await external.delete(id) } }
                 removed.append((id: id, task: task, record: record))
             }
@@ -1044,14 +1061,17 @@ public final class DownloadManager: NSObject, @unchecked Sendable {
 
     /// After a relaunch: nothing is transferring yet, finished files must exist,
     /// and files no record points to are leftovers of deleted downloads.
-    private func repairAfterLaunch() {
+    /// Returns true when it changed a record (the index needs writing).
+    private func repairAfterLaunch() -> Bool {
         let fm = FileManager.default
+        var changed = false
         for (id, r) in records {
-            if r.state == .downloading { records[id]?.state = .queued }
+            if r.state == .downloading { records[id]?.state = .queued; changed = true }
             if r.state == .completed, let url = fileURL(r), !fm.fileExists(atPath: url.path) {
                 records[id]?.state = .failed("The downloaded file is missing. Retry to download it again.")
                 records[id]?.fileName = nil
                 records[id]?.receivedBytes = 0
+                changed = true
             }
         }
         var keep: Set<String> = ["index.json"]
@@ -1064,7 +1084,20 @@ public final class DownloadManager: NSObject, @unchecked Sendable {
         for url in contents where (try? url.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true {
             if !keep.contains(url.lastPathComponent) { try? fm.removeItem(at: url) }
         }
-        save()
+        return changed
+    }
+
+    /// Adds a record to `idsByKey`. Call while holding `lock` (or in init).
+    private func indexLocked(_ r: DownloadRecord) {
+        guard let key = r.mediaKey else { return }
+        idsByKey[key, default: []].insert(r.id)
+    }
+
+    /// Takes a record out of `idsByKey`. Call while holding `lock`.
+    private func unindexLocked(_ r: DownloadRecord) {
+        guard let key = r.mediaKey, var ids = idsByKey[key] else { return }
+        ids.remove(r.id)
+        idsByKey[key] = ids.isEmpty ? nil : ids
     }
 
     private func save() {

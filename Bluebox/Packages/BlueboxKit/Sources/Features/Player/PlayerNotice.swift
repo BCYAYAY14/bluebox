@@ -89,7 +89,7 @@ private struct LevelBar: View {
             }
         }
         .frame(height: 4)
-        .animation(.snappy(duration: 0.18), value: value)
+        .animation(Motion.press, value: value)
         .accessibilityHidden(true)
     }
 }

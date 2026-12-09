@@ -30,6 +30,8 @@ struct SubtitleOverlay: View {
     var onEditingChanged: (Bool) -> Void = { _ in }
 
     @State private var dragging = false
+    /// The line's frame when the drag began, in unit coordinates.
+    @State private var dragOrigin: CGRect?
     @State private var pinch: Double = 1
     @State private var pinching = false
     /// True only while the system still runs the gesture. A gesture that's
@@ -87,7 +89,7 @@ struct SubtitleOverlay: View {
                     .pointerStyle(editable ? (dragging ? .grabActive : .grabIdle) : nil)
                     #endif
                     .offset(x: offset.width, y: edgeSign * restMargin + offset.height)
-                    .animation(dragging ? nil : .easeOut(duration: 0.2), value: restMargin)
+                    .animation(dragging ? nil : Motion.appear, value: restMargin)
                     .accessibilityAction(named: "Reset Subtitle Position") { commitReset() }
             }
         }
@@ -183,9 +185,13 @@ struct SubtitleOverlay: View {
         DragGesture(minimumDistance: 4, coordinateSpace: .global)
             .updating($dragLive) { _, live, _ in live = true }
             .onChanged { v in
-                if !dragging { begin(); dragging = true }
-                let rest = restingRect(w: w, h: h)
-                let moved = rest.offsetBy(dx: v.translation.width / w, dy: v.translation.height / h)
+                // Measured from where the line was when the finger landed (lifted
+                // over the controls, if they were up): once dragging, the resting
+                // spot drops to the saved one, and measuring from there made the
+                // line jump away from the finger by the controls' height.
+                if !dragging { begin(); dragOrigin = restingRect(w: w, h: h); dragging = true }
+                let origin = dragOrigin ?? restingRect(w: w, h: h)
+                let moved = origin.offsetBy(dx: v.translation.width / w, dy: v.translation.height / h)
                 candidate = SubtitlePlacement.dropping(block: moved, alignment: style.alignment,
                                                        horizontalMargin: style.horizontalMargin,
                                                        verticalBounds: verticalBounds(h: h))
@@ -201,6 +207,7 @@ struct SubtitleOverlay: View {
         withTransaction(t) {
             if let candidate { style.place(candidate) }
             candidate = nil
+            dragOrigin = nil
             dragging = false
             holdsDrop = controlsVisible
         }

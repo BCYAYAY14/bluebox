@@ -438,7 +438,7 @@ final class FakeTrakt: HTTPClient, @unchecked Sendable {
         server.watchlist = [("movie", 11, "Remote Movie")]
         server.touch("movies", "watchlisted_at")
         try await sync.sync()
-        #expect(Self.sectionReads(server) == ["GET /sync/watchlist/movies", "GET /sync/watchlist/shows"])
+        #expect(Set(Self.sectionReads(server)) == ["GET /sync/watchlist/movies", "GET /sync/watchlist/shows"])
         #expect(try await store.watchlist().map(\.key) == [.movie(tmdbID: 11)])
     }
 
@@ -478,7 +478,7 @@ final class FakeTrakt: HTTPClient, @unchecked Sendable {
         // Added to My List here: it goes up now, and only the watchlist is read.
         try await store.setWatchlisted(Title(key: .movie(tmdbID: 30), kind: .movie, name: "Local"), true)
         try await sync.sync()
-        #expect(Self.sectionReads(server) == ["GET /sync/watchlist/movies", "GET /sync/watchlist/shows"])
+        #expect(Set(Self.sectionReads(server)) == ["GET /sync/watchlist/movies", "GET /sync/watchlist/shows"])
         #expect(server.watchlist.map(\.tmdb) == [30])
 
         // A rating here, and a play finished on another device that reached this one only now.

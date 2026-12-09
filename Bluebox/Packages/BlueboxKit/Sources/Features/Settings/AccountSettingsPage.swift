@@ -9,6 +9,7 @@ import Sync
 /// username and password; signed in, a Netflix-style Account page.
 struct AccountSettingsPage: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var confirmDisconnect = false
     /// "Enter URL and key instead".
     @State private var manual = false
@@ -39,9 +40,9 @@ struct AccountSettingsPage: View {
                 .id("\(account.isConfigured)-\(setupRunning)-\(manual)")
             }
         }
-        .animation(.smooth(duration: 0.3), value: account.isConfigured)
-        .animation(.smooth(duration: 0.3), value: account.isSignedIn)
-        .animation(.smooth(duration: 0.3), value: setupRunning)
+        .animation(Motion.standard(reduceMotion), value: account.isConfigured)
+        .animation(Motion.standard(reduceMotion), value: account.isSignedIn)
+        .animation(Motion.standard(reduceMotion), value: setupRunning)
         #if DEBUG
         // Screenshots: `-preview-account manual` opens "Enter URL and key instead".
         .onAppear {

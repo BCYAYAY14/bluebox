@@ -15,6 +15,7 @@ import UIKit
 /// everywhere (selection, progress, links), the wordmark, and the app icon.
 /// The app's language is here too; audio and subtitle languages are each profile's (Languages).
 struct AppearanceSettingsPage: View {
+    @Environment(AppModel.self) private var app
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -28,6 +29,8 @@ struct AppearanceSettingsPage: View {
                 } set: { accent in
                     withAnimation(Motion.standard(reduceMotion)) { theme.accent = accent }
                     ThemeIcon.apply(accent)
+                    // The widgets read the colour from the snapshot: write it now.
+                    app.scheduleSystemRefresh(after: .zero)
                 })
                 .padding(.vertical, Spacing.s)
                 .settingsRow("Theme Colour")
@@ -154,7 +157,13 @@ public enum ThemeIcon {
         #if os(macOS)
         // Blue puts the bundle's own icon back by name: handing the Dock nil
         // left the last colour showing on recent macOS.
-        NSApp.applicationIconImage = accent == .blue ? blueIcon : tintedDockIcon(accent)
+        guard accent != .blue else { NSApp.applicationIconImage = blueIcon; return }
+        // Drawn (or read from the cache) off the main thread; Core Image held
+        // up launch. A later pick that lands first wins.
+        Task {
+            guard let icon = await tintedDockIcon(accent), ThemeStore.shared.accent == accent else { return }
+            NSApp.applicationIconImage = icon
+        }
         #else
         let app = UIApplication.shared
         guard app.supportsAlternateIcons else { return }
@@ -196,17 +205,37 @@ public enum ThemeIcon {
         return icon
     }()
 
-    private static func tintedDockIcon(_ accent: ThemeAccent) -> NSImage? {
+    /// The tinted icon, as a PNG kept in Caches per colour and app build (a
+    /// new build may bring a new icon), so most launches only read a file.
+    private static func tintedDockIcon(_ accent: ThemeAccent) async -> NSImage? {
+        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "0"
+        let cached = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appending(path: "Bluebox/DockIcons/\(accent.rawValue)-\(build).png")
+        if let data = await Task.detached(priority: .userInitiated, operation: { try? Data(contentsOf: cached) }).value,
+           let image = NSImage(data: data) {
+            image.size = blueIcon?.size ?? image.size
+            return image
+        }
         guard let icon = blueIcon,
               let cg = icon.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
-        var image = CIImage(cgImage: cg)
-            .applyingFilter("CIHueAdjust", parameters: [kCIInputAngleKey: accent.iconHueRotation * .pi / 180])
-        if accent.iconSaturation != 1 {
-            image = image.applyingFilter("CIColorControls", parameters: [kCIInputSaturationKey: accent.iconSaturation])
-        }
-        guard let out = CIContext().createCGImage(image, from: CGRect(x: 0, y: 0, width: cg.width, height: cg.height))
-        else { return nil }
-        return NSImage(cgImage: out, size: icon.size)
+        let png = await Task.detached(priority: .userInitiated) { () -> Data? in
+            var image = CIImage(cgImage: cg)
+                .applyingFilter("CIHueAdjust", parameters: [kCIInputAngleKey: accent.iconHueRotation * .pi / 180])
+            if accent.iconSaturation != 1 {
+                image = image.applyingFilter("CIColorControls", parameters: [kCIInputSaturationKey: accent.iconSaturation])
+            }
+            image = image.cropped(to: CGRect(x: 0, y: 0, width: cg.width, height: cg.height))
+            let data = CIContext().pngRepresentation(of: image, format: .RGBA8,
+                                                     colorSpace: cg.colorSpace ?? CGColorSpaceCreateDeviceRGB(), options: [:])
+            if let data {
+                try? FileManager.default.createDirectory(at: cached.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try? data.write(to: cached, options: .atomic)
+            }
+            return data
+        }.value
+        guard let png, let image = NSImage(data: png) else { return nil }
+        image.size = icon.size
+        return image
     }
     #endif
 }

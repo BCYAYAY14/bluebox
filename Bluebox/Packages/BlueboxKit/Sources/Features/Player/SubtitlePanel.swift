@@ -194,7 +194,7 @@ private struct SubtitleLinesScroller: View {
                 guard follows, let new else { return }
                 // The first answer, as the page opens, goes straight there.
                 if old == nil { proxy.scrollTo(new, anchor: .center); return }
-                withAnimation(.easeOut(duration: 0.25)) { proxy.scrollTo(new, anchor: .center) }
+                withAnimation(Motion.appear) { proxy.scrollTo(new, anchor: .center) }
             }
     }
 }
@@ -414,26 +414,39 @@ struct SubtitleTimingPage: View {
 /// Match a Line's choices: the lines just before now, most recent first.
 private struct NearbyLinePicker: View {
     let session: PlayerSession
+    /// The lines, read once a second (and at once after a pick moves the
+    /// timing) rather than redrawn on every tick of the playhead.
+    @State private var cues: [SubtitleCue] = []
 
     var body: some View {
-        let cues = Array(nearby.prefix(5))
-        if cues.isEmpty {
-            Text("No lines near this point.").font(.caption).foregroundStyle(Palette.textTertiary)
-        } else {
-            VStack(spacing: 2) {
-                ForEach(cues, id: \.self) { cue in
-                    PanelPickRow(title: cue.text.replacingOccurrences(of: "\n", with: " "),
-                                 detail: Formatters.duration(cue.start), selected: false) { session.syncCue(cue) }
+        Group {
+            if cues.isEmpty {
+                Text("No lines near this point.").font(.caption).foregroundStyle(Palette.textTertiary)
+            } else {
+                VStack(spacing: 2) {
+                    ForEach(cues, id: \.self) { cue in
+                        PanelPickRow(title: cue.text.replacingOccurrences(of: "\n", with: " "),
+                                     detail: Formatters.duration(cue.start), selected: false) { session.syncCue(cue) }
+                    }
                 }
+            }
+        }
+        .onAppear { refresh() }
+        .task(id: session.subtitleOffset) {
+            while !Task.isCancelled {
+                refresh()
+                try? await Task.sleep(for: .seconds(1))
             }
         }
     }
 
-    private var nearby: [SubtitleCue] {
+    /// Read outside `body`, so the position isn't something the view redraws for.
+    private func refresh() {
         let now = session.position
         let all = session.nearbyCues
         let before = all.filter { session.subtitleOffset.playerTime(forCueTime: $0.start) <= now + 1 }
-        return (before.isEmpty ? all : before).reversed()
+        let next = Array((before.isEmpty ? all : before).reversed().prefix(5))
+        if next != cues { cues = next }
     }
 }
 
@@ -461,13 +474,17 @@ enum SubtitleSyncFrameRates {
 // MARK: - Style
 
 /// Subtitle Style: a panel beside the video (the picture moves left to make
-/// room), so every change shows on the real video, which can keep playing.
+/// room), or under it on an upright iPhone, so every change shows on the
+/// real video, which can keep playing.
 /// Presets, font, look and position in one scroll; the same pieces as
 /// Settings › Subtitles.
 struct SubtitleStyleInspector: View {
     @Binding var style: SubtitleStyle
     let session: PlayerSession
     let onClose: () -> Void
+    /// Under the picture on an upright iPhone, as wide as the screen, rather
+    /// than a column beside it.
+    var wide = false
     static let width: CGFloat = 300
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -477,7 +494,7 @@ struct SubtitleStyleInspector: View {
                 Text("Subtitle Style").font(.headline)
                 Spacer(minLength: 4)
                 if style.withoutPreferences != style.resetLook().withoutPreferences {
-                    Button("Reset") { withAnimation(.smooth(duration: 0.3)) { style = style.resetLook() } }
+                    Button("Reset") { withAnimation(Motion.appear) { style = style.resetLook() } }
                         .font(.subheadline.weight(.semibold)).buttonStyle(PlayerQuietButtonStyle()).foregroundStyle(Palette.brandBright)
                         .help("Back to the standard look and position")
                 }
@@ -536,15 +553,19 @@ struct SubtitleStyleInspector: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 // Held to the panel's width: a row that would like more shrinks rather than spill.
-                .frame(width: Self.width - 28, alignment: .leading)
+                .frame(width: wide ? nil : Self.width - 28, alignment: .leading)
+                .frame(maxWidth: wide ? .infinity : nil, alignment: .leading)
                 .padding(14)
             }
             .scrollIndicators(.automatic)
         }
-        .frame(width: Self.width)
-        .frame(maxHeight: .infinity)
+        .frame(width: wide ? nil : Self.width)
+        .frame(maxWidth: wide ? .infinity : nil, maxHeight: .infinity)
         .background(Palette.surface.ignoresSafeArea())
-        .overlay(alignment: .leading) { Rectangle().fill(Palette.edge).frame(width: 1).ignoresSafeArea() }
+        .overlay(alignment: wide ? .top : .leading) {
+            if wide { Rectangle().fill(Palette.edge).frame(height: 1) }
+            else { Rectangle().fill(Palette.edge).frame(width: 1).ignoresSafeArea() }
+        }
         .environment(\.colorScheme, .dark)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Subtitle Style")
@@ -605,7 +626,7 @@ struct SubtitleSizeStepper: View {
     }
 
     private func change(_ d: Double) {
-        withAnimation(.snappy(duration: 0.2)) { size = SubtitleStyle.clampSize(((size + d) / Self.step).rounded() * Self.step) }
+        withAnimation(Motion.press) { size = SubtitleStyle.clampSize(((size + d) / Self.step).rounded() * Self.step) }
     }
 }
 
@@ -654,30 +675,22 @@ extension SubtitleStyle {
     }
 }
 
-/// Two or three choices in a track, the chosen one raised (a segmented control in the cards' look).
+/// Two or three choices as a row of chips (PanelChip), the chosen one filled.
 struct PanelSegments<Value: Hashable>: View {
     @Binding var selection: Value
     let options: [(String, Value)]
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        HStack(spacing: 2) {
+        FlowLayout(spacing: 6) {
             ForEach(options, id: \.1) { title, value in
                 let on = value == selection
-                Button { selection = value } label: {
-                    Text(ui: title)
-                        .font(PanelMetrics.chipFont)
-                        .frame(maxWidth: .infinity, minHeight: PanelMetrics.control - 4)
-                        .lineLimit(1).minimumScaleFactor(0.8)
-                        .foregroundStyle(on ? AnyShapeStyle(.background) : AnyShapeStyle(.primary))
-                        .background(on ? AnyShapeStyle(.primary) : AnyShapeStyle(.clear), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(PanelPressStyle())
-                .accessibilityAddTraits(on ? .isSelected : [])
+                Button { selection = value } label: { PanelChip(on: on) { Text(ui: title) } }
+                    .buttonStyle(PanelPressStyle())
+                    .accessibilityAddTraits(on ? .isSelected : [])
             }
         }
-        .padding(2)
-        .background(.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+        .animation(Motion.snappy(reduceMotion), value: selection)
     }
 }
 

@@ -40,7 +40,9 @@ public struct PersonView: View {
             let inset = Spacing.pageInset(for: geo.size.width)
             let wide = geo.size.width >= 700
             ScrollView {
-                VStack(alignment: .leading, spacing: Spacing.xxl) {
+                // Lazy, with the Movies and TV Shows lists lazy inside it: an
+                // actor's filmography runs to hundreds of rows.
+                LazyVStack(alignment: .leading, spacing: Spacing.xxl) {
                     header(wide: wide, inset: inset)
                     if let error, person == nil {
                         if failedOffline {
@@ -171,7 +173,7 @@ public struct PersonView: View {
 
     @ViewBuilder private func credits(_ heading: String, _ list: [Credit], inset: CGFloat) -> some View {
         if !list.isEmpty {
-            VStack(alignment: .leading, spacing: 0) {
+            LazyVStack(alignment: .leading, spacing: 0) {
                 Text(heading).font(Typography.rowTitle).foregroundStyle(Palette.textPrimary).padding(.bottom, Spacing.s)
                 ForEach(list) { c in
                     NavigationLink(value: Route.title(c.title)) { CreditRow(credit: c) }

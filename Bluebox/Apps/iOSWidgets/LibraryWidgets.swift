@@ -156,7 +156,7 @@ struct LibraryWidgetView: View {
     }
 }
 
-/// "CONTINUE WATCHING" in brand blue, as Home's row headers read.
+/// "CONTINUE WATCHING" in the theme colour, as Home's row headers read.
 private struct Header: View {
     let row: LibraryRow
 

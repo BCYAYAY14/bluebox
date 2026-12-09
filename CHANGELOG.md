@@ -2,6 +2,34 @@
 
 What changed in each Bluebox release, newest first. Each version ships as one build for iPhone, iPad and Mac, on the [Releases](https://github.com/BCYAYAY14/bluebox/releases) page and through the AltStore source.
 
+## 1.3.0 (10 December 2026)
+
+### Faster everywhere
+- The window opens as soon as your profile is ready, with sources joining behind it, and launch chores, sync and Spotlight wait a few seconds so they don't get in the way.
+- Home shows its rows from last time at once, asks every Ready to Play source together (each with its own time limit) and loads genre rows alongside the lists.
+- Play starts looking for add-on releases straight away when no folder or media server of yours could play the title, and the picture starts before codec and chapter details are read.
+- Scrolling is smoother: shelves no longer redraw on hover, long lists build as you go, and the remote's highlight and downloads redraw only the cards they touch.
+- Bluebox sleeps properly when idle, including the torrent engine, and Trakt's first sync is much quicker.
+
+### Motion and polish
+- Animations share one style across the app and follow Reduce Motion.
+- Every slider is the same firm, theme-coloured slider, with a catch on the default value.
+- A wrong profile PIN shakes its dots; downloads, Watch Party and posters gain hover effects and Undo.
+- The player's choice bars become chips, with a Custom crop and plainly worded Rotate, Flip and Frame buttons.
+- On iPhone, Subtitle Style sits beside the picture when sideways and under it when upright, instead of covering it.
+- Widgets follow the theme colour.
+
+### iPad
+- Apple Pencil scrubs the timeline, with barrel roll and squeeze.
+- Drag and drop, pointer and keyboard support, and full-screen video on an external display.
+
+### Fixes
+- Pull to refresh on the Cinemeta catalogue really asks for fresh lists.
+- Home's add-on and Ready to Play rows no longer get overwritten by an older, slower load.
+- A title page's season size estimate is worked out again after your sources change.
+- Spotlight retries an update that failed instead of forgetting it.
+- Subtitle fonts work when Inter or Atkinson Hyperlegible is already installed on the Mac.
+
 ## 1.2.9 (7 December 2026)
 
 ### Player

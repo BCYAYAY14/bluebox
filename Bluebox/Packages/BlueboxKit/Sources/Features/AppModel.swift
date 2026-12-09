@@ -143,6 +143,8 @@ public final class AppModel {
     @ObservationIgnored var airPlayingVideo = false
     /// The Live Activity (iPhone) and Dock badge (Mac) for the queue.
     @ObservationIgnored let downloadsPresence = DownloadsPresence()
+    /// Per-title change counts, so a download's progress redraws only the rows showing it (`download(for:)`).
+    @ObservationIgnored let downloadKeyRevisions = DownloadKeyRevisions()
     /// Shows "Playing on Mac" (iPhone) or publishes this Mac's player (RemoteControl.swift).
     public let remote = RemoteControl()
     /// The Watch Party you're in (AppModel+WatchParty.swift).
@@ -166,6 +168,9 @@ public final class AppModel {
     @ObservationIgnored var lastRemoteSearch: String?
     /// Bumped by the Mac menu bar's Open Downloads; RootView shows the Downloads tab.
     public var downloadsOpenRequest = 0
+    /// The iPad menu bar's Settings… and Manage Profiles…: RootView opens the
+    /// Settings sheet there (the Mac opens its Settings window directly).
+    public var settingsOpenRequest: SettingsOpenRequest?
     @ObservationIgnored private var bootstrapped = false
     /// Torrents the user added (magnet links / .torrent files). Never searched for.
     @ObservationIgnored public let torrents: TorrentSource
@@ -344,11 +349,20 @@ public final class AppModel {
         }
         resolver.app = self
         downloads.onChange = { [weak self] in
-            self?.downloadsRevision += 1
-            self?.refreshDownloadSummary()
-            self?.announceDownloadChanges()
-            self?.downloadLifecycle.downloadsChanged()
-            self?.downloadsPresence.downloadsChanged()
+            guard let self else { return }
+            self.downloadsRevision += 1
+            // One look at the records for everything here. Progress ticks
+            // (twice a second while downloading) change no state: then
+            // there's nothing to announce and the counts stay as they are.
+            let records = self.downloads.all()
+            let statesChanged = self.downloadKeyRevisions.update(records, wait: self.downloads.wait)
+            if statesChanged {
+                self.refreshDownloadSummary(records)
+                self.announceDownloadChanges(records)
+                DownloadPowerMonitor.shared.downloadsChanged(records, manager: self.downloads)
+            }
+            self.downloadLifecycle.downloadsChanged()
+            self.downloadsPresence.downloadsChanged(records, live: self.downloads.liveStats)
         }
         configureDownloads()
         refreshDownloadSummary()
@@ -365,13 +379,28 @@ public final class AppModel {
 
     /// Registers configured sources. Call once at launch; later calls do
     /// nothing (a background launch for downloads may have run it already).
-    public func bootstrap() async {
-        guard !bootstrapped else { return }
+    /// `profileReady` is called once the saved profile is open, before the
+    /// sources register, so the app can show its window without waiting on
+    /// them; views reload when `sourcesRevision` moves at the end.
+    public func bootstrap(whenProfileReady profileReady: @MainActor () -> Void = {}) async {
+        guard !bootstrapped else { profileReady(); return }
         bootstrapped = true
         if let saved = prefs.value(String.self, for: PreferenceKey.currentProfile), saved != Profile.defaultID,
            profileStore.profile(saved)?.isRemoved == false {
             await switchProfile(to: saved, sync: false)
         }
+        profileReady()
+        // Before anything registers: with the window already up, a source
+        // switched off mustn't answer even briefly.
+        for config in sourceConfigurations {
+            await registry.setEnabled(config.isEnabled, for: config.id)
+        }
+        // Folder bookmarks resolve together and off the main thread (a sleeping
+        // network volume can take seconds), and the device check for ranking
+        // runs meanwhile; both are only needed further down.
+        let folders = Self.resolveFolders(sourceConfigurations.filter { $0.kind == .localFolder },
+                                          matcher: makeMatcher(), overrides: matchOverrides)
+        async let ranking: Void = configureAddonRanking()
         await registry.register(DownloadsSource(manager: downloads))  // first: offline copies win
         await registry.register(PublicCatalogSource())
         await registry.register(directLinks)
@@ -386,13 +415,14 @@ public final class AppModel {
                 self.addonStatus = status
             }
         }
-        await configureAddonRanking()
+        let resolvedFolders = await folders.value
+        // Registered in the configured order, which is the order they're asked in.
         for config in sourceConfigurations {
             switch config.kind {
             case .localFolder:
                 // A folder whose bookmark no longer resolves still registers: it shows in
                 // Settings and My Sources saying what's wrong, rather than vanishing.
-                if let source = try? LocalFolderSource.fromConfiguration(config, matcher: makeMatcher(), overrides: matchOverrides) {
+                if let source = resolvedFolders[config.id] {
                     if let renewed = source.refreshedBookmark { renewBookmark(renewed, for: config.id) }
                     await registry.register(source)
                 }
@@ -407,16 +437,34 @@ public final class AppModel {
         }
         // Last: your own files and servers win over releases from the internet.
         await registry.register(features.debridLibrary)  // your debrid cloud before new add-on searches
+        await ranking  // add-on releases rank for this device from their first search
         await registry.register(addons)
         startDownloadQueue()
         startFeatureServices()
-        for config in sourceConfigurations {
-            await registry.setEnabled(config.isEnabled, for: config.id)
-        }
         sourcesRevision += 1
-        Task { await account.syncNow() }
-        Task { await trakt.syncNow() }
-        checkReleaseAlertsIfDue()
+        // A few seconds on, so the first screen's own reads and requests go first.
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(3))
+            guard let self else { return }
+            Task { await self.account.syncNow() }
+            Task { await self.trakt.syncNow() }
+            self.checkReleaseAlertsIfDue()
+        }
+    }
+
+    /// Resolves local folders' bookmarks together, off the main thread.
+    private nonisolated static func resolveFolders(_ configs: [SourceConfiguration], matcher: @escaping MediaMatcher,
+                                                   overrides: MatchOverrides) -> Task<[SourceID: LocalFolderSource], Never> {
+        Task.detached(priority: .userInitiated) {
+            await withTaskGroup(of: (SourceID, LocalFolderSource?).self) { group in
+                for config in configs {
+                    group.addTask { (config.id, try? LocalFolderSource.fromConfiguration(config, matcher: matcher, overrides: overrides)) }
+                }
+                var found: [SourceID: LocalFolderSource] = [:]
+                for await (id, source) in group { found[id] = source }
+                return found
+            }
+        }
     }
 
     /// Quitting: saves the playing position, stops the stream and torrent
@@ -930,8 +978,10 @@ public final class AppModel {
 
     // MARK: Sources
 
-    public func availability(for key: MediaKey) async -> Availability {
-        let found = await registry.availability(for: key)
+    /// `prefetch` false only asks whether it plays: the add-on source doesn't
+    /// start looking its releases up (Home's hero, which nobody may tap).
+    public func availability(for key: MediaKey, prefetch: Bool = true) async -> Availability {
+        let found = await registry.availability(for: key, prefetch: prefetch)
         noteQuality(found, for: key)
         return found
     }
@@ -1157,6 +1207,14 @@ public final class AppModel {
         // can take seconds. A newer Play, or Cancel, owns it from then on.
         preparingItem = item
         defer { if request == playRequest, preparingItem == item { preparingItem = nil } }
+        let preferredCopy = preferred.map { downloadedCopy(of: $0) ?? $0 }
+        let saved = preferred == nil ? downloadedVariant(for: item.key) : nil
+        let asksSources = preferred == nil && saved == nil
+        // Ask the sources alongside the rating check (when there is no maturity
+        // limit, `learnCertificationIfNeeded` returns at once). Add-on searches
+        // wait until the rating passes, and skip ahead of `looked` only when no
+        // local folder or media server could win instead.
+        async let looked = playAvailability(for: item.key, needed: asksSources)
         // A maturity limit: titles rated above it, or unrated ones on Kids, don't play on this profile.
         await learnCertificationIfNeeded(for: item.key)
         guard request == playRequest else { return }
@@ -1164,13 +1222,20 @@ public final class AppModel {
             alert = AppAlert(title: "Not available on this profile", message: reason)
             return
         }
+        let ownKinds: Set<SourceKind> = [.localFolder, .jellyfin, .emby, .webdav, .plex]
+        let hasOwnSources = sourceConfigurations.contains { $0.isEnabled && ownKinds.contains($0.kind) }
+        if !settings.isOffline, addonSettings.isEnabled,
+           preferredCopy.map({ searchesAddonsOnResolve($0) }) == true || (asksSources && !hasOwnSources) {
+            let addons = addons, registry = registry, key = item.key
+            Task { if await registry.isEnabled(addons.id) { await addons.prefetchForPlay(key) } }
+        }
         let variant: MediaVariant
-        if let preferred {
-            variant = downloadedCopy(of: preferred) ?? preferred
-        } else if let saved = downloadedVariant(for: item.key) {
+        if let preferredCopy {
+            variant = preferredCopy
+        } else if let saved {
             variant = saved  // offline copies play at once, without asking other sources
         } else {
-            let availability = await registry.availability(for: item.key)
+            let availability = await looked ?? Availability.none
             guard request == playRequest else { return }
             guard let first = chooseVariant(availability.variants, for: item.key) else {
                 if settings.isOffline {
@@ -1281,6 +1346,18 @@ public final class AppModel {
         PlayerPresentation.change(instantly: false) { activePlayer = session }
         nowPlaying.attach(session)
         await session.start(item, resource: resource, resume: settings.resumeBehavior == .always, startAt: nil)
+    }
+
+    /// The sources' answer for Play, or nil when Play already knows what to open.
+    private func playAvailability(for key: MediaKey, needed: Bool) async -> Availability? {
+        guard needed else { return nil }
+        return await registry.availability(for: key)
+    }
+
+    /// Whether resolving this variant asks the add-ons for releases (the best
+    /// release), so Play can start that search at the tap.
+    private func searchesAddonsOnResolve(_ variant: MediaVariant) -> Bool {
+        variant.sourceID == addons.id && variant.id == StremioSource.bestReleaseID
     }
 
     /// Resolves through the registry in a task Cancel can stop. Add-on releases
@@ -1783,9 +1860,10 @@ extension AppModel {
 
     /// Recomputes `completedDownloadKeys` and `activeDownloadCount`, writing
     /// them only when they differ (an Observable write always notifies).
-    func refreshDownloadSummary() {
+    /// `records`: the downloads already read, when the caller has them.
+    func refreshDownloadSummary(_ records: [DownloadRecord]? = nil) {
         var done = Set<MediaKey>(), active = 0
-        for r in downloads.all() {
+        for r in records ?? downloads.all() {
             switch r.state {
             case .completed:
                 if let k = r.mediaKey { done.insert(k) }

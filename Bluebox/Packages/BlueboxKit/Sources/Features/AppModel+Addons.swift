@@ -61,13 +61,21 @@ extension AppModel {
     }
 
     private func addonRuntimeMinutes(_ key: MediaKey) async -> Int? {
+        // An episode's season is asked for alongside the show, not after it:
+        // ranking waits on this when Play is tapped.
+        async let season = Self.runtimeSeason(of: key, from: metadata)
         guard let detail = try? await metadata.detail(for: key.seriesKey ?? key) else { return nil }
-        if let numbers = key.episodeNumbers,
-           let season = try? await metadata.season(numbers.season, of: key.seriesKey ?? key),
+        if let numbers = key.episodeNumbers, let season = await season,
            let episode = season.episodes.first(where: { $0.number == numbers.episode }), let minutes = episode.runtimeMinutes {
             return minutes
         }
         return detail.runtimeMinutes
+    }
+
+    /// The season an episode key is in (nil for a film or a failed lookup).
+    private nonisolated static func runtimeSeason(of key: MediaKey, from metadata: any MetadataProvider) async -> Season? {
+        guard let numbers = key.episodeNumbers else { return nil }
+        return try? await metadata.season(numbers.season, of: key.seriesKey ?? key)
     }
 
     // MARK: Your add-ons

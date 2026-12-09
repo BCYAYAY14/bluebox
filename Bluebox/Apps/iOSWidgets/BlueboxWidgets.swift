@@ -1,6 +1,7 @@
 import ActivityKit
 import DownloadsActivity
 import SwiftUI
+import SystemSnapshot
 import WidgetKit
 
 /// Bluebox's widget extension: the Downloads Live Activity, started by the
@@ -15,8 +16,33 @@ struct BlueboxWidgets: WidgetBundle {
     }
 }
 
-let brand = Color(red: DownloadsActivityStyle.brand.red, green: DownloadsActivityStyle.brand.green,
-                          blue: DownloadsActivityStyle.brand.blue)
+/// The theme colour the app last wrote with the library snapshot
+/// (`LibrarySnapshot.accent`); Bluebox blue until it has, or with no App Group.
+var brand: Color {
+    if let rgb = ThemeColour.shared.current() {
+        return Color(red: rgb[0], green: rgb[1], blue: rgb[2])
+    }
+    return Color(red: DownloadsActivityStyle.brand.red, green: DownloadsActivityStyle.brand.green,
+                 blue: DownloadsActivityStyle.brand.blue)
+}
+
+/// Reads the snapshot's colour once per write of the file, not on every
+/// draw: the Live Activity redraws with each update while the extension runs.
+final class ThemeColour: @unchecked Sendable {
+    static let shared = ThemeColour()
+    private let lock = NSLock()
+    private var read: (modified: Date, rgb: [Double]?)?
+
+    func current() -> [Double]? {
+        guard let store = LibrarySnapshotStore.shared else { return nil }
+        let modified = store.modificationDate ?? .distantPast
+        lock.lock(); defer { lock.unlock() }
+        if let read, read.modified == modified { return read.rgb }
+        let rgb = store.read()?.accent.flatMap { $0.count == 3 ? $0 : nil }
+        read = (modified, rgb)
+        return rgb
+    }
+}
 let secondary = Color(white: 0.64)
 
 /// The whole queue on the Lock Screen and in the Dynamic Island. OLED black,
@@ -37,6 +63,7 @@ struct DownloadsLiveActivity: Widget {
                 }
                 DynamicIslandExpandedRegion(.trailing) {
                     Text(state.percentText)
+                        .contentTransition(.numericText(value: state.fraction))
                         .font(.title3.weight(.semibold).monospacedDigit())
                         .foregroundStyle(.white)
                         .padding(.trailing, 4)
@@ -59,6 +86,7 @@ struct DownloadsLiveActivity: Widget {
                     .frame(width: 18, height: 18)
             } compactTrailing: {
                 Text(state.percentText)
+                    .contentTransition(.numericText(value: state.fraction))
                     .font(.caption.weight(.semibold).monospacedDigit())
                     .foregroundStyle(.white)
             } minimal: {
@@ -80,6 +108,7 @@ private struct LockScreenView: View {
                 TitleLine(state: state)
                 Spacer(minLength: 8)
                 Text(state.percentText)
+                    .contentTransition(.numericText(value: state.fraction))
                     .font(.subheadline.weight(.semibold).monospacedDigit())
                     .foregroundStyle(.white)
             }

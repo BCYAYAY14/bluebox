@@ -7,6 +7,7 @@ import Sync
 /// Card content for `AccountScreen`.
 struct AccountSignInView: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Nil follows setup: a new server opens on Create, everything else on Sign In.
     @State private var creatingChoice: Bool?
     @State private var username = ""
@@ -18,6 +19,7 @@ struct AccountSignInView: View {
     @State private var passwordError: String?
     @State private var confirmError: String?
     @State private var message: String?
+    @State private var usernameFocused = false
     @State private var passwordFocused = false
     @State private var confirmFocused = false
 
@@ -34,7 +36,8 @@ struct AccountSignInView: View {
         }
 
         VStack(alignment: .leading, spacing: Spacing.l) {
-            FloatingField("Username", text: $username, error: usernameError, contentType: .username, submitLabel: .next) {
+            FloatingField("Username", text: $username, error: usernameError, contentType: .username, submitLabel: .next,
+                          isFocused: $usernameFocused) {
                 passwordFocused = true
             }
             .accessibilityIdentifier("usernameField")
@@ -64,18 +67,21 @@ struct AccountSignInView: View {
                 .padding(.top, Spacing.xs)
                 .accessibilityIdentifier(creating ? "createAccountButton" : "signInButton")
 
-            if let message {
-                AccountErrorText(text: message).accessibilityIdentifier("signInError")
-            } else if case .failed(let reason) = account.status {
-                AccountErrorText(text: reason)
+            Group {
+                if let message {
+                    AccountErrorText(text: message).accessibilityIdentifier("signInError")
+                } else if case .failed(let reason) = account.status {
+                    AccountErrorText(text: reason)
+                }
+                linkEvent
             }
-            linkEvent
+            .transition(Motion.nudge(from: .top, reduceMotion))
 
             HStack(spacing: 4) {
                 Text(creating ? "Already have an account?" : "New here?")
                     .foregroundStyle(Palette.textSecondary)
                 AccountTextButton(creating ? "Sign in" : "Create an account") {
-                    withAnimation(.smooth(duration: 0.25)) { creatingChoice = !creating }
+                    withAnimation(Motion.standard(reduceMotion)) { creatingChoice = !creating }
                     clearErrors()
                 }
                 .accessibilityIdentifier(creating ? "showSignInButton" : "showCreateAccountButton")
@@ -94,9 +100,21 @@ struct AccountSignInView: View {
                 AppleSignInButton(message: $message)
             }
         }
+        // Errors slide in under the button instead of popping in and shoving what's below.
+        .animation(Motion.standard(reduceMotion), value: formError)
+        // The card opens ready to type.
+        .onAppear { usernameFocused = true }
         .onChange(of: username) { usernameError = nil; message = nil }
         .onChange(of: password) { passwordError = nil; confirmError = nil; message = nil }
         .onChange(of: confirm) { confirmError = nil; message = nil }
+    }
+
+    /// Whichever error shows under the button, so its arrival and leaving animate.
+    private var formError: String? {
+        if let message { return message }
+        if case .failed(let reason) = app.account.status { return reason }
+        if case .failed(let why) = app.account.linkEvent { return why }
+        return nil
     }
 
     @ViewBuilder private var linkEvent: some View {

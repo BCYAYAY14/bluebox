@@ -126,7 +126,9 @@ struct NewHotView: View {
                                 ForEach(NewHotModel.Section.allCases) { s in
                                     let titles = model.titles(s)
                                     if !titles.isEmpty {
-                                        VStack(alignment: .leading, spacing: Spacing.l) {
+                                        // Lazy too, so a section's cards (big backdrops) are built as
+                                        // they scroll in rather than the whole section at once.
+                                        LazyVStack(alignment: .leading, spacing: Spacing.l) {
                                             Text(s.rawValue).font(Typography.rowTitle).accessibilityAddTraits(.isHeader)
                                             ForEach(Array(titles.enumerated()), id: \.element.key) { i, t in
                                                 NewHotCard(title: t, rank: (s == .topShows || s == .topMovies) ? i + 1 : nil,
@@ -161,6 +163,10 @@ struct NewHotView: View {
                     }
                     // The skeleton fades into the feed instead of cutting to it.
                     .animation(Motion.standard(reduceMotion), value: phase == .loading)
+                    // A reload with the feed showing (another profile, filters) crossfades too,
+                    // and New Episodes, from a load of its own, eases in above it.
+                    .animation(Motion.standard(reduceMotion), value: NewHotModel.Section.allCases.map { model.titles($0).first?.key })
+                    .animation(Motion.standard(reduceMotion), value: model.newEpisodes.isEmpty)
                     .padding(.vertical, Spacing.l)
                 }
                 .scrollIndicators(.hidden)

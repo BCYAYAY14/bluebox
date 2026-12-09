@@ -66,6 +66,7 @@ struct TracksPanel: View {
         }
         .animation(Motion.snappy(reduceMotion), value: page)
         .animation(Motion.snappy(reduceMotion), value: language)
+        .animation(Motion.snappy(reduceMotion), value: generator.isRunning)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Audio and Subtitles")
         .accessibilityIdentifier("tracksPicker")

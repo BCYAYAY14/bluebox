@@ -22,8 +22,8 @@ public enum DebridCacheCheck {
                               client: AddonClient, timeout: TimeInterval = 4) async -> Set<String>? {
         let unique = Array(Set(hashes.map { $0.lowercased() })).sorted()
         guard !unique.isEmpty, !key.isEmpty, service.canCheckCache else { return nil }
-        var found = Set<String>()
         // Both services take about 100 at a time.
+        var batches: [(chunk: [String], request: URLRequest)] = []
         for start in stride(from: 0, to: unique.count, by: 100) {
             let chunk = Array(unique[start..<min(start + 100, unique.count)])
             let request: URLRequest
@@ -33,27 +33,42 @@ public enum DebridCacheCheck {
             case .debridLink: request = debridLinkRequest(chunk, key: key, timeout: timeout)
             default: return nil
             }
-            do {
-                let transport = client.transport
-                let data = try await AddonClient.withDeadline(seconds: timeout) {
-                    let (data, response) = try await transport.data(for: request)
-                    guard (200..<300).contains(response.statusCode) else { throw AddonError.badStatus(response.statusCode) }
-                    return data
-                }
-                let parsed: Set<String>?
-                switch service {
-                case .torBox: parsed = parseTorBox(data)
-                case .premiumize: parsed = parsePremiumize(data, asked: chunk)
-                case .debridLink: parsed = parseDebridLink(data)
-                default: parsed = nil
-                }
-                guard let parsed else { return nil }
-                found.formUnion(parsed)
-            } catch {
-                return nil
-            }
+            batches.append((chunk, request))
         }
-        return found
+        // The batches go out together, each with its own deadline, so a long
+        // list waits about as long as one batch rather than one per hundred.
+        // Any batch failing still fails the whole check, as before.
+        let transport = client.transport
+        return await withTaskGroup(of: Set<String>?.self) { group in
+            for (chunk, request) in batches {
+                group.addTask {
+                    do {
+                        let data = try await AddonClient.withDeadline(seconds: timeout) {
+                            let (data, response) = try await transport.data(for: request)
+                            guard (200..<300).contains(response.statusCode) else { throw AddonError.badStatus(response.statusCode) }
+                            return data
+                        }
+                        switch service {
+                        case .torBox: return parseTorBox(data)
+                        case .premiumize: return parsePremiumize(data, asked: chunk)
+                        case .debridLink: return parseDebridLink(data)
+                        default: return nil
+                        }
+                    } catch {
+                        return nil
+                    }
+                }
+            }
+            var found = Set<String>()
+            for await parsed in group {
+                guard let parsed else {
+                    group.cancelAll()
+                    return nil
+                }
+                found.formUnion(parsed)
+            }
+            return found
+        }
     }
 
     static func torBoxRequest(_ hashes: [String], key: String, timeout: TimeInterval) -> URLRequest {

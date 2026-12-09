@@ -371,9 +371,14 @@ public struct CategoryChip: View {
             .background(selected ? Palette.brand.opacity(0.28) : (hovering ? Palette.glassFill : .clear), in: Capsule())
             .overlay(Capsule().strokeBorder(selected ? Palette.brandBright.opacity(0.9) : .white.opacity(0.45), lineWidth: 1))
             .foregroundStyle(.white)
-            // Drawn 34 high; taken 44 high, which is what the row makes room for.
+            #if os(iOS)
+            // Drawn 34 high; taken 44 high for a finger, which is what the row makes room for.
             .frame(minHeight: 44)
             .contentShape(Rectangle())
+            #else
+            // A pointer needs no 44 pt target: the chip rows keep their 1.2.6 spacing.
+            .contentShape(Capsule())
+            #endif
         }
         .buttonStyle(PressableStyle())
         .onHover { hovering = $0 }
@@ -498,6 +503,12 @@ struct RankNumeral: View {
             }
             text.foregroundStyle(LinearGradient(colors: [Palette.navy, Palette.background], startPoint: .top, endPoint: .bottom))
         }
+        // The 13 layers are flattened into one image instead of drawn one by
+        // one per card on every frame of a scroll. The flattening clips to the
+        // view, so it gets room for the outline's offsets, taken back after.
+        .padding(w + 2)
+        .drawingGroup()
+        .padding(-(w + 2))
         .tracking(rank >= 10 ? -size * 0.08 : 0)
         .lineLimit(1)
         .fixedSize()

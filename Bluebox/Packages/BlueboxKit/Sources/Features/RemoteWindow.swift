@@ -260,10 +260,11 @@ import SwiftUI
             let dy = Self.nudge(rect.minY, rect.maxY, into: shown.minY, shown.maxY, margin: 40)
             guard dx != 0 || dy != 0 else { continue }
             let before = sv.contentView.bounds.origin
-            guard move(sv, dx: dx, dy: dy) else { continue }
+            // One gliding scroll (it was an instant jump, then a second one from
+            // the item's own scrollToVisible with other margins).
+            guard let after = scroll(sv, dx: dx, dy: dy, animated: true) else { continue }
             moved = true
             // What moved, in the window's top-left terms, carries the rectangle with it for the views outside.
-            let after = sv.contentView.bounds.origin
             let flipped = sv.documentView?.isFlipped ?? true
             rect = rect.offsetBy(dx: -(after.x - before.x), dy: flipped ? -(after.y - before.y) : (after.y - before.y))
         }
@@ -311,7 +312,14 @@ import SwiftUI
     /// Positive `dy` shows what's further down, whichever way the document is drawn.
     /// `dryRun`: only whether it would move.
     private func move(_ sv: NSScrollView, dx: CGFloat, dy: CGFloat, dryRun: Bool = false) -> Bool {
-        guard let doc = sv.documentView else { return false }
+        if dryRun { return target(sv, dx: dx, dy: dy) != nil }
+        return scroll(sv, dx: dx, dy: dy, animated: false) != nil
+    }
+
+    /// Where the clip view's origin would go for a scroll by `dx`, `dy`, kept
+    /// inside the document; nil when that's where it already is.
+    private func target(_ sv: NSScrollView, dx: CGFloat, dy: CGFloat) -> CGPoint? {
+        guard let doc = sv.documentView else { return nil }
         let clip = sv.contentView
         let insets = sv.contentInsets
         var o = clip.bounds.origin
@@ -320,11 +328,31 @@ import SwiftUI
         let maxY = max(doc.frame.maxY - clip.bounds.height + (doc.isFlipped ? insets.bottom : insets.top), minY)
         o.x = min(max(o.x + dx, minX), maxX)
         o.y = min(max(o.y + (doc.isFlipped ? dy : -dy), minY), maxY)
-        guard abs(o.x - clip.bounds.origin.x) > 0.5 || abs(o.y - clip.bounds.origin.y) > 0.5 else { return false }
-        if dryRun { return true }
-        clip.scroll(to: o)
-        sv.reflectScrolledClipView(clip)
-        return true
+        guard abs(o.x - clip.bounds.origin.x) > 0.5 || abs(o.y - clip.bounds.origin.y) > 0.5 else { return nil }
+        return o
+    }
+
+    /// Scrolls by `dx`, `dy` (top-left terms) within the document, and gives
+    /// the origin it ends at, or nil when it can't move. Animated, it glides
+    /// there (a plain jump under Reduce Motion); the origin is where it lands.
+    @discardableResult
+    private func scroll(_ sv: NSScrollView, dx: CGFloat, dy: CGFloat, animated: Bool) -> CGPoint? {
+        guard let o = target(sv, dx: dx, dy: dy) else { return nil }
+        let clip = sv.contentView
+        if animated, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            // Short enough to land before the ring looks again (relocateSoon, 300 ms).
+            NSAnimationContext.runAnimationGroup { ctx in
+                ctx.duration = 0.22
+                ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                clip.animator().setBoundsOrigin(o)
+            } completionHandler: {
+                sv.reflectScrolledClipView(clip)
+            }
+        } else {
+            clip.scroll(to: o)
+            sv.reflectScrolledClipView(clip)
+        }
+        return o
     }
 
     // MARK: The ring and pointer

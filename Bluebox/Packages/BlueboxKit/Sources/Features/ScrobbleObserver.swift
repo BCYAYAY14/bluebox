@@ -1,5 +1,6 @@
 import Domain
 import Foundation
+import Observation
 import Playback
 import Sync
 
@@ -32,6 +33,29 @@ final class ScrobbleObserver {
         task?.cancel()
         task = Task { [weak self, weak app] in
             while !Task.isCancelled {
+                // With nothing to scrobble (no player, another profile, Trakt
+                // not connected or scrobbling off) and nothing left to stop,
+                // a tick can't send anything, so rather than waking every
+                // second for the app's life it sleeps until one of those
+                // changes, with a long sleep as a backstop.
+                let idle = (self.map { $0.seen == nil } ?? false) && (app.map { !Self.wantsTicks($0) } ?? false)
+                if idle {
+                    let nap = Task<Void, Never> { try? await Task.sleep(for: .seconds(60)) }
+                    withObservationTracking {
+                        _ = app?.activePlayer
+                        _ = app?.currentProfileID
+                        _ = app?.trakt.isConnected
+                        _ = app?.trakt.scrobbles
+                    } onChange: {
+                        nap.cancel()
+                    }
+                    await withTaskCancellationHandler {
+                        await nap.value
+                    } onCancel: {
+                        nap.cancel()
+                    }
+                    continue
+                }
                 try? await Task.sleep(for: .seconds(1))
                 guard let self, let app else { return }
                 // Trakt is tied to the default profile only; never scrobble Kids or secondary profiles.
@@ -50,6 +74,13 @@ final class ScrobbleObserver {
     }
 
     func stop() { task?.cancel(); task = nil }
+
+    /// True when a tick could send a scrobble: a player is open on the default
+    /// profile and Trakt is connected with scrobbling on.
+    private static func wantsTicks(_ app: AppModel) -> Bool {
+        app.activePlayer != nil && app.currentProfileID == Profile.defaultID
+            && app.trakt.isConnected && app.trakt.scrobbles
+    }
 
     /// One observation → the scrobbles it implies. Pure apart from `seen`/`ended`.
     func step(key: MediaKey?, snapshot: PlaybackSnapshot?) -> [Event] {

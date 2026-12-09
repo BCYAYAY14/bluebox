@@ -106,7 +106,7 @@ struct SeasonListOverlay: View {
     private func dismiss() { leave(then: close) }
 
     private func leave(then action: @escaping () -> Void) {
-        withAnimation(.easeIn(duration: 0.18)) { appeared = false }
+        withAnimation(Motion.disappear) { appeared = false }
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(180))
             action()

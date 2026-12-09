@@ -232,14 +232,46 @@ public enum ReleaseNameParser {
         " " + s.lowercased().replacingOccurrences(of: "_", with: " ") + " "
     }
 
+    /// Compiled patterns, made once each. A results list parses hundreds of
+    /// streams, each through ~70 patterns up to three times, and compiling
+    /// them every time was most of the cost.
+    private final class RegexCache: @unchecked Sendable {
+        private struct Key: Hashable {
+            let pattern: String
+            let tokenBounded: Bool
+            let options: UInt
+        }
+
+        private let lock = NSLock()
+        private var compiled: [Key: NSRegularExpression] = [:]
+
+        /// Nil for a pattern that doesn't compile, as `range(of:options:)` treated it.
+        func regex(_ pattern: String, tokenBounded: Bool = false, options: NSRegularExpression.Options = []) -> NSRegularExpression? {
+            let key = Key(pattern: pattern, tokenBounded: tokenBounded, options: options.rawValue)
+            if let hit = lock.withLock({ compiled[key] }) { return hit }
+            let full = tokenBounded ? #"(?<![a-z0-9])(?:"# + pattern + #")(?![a-z0-9])"# : pattern
+            guard let regex = try? NSRegularExpression(pattern: full, options: options) else { return nil }
+            lock.withLock { compiled[key] = regex }
+            return regex
+        }
+    }
+
+    private static let regexCache = RegexCache()
+
+    /// Whether `pattern` matches anywhere in `text`, like `range(of:options: .regularExpression)`.
+    static func matches(_ text: String, _ pattern: String, tokenBounded: Bool = false) -> Bool {
+        guard let regex = regexCache.regex(pattern, tokenBounded: tokenBounded) else { return false }
+        return regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil
+    }
+
     /// Whether `pattern` matches as a whole token (no letter or digit either side).
     static func has(_ text: String, _ pattern: String) -> Bool {
-        text.range(of: #"(?<![a-z0-9])(?:"# + pattern + #")(?![a-z0-9])"#, options: .regularExpression) != nil
+        matches(text, pattern, tokenBounded: true)
     }
 
     /// The first capture group of `pattern` (token-bounded), if it matches.
     static func capture(_ text: String, _ pattern: String, options: NSRegularExpression.Options = []) -> [String]? {
-        guard let regex = try? NSRegularExpression(pattern: pattern, options: options) else { return nil }
+        guard let regex = regexCache.regex(pattern, options: options) else { return nil }
         let range = NSRange(text.startIndex..., in: text)
         guard let match = regex.firstMatch(in: text, range: range) else { return nil }
         return (0..<match.numberOfRanges).map { i in
@@ -302,9 +334,9 @@ public enum ReleaseNameParser {
     static func hdr(in text: String) -> [ReleaseInfo.HDRFormat] {
         var found: Set<ReleaseInfo.HDRFormat> = []
         if has(text, #"dv|dovi|dolby[ .-]?vision|dvhe|dv-?hdr"#) { found.insert(.dolbyVision) }
-        if text.range(of: #"(?<![a-z0-9])(hdr10\+|hdr10plus|hdr10p)"#, options: .regularExpression) != nil { found.insert(.hdr10Plus) }
+        if matches(text, #"(?<![a-z0-9])(hdr10\+|hdr10plus|hdr10p)"#) { found.insert(.hdr10Plus) }
         // "HDR10" or a bare "HDR" (not part of "HDR10+").
-        if text.range(of: #"(?<![a-z0-9])hdr(10)?(?![a-z0-9+])"#, options: .regularExpression) != nil { found.insert(.hdr10) }
+        if matches(text, #"(?<![a-z0-9])hdr(10)?(?![a-z0-9+])"#) { found.insert(.hdr10) }
         if has(text, #"hlg"#) { found.insert(.hlg) }
         if has(text, #"sdr"#), found.isEmpty { return [] }
         return ReleaseInfo.HDRFormat.allCases.filter(found.contains)

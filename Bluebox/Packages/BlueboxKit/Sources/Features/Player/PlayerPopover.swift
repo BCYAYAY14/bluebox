@@ -49,8 +49,8 @@ struct PopoverRowStyle: ButtonStyle {
                         .fill(Color.white.opacity(configuration.isPressed ? 0.12 : hovering && isEnabled ? 0.06 : 0))
                 }
                 .onHover { hovering = $0 }
-                .animation(.easeOut(duration: 0.12), value: hovering)
-                .animation(.easeOut(duration: 0.08), value: configuration.isPressed)
+                .animation(Motion.hover, value: hovering)
+                .animation(Motion.press, value: configuration.isPressed)
         }
     }
 }

@@ -351,9 +351,9 @@ extension View {
     }
 }
 
-#if os(macOS)
-/// Drop a magnet, .torrent, video or folder anywhere on the Mac window: a
-/// blue drop target shows while something is over it.
+/// Drop a magnet, .torrent, video or folder anywhere on the Mac window (on
+/// iPad, a magnet, .torrent, video or subtitle file from Files, Safari or the
+/// app beside it): a blue drop target shows while something is over it.
 struct ExternalDropTarget: ViewModifier {
     @Environment(AppModel.self) private var app
     @State private var targeted = false
@@ -362,6 +362,9 @@ struct ExternalDropTarget: ViewModifier {
         content
             .onDrop(of: [.fileURL, .url, .plainText], isTargeted: $targeted) { providers in
                 Self.items(from: providers) { items, ignored in
+                    // Nothing Bluebox opens and no file it turned down (a poster's
+                    // link dragged within the window, on iPad): nothing to say.
+                    guard !items.isEmpty || !ignored.isEmpty else { return }
                     Task { await app.openExternal(items, ignored: ignored) }
                 }
                 return true
@@ -386,7 +389,7 @@ struct ExternalDropTarget: ViewModifier {
                     .accessibilityIdentifier("dropTarget")
                 }
             }
-            .animation(.easeOut(duration: 0.15), value: targeted)
+            .animation(Motion.hover, value: targeted)
     }
 
     /// Reads file URLs, links and text from a drop, keeping what Bluebox can open.
@@ -395,6 +398,21 @@ struct ExternalDropTarget: ViewModifier {
         let group = DispatchGroup()
         let found = Found()
         for p in providers {
+            #if os(iOS)
+            // iPad: Files hands over the file itself, not a URL to it.
+            if let type = fileType(of: p) {
+                group.enter()
+                _ = p.loadInPlaceFileRepresentation(forTypeIdentifier: type.identifier) { url, inPlace, _ in
+                    // A copy that isn't in place is deleted when this returns: keep our own.
+                    let kept = url.flatMap { inPlace ? $0 : keepCopy(of: $0) }
+                    let item = kept.flatMap { ExternalItem.classify($0, isDirectory: false) }
+                    found.add(item)
+                    if item == nil, let url { found.ignore(url.lastPathComponent) }
+                    group.leave()
+                }
+                continue
+            }
+            #endif
             if p.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier)
                 || p.hasItemConformingToTypeIdentifier(UTType.url.identifier) {
                 group.enter()
@@ -418,6 +436,29 @@ struct ExternalDropTarget: ViewModifier {
         }
     }
 
+    #if os(iOS)
+    /// The provider's video, .torrent or subtitle type, if it carries a file Bluebox opens.
+    private static func fileType(of p: NSItemProvider) -> UTType? {
+        var accepted = OpenFilesImporter.contentTypes.filter { $0 != .folder }
+        accepted += ExternalItem.subtitleExtensions.compactMap { UTType(filenameExtension: $0) }
+        return p.registeredTypeIdentifiers.lazy.compactMap { UTType($0) }
+            .first { t in accepted.contains { t.conforms(to: $0) } }
+    }
+
+    /// A dropped file's own copy, which the system deletes once the drop is handled: ours, in the temporary folder.
+    private static func keepCopy(of url: URL) -> URL? {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("Dropped/\(UUID().uuidString)", isDirectory: true)
+        let dest = folder.appendingPathComponent(url.lastPathComponent)
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try FileManager.default.copyItem(at: url, to: dest)
+            return dest
+        } catch {
+            return nil
+        }
+    }
+    #endif
+
     private final class Found: @unchecked Sendable {
         private let lock = NSLock()
         private var list: [ExternalItem] = []
@@ -431,4 +472,3 @@ struct ExternalDropTarget: ViewModifier {
         var ignored: [String] { lock.withLock { skipped } }
     }
 }
-#endif

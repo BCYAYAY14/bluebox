@@ -114,7 +114,8 @@ extension AppModel {
 
     /// Cancels or deletes several downloads at once (a season), with one
     /// Undo that brings them all back and restarts the ones that were running.
-    func deleteDownloadsWithUndo(_ records: [DownloadRecord], title: String) {
+    /// `message` replaces "Show · 3 episodes" when they aren't one show's (Clear Failed).
+    func deleteDownloadsWithUndo(_ records: [DownloadRecord], title: String, message: String? = nil) {
         guard !records.isEmpty else { return }
         if records.count == 1 { deleteDownloadWithUndo(records[0]); return }
         let pending = PendingDownloadDeletes.shared
@@ -125,7 +126,7 @@ extension AppModel {
             self?.deleteDownloads(records.filter { still.contains($0.id) })
         }
         let name = records[0].title
-        showToast(AppToast(title, message: "\(name) · \(records.count) episodes", actionTitle: "Undo") { [weak self] in
+        showToast(AppToast(title, message: message ?? "\(name) · \(records.count) episodes", actionTitle: "Undo") { [weak self] in
             guard let self else { return }
             let back = pending.undo(records.map(\.id))
             let restart = running.filter(back.contains)

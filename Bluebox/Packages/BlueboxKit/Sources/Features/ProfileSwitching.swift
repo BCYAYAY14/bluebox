@@ -46,15 +46,15 @@ final class ProfileSwitchFlight {
             await Task.yield()  // draw it at the tile first
             withAnimation(Self.animation) { self.landed = true }
             try? await Task.sleep(for: .seconds(Self.duration))
-            withAnimation(.easeOut(duration: 0.12)) { self.flight = nil }
+            withAnimation(Motion.disappear) { self.flight = nil }
         }
     }
 
     /// Home fades out briefly while the new profile's library loads, then back in.
     func rebuild(reduceMotion: Bool, _ work: @escaping @MainActor () async -> Void) async {
-        withAnimation(.easeOut(duration: reduceMotion ? 0.15 : 0.12)) { contentHidden = true }
+        withAnimation(Motion.disappear) { contentHidden = true }
         await work()
-        withAnimation(reduceMotion ? .easeInOut(duration: 0.25) : Self.animation) { contentHidden = false }
+        withAnimation(reduceMotion ? Motion.standard(reduceMotion) : Self.animation) { contentHidden = false }
     }
 }
 
@@ -127,8 +127,9 @@ struct ProfilePINEntry: View {
 
     let profile: Profile
     var mode: Mode = .unlock
-    /// Unlock: the PIN was right. Set: the new PIN, confirmed.
-    let done: (String) -> Void
+    /// Unlock: the PIN was right. Set: the new PIN, confirmed. Throwing
+    /// (saving the PIN failed) keeps the pad up: it shakes, clears and says so.
+    let done: (String) throws -> Void
     let cancel: () -> Void
 
     @Environment(AppModel.self) private var app
@@ -153,11 +154,18 @@ struct ProfilePINEntry: View {
             ProfileBadge(symbol: profile.symbol, color: profile.color, size: 84)
             Text(ui: title)
                 .font(.title2.weight(.bold))
+                .contentTransition(.opacity)
                 .padding(.top, Spacing.l)
                 .accessibilityAddTraits(.isHeader)
+            // Two lines kept free, so a long error doesn't push the boxes and keypad down.
             Text(ui: message ?? subtitle)
                 .font(.subheadline)
                 .foregroundStyle(message == nil ? Palette.textSecondary : Palette.destructive)
+                .multilineTextAlignment(.center)
+                .lineLimit(2, reservesSpace: true)
+                .contentTransition(.opacity)
+                .animation(Motion.appear, value: message)
+                .padding(.horizontal, Spacing.l)
                 .padding(.top, Spacing.xs)
                 .accessibilityIdentifier("pinMessage")
             boxes
@@ -220,9 +228,13 @@ struct ProfilePINEntry: View {
                     .frame(width: 52, height: 62)
                     .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
                         .strokeBorder(current ? Color.white : Color.white.opacity(0.15), lineWidth: current ? 2 : 1))
-                    .overlay(Circle().fill(.white).frame(width: 12, height: 12).opacity(filled ? 1 : 0))
+                    .overlay(Circle().fill(.white).frame(width: 12, height: 12)
+                        .scaleEffect(filled || reduceMotion ? 1 : 0.5)
+                        .opacity(filled ? 1 : 0))
             }
         }
+        // Dots grow in and the outline moves to the next box, rather than jumping.
+        .animation(Motion.snappy(reduceMotion), value: digits.count)
         .accessibilityElement()
         .accessibilityLabel("PIN")
         .accessibilityValue("\(digits.count) of 4 digits entered")
@@ -261,7 +273,8 @@ struct ProfilePINEntry: View {
 
     private func type(_ c: Character) {
         if let until = Lockout.shared.lockedUntil[profile.id], until > .now {
-            message = "Too many tries. Wait \(Int(until.timeIntervalSinceNow.rounded(.up))) seconds."
+            // Shakes too, so a key pressed during the wait visibly did nothing.
+            reject("Too many tries. Wait \(Int(until.timeIntervalSinceNow.rounded(.up))) seconds.")
             return
         }
         guard digits.count < ProfileLockStore.pinLength else { return }
@@ -269,7 +282,17 @@ struct ProfilePINEntry: View {
         if digits.count == ProfileLockStore.pinLength { finish() }
     }
 
-    private func backspace() { if !digits.isEmpty { digits.removeLast() } }
+    /// Four digits are being checked (or the first PIN is about to be asked
+    /// again), so they stay as typed.
+    private func backspace() { if !digits.isEmpty, digits.count < ProfileLockStore.pinLength { digits.removeLast() } }
+
+    private func complete(_ pin: String) {
+        do {
+            try done(pin)
+        } catch {
+            reject("The PIN couldn\u{2019}t be saved. Try again.")
+        }
+    }
 
     private func finish() {
         let pin = digits
@@ -278,7 +301,7 @@ struct ProfilePINEntry: View {
             if mode == .unlock ? app.verifyPIN(pin, for: profile.id) : app.unlockSettings(pin: pin) {
                 Lockout.shared.failures[profile.id] = 0
                 Lockout.shared.lockedUntil[profile.id] = nil
-                done(pin)
+                complete(pin)
             } else {
                 let count = (Lockout.shared.failures[profile.id] ?? 0) + 1
                 if count >= 5 {
@@ -292,18 +315,30 @@ struct ProfilePINEntry: View {
             }
         case .set:
             if let first = firstEntry {
-                if first == pin { done(pin) } else { firstEntry = nil; reject("Those didn\u{2019}t match. Try again.") }
+                if first == pin {
+                    complete(pin)
+                } else {
+                    withAnimation(Motion.standard(reduceMotion)) { firstEntry = nil }
+                    reject("Those didn\u{2019}t match. Try again.")
+                }
             } else {
-                firstEntry = pin
-                message = nil
-                digits = ""
+                // The fourth dot shows for a moment before the boxes clear for
+                // the second entry, so it's clear the first one was taken.
+                Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(200))
+                    withAnimation(Motion.standard(reduceMotion)) {
+                        firstEntry = pin
+                        message = nil
+                        digits = ""
+                    }
+                }
             }
         }
     }
 
     private func reject(_ text: String) {
         message = text
-        withAnimation(.linear(duration: 0.3)) { shake += 1 }
+        withAnimation(Motion.shake(reduceMotion)) { shake += 1 }
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(250))
             digits = ""
@@ -331,7 +366,7 @@ struct ProfilePINEntry: View {
                 guard ok else { return }
                 // Settings: opens it, and the PIN stays.
                 if settings { app.unlockSettingsAsDeviceOwner() } else { try? app.setPIN(nil, for: id) }
-                done("")
+                complete("")
             } catch {
                 message = "The PIN is still on."
             }

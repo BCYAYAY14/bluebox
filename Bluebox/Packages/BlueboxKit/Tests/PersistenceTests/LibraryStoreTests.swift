@@ -166,6 +166,36 @@ import TestingSupport
         #expect(try await store.title(for: batch.last!.key)?.name == batch.last!.name)
     }
 
+    /// Many cached titles in one read, across more than one predicate; missing keys are left out.
+    @Test func readsTitlesInABatch() async throws {
+        let store = try LibraryStore.make(inMemory: true)
+        let batch = (1...(LibraryStore.predicateChunk + 20)).map { Title(key: .movie(tmdbID: $0), kind: .movie, name: "Film \($0)") }
+        try await store.store(batch)
+        let missing = MediaKey.movie(tmdbID: 99_999)
+        let found = try await store.titles(for: batch.map(\.key) + [missing, batch[0].key])
+        #expect(found.count == batch.count)
+        #expect(found[batch.last!.key]?.name == batch.last!.name)
+        #expect(found[missing] == nil)
+        #expect(try await store.titles(for: []).isEmpty)
+    }
+
+    /// A first Trakt sync adds many titles to My List at once.
+    @Test func watchlistsABatch() async throws {
+        let store = try LibraryStore.make(inMemory: true)
+        let first = Title(key: .movie(tmdbID: 1), kind: .movie, name: "One")
+        try await store.setWatchlisted(first, true)
+        let added = (1...5).map { Title(key: .movie(tmdbID: $0), kind: .movie, name: "Film \($0)") }
+        try await store.setWatchlisted(added, true)
+        let list = try await store.watchlist()
+        #expect(Set(list.map(\.key)) == Set(added.map(\.key)))
+        // Already on the list: its entry is left alone, but the cache takes the newer title.
+        #expect(list.first { $0.key == first.key }?.name == "One")
+        #expect(try await store.title(for: first.key)?.name == "Film 1")
+        #expect(try await store.pendingWatchlistUploads().count == 5)
+        try await store.setWatchlisted(Array(added.prefix(2)), false)
+        #expect(try await store.watchlist().count == 3)
+    }
+
     @Test func pruningKeepsTitlesTheLibraryRefersTo() async throws {
         let store = try LibraryStore.make(inMemory: true)
         let onMyList = Title(key: .movie(tmdbID: 10), kind: .movie, name: "My List")

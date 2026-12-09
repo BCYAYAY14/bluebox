@@ -53,6 +53,8 @@ public final class RemoteFocus {
         /// scroll costs nothing per item while no remote is in use. nil when
         /// it isn't in a window (or has no size); tests give `frame` instead.
         var locate: (@MainActor () -> CGRect?)? = nil
+        /// How its view draws its ring, told only when that changes (`syncLooks`). nil in tests.
+        var look: RemoteFocusLook? = nil
         var select: @MainActor () -> Void
     }
 
@@ -90,23 +92,23 @@ public final class RemoteFocus {
     }
 
     /// The highlighted marked view (each instance, since one title can sit in several rows).
-    public private(set) var focused: UUID?
+    public private(set) var focused: UUID? { didSet { if focused != oldValue { syncLooks() } } }
     /// The highlighted element, when it isn't a marked view.
     private(set) var element: Element?
     /// The layer in reach: the topmost sheet's, or 0 for the window.
-    private(set) var topLayer = 0
+    private(set) var topLayer = 0 { didSet { if topLayer != oldValue { syncLooks() } } }
     /// The ring is showing.
-    public private(set) var visible = false
+    public private(set) var visible = false { didSet { if visible != oldValue { syncLooks() } } }
     /// No remote input for `fadeAfter`: the ring is a faint outline.
-    public private(set) var dimmed = false
+    public private(set) var dimmed = false { didSet { if dimmed != oldValue { syncLooks() } } }
     /// The pad moves a pointer instead of the highlight (`setPointer`).
     public private(set) var pointerMode = false
     /// Where the pointer is, in the window's coordinates.
     public private(set) var pointer: CGPoint?
     /// Who's driving: "Brian's iPhone".
-    public private(set) var driver = ""
+    public private(set) var driver = "" { didSet { if driver != oldValue { syncLooks() } } }
     /// The player or the loading screen covers the window (`setCovered`): no ring or pointer is drawn over it.
-    public private(set) var covered = false
+    public private(set) var covered = false { didSet { if covered != oldValue { syncLooks() } } }
     /// Moves that hit the end of a row: the phone bumps when it goes up.
     private(set) var bumps = 0
     /// The ring went because someone used the Mac itself (`hide`), not because
@@ -176,17 +178,34 @@ public final class RemoteFocus {
         let old = targets[instance]
         targets[instance] = target
         if old?.layer != target.layer { refreshTopLayer() }
+        if instance == focused || instance == lit { syncLooks() }
         // What the phone shows changed (Play became Resume).
         if instance == focused, old?.label != target.label { onChange?() }
     }
 
     func unregister(_ instance: UUID) {
-        guard targets.removeValue(forKey: instance) != nil else { return }
+        guard let gone = targets.removeValue(forKey: instance) else { return }
+        // Its view may stay on screen (another tab): it mustn't keep a ring.
+        gone.look?.set(on: false, bold: false, driver: driver)
         refreshTopLayer()
         if focused == instance { focused = nil; pageChanged(); onChange?() }
+        if lit == instance { syncLooks() }
     }
 
     func isFocused(_ instance: UUID) -> Bool { visible && !covered && focused == instance && targets[instance]?.layer == topLayer }
+
+    /// The item whose view draws the ring now.
+    @ObservationIgnored private var lit: UUID?
+
+    /// Tells the item that gained or lost the ring, and no other: each item's
+    /// view watches only its own look, so a focus move or the player opening
+    /// redraws one or two cards, not every card built.
+    private func syncLooks() {
+        let now = focused.flatMap { isFocused($0) ? $0 : nil }
+        if let was = lit, was != now { targets[was]?.look?.set(on: false, bold: false, driver: driver) }
+        lit = now
+        if let now { targets[now]?.look?.set(on: true, bold: !dimmed, driver: driver) }
+    }
 
     /// The player or the loading screen came over the window, or went: the
     /// ring and pointer stand aside meanwhile, rather than being left drawn
@@ -939,6 +958,24 @@ private struct RemoteModal: ViewModifier {
     #endif
 }
 
+/// One marked item's ring, as `RemoteFocus` last told it (`syncLooks`). Each
+/// item's view observes its own, so only the items gaining or losing the
+/// ring redraw, not every one built.
+@MainActor @Observable final class RemoteFocusLook {
+    private(set) var on = false
+    /// On and not dimmed: the full ring and the driver's name.
+    private(set) var bold = false
+    private(set) var driver = ""
+
+    /// Writes only what changed: an unchanged write would still redraw the item.
+    func set(on: Bool, bold: Bool, driver: String) {
+        if self.on != on { self.on = on }
+        if self.bold != bold { self.bold = bold }
+        // The name shows only on the bold ring: kept as it was otherwise, so it doesn't change as the ring goes.
+        if bold, self.driver != driver { self.driver = driver }
+    }
+}
+
 extension EnvironmentValues {
     /// The row a marked item sits in (`remoteSection`).
     @Entry var remoteSection: String? = nil
@@ -960,13 +997,17 @@ private struct RemoteFocusable: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var instance = UUID()
     @State private var box = TargetBox()
+    @State private var look = RemoteFocusLook()
 
     func body(content: Content) -> some View {
         #if os(macOS)
         let focus = app.remoteFocus
-        let on = focus.isFocused(instance)
+        // Its own look, not the remote's whole state: a focus move elsewhere leaves this body alone.
+        let on = look.on
         // After a while without input the ring dims to an outline (question 1): still there, quieter.
-        let bold = on && !focus.dimmed
+        let bold = look.bold
+        // With remote control off nothing can reach it: no view to find it by, nothing registered.
+        let reachable = app.featureSwitches.allowRemoteControl
         let _ = (box.select = select)  // the press does what the view does now
         content
             .scaleEffect(bold && !reduceMotion ? 1.04 : 1)
@@ -981,7 +1022,7 @@ private struct RemoteFocusable: ViewModifier {
             }
             .overlay(alignment: .topLeading) {
                 if bold {
-                    Label(focus.driver, systemImage: "iphone")
+                    Label(look.driver, systemImage: "iphone")
                         .font(.caption2.weight(.bold))
                         .foregroundStyle(.white)
                         .padding(.horizontal, 6).padding(.vertical, 2)
@@ -997,8 +1038,9 @@ private struct RemoteFocusable: ViewModifier {
             // Its view is also where the remote finds it: no frame is tracked
             // as the page scrolls (that was work per poster per frame, remote
             // or no remote); a look asks the view where it is then.
-            .background(ScrollIntoView(active: on, box: box))
+            .background { if reachable { ScrollIntoView(active: on, box: box) } }
             .onAppear { register() }
+            .onChange(of: reachable) { register() }
             .onChange(of: isTabVisible) { register() }
             .onChange(of: isTopPage) { register() }
             .onChange(of: id) { register() }
@@ -1016,9 +1058,11 @@ private struct RemoteFocusable: ViewModifier {
     private func register() {
         #if os(macOS)
         // A page pushed over this one, or another tab, hides it from the remote.
-        guard isTabVisible, isTopPage else { app.remoteFocus.unregister(instance); return }
+        // So does remote control being off (Privacy & Features).
+        guard isTabVisible, isTopPage, app.featureSwitches.allowRemoteControl else { app.remoteFocus.unregister(instance); return }
         app.remoteFocus.register(instance, .init(id: id, label: label, frame: .zero, layer: layer, kind: kind, image: image,
-                                                 section: section, locate: { [box] in box.frame() }, select: { [box] in box.select() }))
+                                                 section: section, locate: { [box] in box.frame() }, look: look,
+                                                 select: { [box] in box.select() }))
         #endif
     }
 }
@@ -1040,7 +1084,10 @@ private struct ScrollIntoView: NSViewRepresentable {
         box.view = view
         guard active, !context.coordinator.wasActive else { context.coordinator.wasActive = active; return }
         context.coordinator.wasActive = true
-        DispatchQueue.main.async { _ = view.scrollToVisible(view.bounds.insetBy(dx: -40, dy: -40)) }
+        // A backstop for when the remote's own scroll didn't run: after its glide
+        // (220 ms) and with its margins, so it finds the item shown and stays
+        // still, instead of a second hop (or a jump in the middle of the glide).
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { _ = view.scrollToVisible(view.bounds.insetBy(dx: -24, dy: -40)) }
     }
 
     func makeCoordinator() -> Coordinator { Coordinator() }

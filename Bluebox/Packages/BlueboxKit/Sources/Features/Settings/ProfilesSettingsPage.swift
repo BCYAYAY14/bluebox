@@ -131,6 +131,7 @@ private struct ProfileDeleteMenu: ViewModifier {
 struct ProfileEditorPage: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
     #endif
@@ -179,6 +180,9 @@ struct ProfileEditorPage: View {
                 editor
             }
         }
+        // The right PIN fades the pad into the editor instead of cutting to it.
+        .animation(Motion.standard(reduceMotion), value: unlocked)
+        .animation(Motion.standard(reduceMotion), value: app.settingsNeedsPIN)
         .background(Palette.background.ignoresSafeArea())
         .foregroundStyle(Palette.textPrimary)
         .navigationTitle(isNew ? "Add Profile" : "Edit Profile")
@@ -242,7 +246,7 @@ struct ProfileEditorPage: View {
                     }
                 }
                 .frame(maxWidth: .infinity)
-                .animation(.smooth(duration: 0.2), value: color)
+                .animation(Motion.standard(reduceMotion), value: color)
                 .accessibilityIdentifier("editorAvatar")
             let columns = Array(repeating: GridItem(.flexible(), spacing: 6), count: wide ? 4 : 8)
             LazyVGrid(columns: columns, spacing: 6) {
@@ -263,6 +267,7 @@ struct ProfileEditorPage: View {
                     .accessibilityAddTraits(s == symbol ? .isSelected : [])
                 }
             }
+            .animation(Motion.snappy(reduceMotion), value: symbol)
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Symbol")
             let swatchColumns = Array(repeating: GridItem(.flexible(), spacing: 6), count: 8)
@@ -281,6 +286,7 @@ struct ProfileEditorPage: View {
                     .accessibilityAddTraits(i == color ? .isSelected : [])
                 }
             }
+            .animation(Motion.snappy(reduceMotion), value: color)
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Colour")
         }
@@ -313,7 +319,8 @@ struct ProfileEditorPage: View {
             }
             hairline
             row {
-                Toggle("Kids Profile", isOn: $isKids)
+                // Animated, so Allow Unrated Titles and the footer below ease in and reflow.
+                Toggle("Kids Profile", isOn: $isKids.animation(Motion.standard(reduceMotion)))
                     .onChange(of: isKids) { saveIfExisting() }
                     .accessibilityIdentifier("kidsToggle")
             }
@@ -322,13 +329,18 @@ struct ProfileEditorPage: View {
                 hairline
                 row {
                     Toggle("Allow Unrated Titles", isOn: Binding(get: { allowsUnrated ?? !isKids },
-                                                                 set: { allowsUnrated = $0; saveIfExisting() }))
+                                                                 set: { on in
+                                                                     withAnimation(Motion.standard(reduceMotion)) { allowsUnrated = on }
+                                                                     saveIfExisting()
+                                                                 }))
                         .accessibilityIdentifier("allowUnratedToggle")
                 }
                 .settingsRow("Allow Unrated Titles")
+                .transition(.opacity)
             }
             Text(maturityFooter)
                 .font(.footnote).foregroundStyle(Palette.textSecondary)
+                .contentTransition(.opacity)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.bottom, Spacing.s)
             if let profile {
@@ -382,7 +394,10 @@ struct ProfileEditorPage: View {
             ForEach(MaturityRating.ordered) { m in
                 let allowed = !isKids || m <= .age7
                 let on = (isKids ? min(maturity, .age7) : maturity) == m
-                Button { maturity = m; saveIfExisting() } label: {
+                Button {
+                    withAnimation(Motion.standard(reduceMotion)) { maturity = m }
+                    saveIfExisting()
+                } label: {
                     Text(m.title)
                         .font(.footnote.weight(.semibold))
                         .padding(.horizontal, 9).padding(.vertical, 5)
@@ -398,6 +413,9 @@ struct ProfileEditorPage: View {
                 .accessibilityIdentifier("maturity.\(m.title)")
             }
         }
+        // The chosen chip fills quickly; the rows below reflow on the slower curve.
+        .animation(Motion.snappy(reduceMotion), value: maturity)
+        .animation(Motion.snappy(reduceMotion), value: isKids)
     }
 
     private var maturityFooter: String {
@@ -472,18 +490,14 @@ struct ProfileLockPage: View {
     @Environment(\.dismiss) private var dismiss
     let profile: Profile
     @State private var choosing = false
-    @State private var error: String?
 
     var body: some View {
         Group {
             if choosing || !app.isLocked(profile.id) {
+                // A save that fails throws back into the pad, which says so and asks again.
                 ProfilePINEntry(profile: profile, mode: .set, done: { pin in
-                    do {
-                        try app.setPIN(pin, for: profile.id)
-                        dismiss()
-                    } catch {
-                        self.error = error.localizedDescription
-                    }
+                    try app.setPIN(pin, for: profile.id)
+                    dismiss()
                 }, cancel: { if app.isLocked(profile.id) { choosing = false } else { dismiss() } })
             } else {
                 SettingsForm(title: "Profile Lock") {
@@ -496,11 +510,7 @@ struct ProfileLockPage: View {
                         }
                         .accessibilityIdentifier("removePIN")
                     } footer: {
-                        if let error {
-                            Text(error)
-                        } else {
-                            Text("Opening \(profile.name) on this device asks for this PIN. It's kept in the Keychain.")
-                        }
+                        Text("Opening \(profile.name) on this device asks for this PIN. It's kept in the Keychain.")
                     }
                 }
             }

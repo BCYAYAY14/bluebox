@@ -16,6 +16,12 @@ extension Motion {
     /// Progress filling: linear, so a bar never springs past its value.
     public static let progress = Animation.linear(duration: 0.25)
 
+    /// A wrong entry's shake (a PIN that isn't right): linear, so every swing
+    /// moves at the same speed. None under Reduce Motion; the message says it.
+    public static func shake(_ reduceMotion: Bool) -> Animation? {
+        reduceMotion ? nil : .linear(duration: 0.3)
+    }
+
     /// A menu, popover or small card opening over the page: quick, so it
     /// never makes anyone wait, with the snappy spring's slight settle.
     public static func popover(_ reduceMotion: Bool) -> Animation {

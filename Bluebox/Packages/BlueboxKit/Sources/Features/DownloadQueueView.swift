@@ -47,6 +47,9 @@ struct DownloadQueueView: View {
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
         #if os(iOS)
+        // Always editing, so the reorder handles show: a hold on a row opens
+        // its menu, which would otherwise take the drag's long press. The
+        // handle is the system's; rows draw none of their own on iPhone.
         .environment(\.editMode, .constant(.active))
         #endif
         .animation(Motion.standard(reduceMotion), value: ids)
@@ -67,7 +70,10 @@ struct DownloadQueueView: View {
         HStack(spacing: Spacing.m) {
             if anyFailed {
                 Button("Clear Failed") {
-                    for r in app.downloads.queue() where r.isFailed { app.deleteDownload(r) }
+                    // One toast with Undo for the lot, like any other delete: nothing to confirm first.
+                    let failed = app.downloads.queue().filter { $0.isFailed && !PendingDownloadDeletes.shared.contains($0.id) }
+                    app.deleteDownloadsWithUndo(failed, title: "Failed downloads cleared",
+                                                message: failed.count == 1 ? nil : "\(failed.count) downloads")
                 }
                 .buttonStyle(PressableStyle())
                 .font(.subheadline.weight(.semibold))
@@ -114,6 +120,7 @@ struct DownloadQueueRow: View {
     @Environment(AppModel.self) private var app
     let id: String
     @State private var menuOpen = false
+    @State private var hovering = false
 
     var body: some View {
         let _ = app.downloadsRevision
@@ -168,6 +175,8 @@ struct DownloadQueueRow: View {
                         .lineLimit(1)
                     Text(m.progressLine).font(.caption.monospacedDigit()).foregroundStyle(Palette.textSecondary)
                         .contentTransition(.numericText())
+                        // Ticks carry no animation of their own: this rolls the amount, speed and time left.
+                        .animation(Motion.progress, value: m.progressLine)
                         .lineLimit(1)
                     // A failure's reason is the one thing worth reading in full, so it wraps.
                     Text(m.sourceLine).font(.caption)
@@ -176,15 +185,26 @@ struct DownloadQueueRow: View {
                         .fixedSize(horizontal: false, vertical: m.record.isFailed)
                     bar(m).padding(.top, 5)
                 }
+                #if !os(iOS)
+                // A hint that rows drag. The iPhone's list draws its own reorder handle in edit mode.
                 Image(systemName: "line.3.horizontal")
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(Palette.textTertiary)
                     .padding(.top, Spacing.s)
                     .accessibilityHidden(true)
+                #endif
+            }
+            .background {
+                // A subtle highlight under the pointer (Mac, iPad), a little wider than the row's content.
+                RoundedRectangle(cornerRadius: Radius.control, style: .continuous)
+                    .fill(hovering ? Palette.surface : .clear)
+                    .padding(-Spacing.xs)
             }
             .contentShape(Rectangle())
         }
         .buttonStyle(PressableStyle())
+        .onHover { hovering = $0 }
+        .animation(Motion.hover, value: hovering)
     }
 
     private func bar(_ m: DownloadQueueRowModel) -> some View {

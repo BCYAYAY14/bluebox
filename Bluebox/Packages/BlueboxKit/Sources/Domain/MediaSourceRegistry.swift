@@ -59,6 +59,24 @@ public actor MediaSourceRegistry {
     /// in `failures` as timed out, so an offline Plex or a cold library
     /// doesn't hold up Play for the others.
     public func availability(for key: MediaKey) async -> Availability {
+        await availability(for: key, prefetch: true)
+    }
+
+    /// False while a lookup only wants to know whether a title plays (Home's
+    /// hero), so sources skip work done ahead of Play, such as the add-on
+    /// source's release search. Sources read it in `variants(for:)`.
+    @TaskLocal public static var prefetchesReleases = true
+
+    /// `availability(for:)`; with `prefetch` false, sources are asked not to
+    /// start looking releases up ahead of Play (`prefetchesReleases`).
+    public func availability(for key: MediaKey, prefetch: Bool) async -> Availability {
+        guard prefetch else {
+            return await Self.$prefetchesReleases.withValue(false) { await lookUp(key) }
+        }
+        return await lookUp(key)
+    }
+
+    private func lookUp(_ key: MediaKey) async -> Availability {
         let candidates = enabled(with: .play)
         var byIndex: [Int: [MediaVariant]] = [:]
         var failures: [SourceID: SourceError] = [:]
@@ -98,10 +116,14 @@ public actor MediaSourceRegistry {
                     let first = answered.withLock { was in defer { was = true }; return !was }
                     if first { done.resume(returning: result) }
                 }
-                Task { finish(await work.value) }
-                Task {
-                    try? await Task.sleep(for: .seconds(limit))
+                let deadline = Task {
+                    guard (try? await Task.sleep(for: .seconds(limit))) != nil else { return }
                     finish(.failure(.timedOut))
+                }
+                // An answer in time stops the deadline's timer rather than leaving it asleep.
+                Task {
+                    finish(await work.value)
+                    deadline.cancel()
                 }
             }
         } onCancel: { work.cancel() }

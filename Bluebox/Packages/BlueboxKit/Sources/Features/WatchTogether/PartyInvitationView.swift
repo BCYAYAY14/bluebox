@@ -31,6 +31,14 @@ struct PartyJoinScreen: View {
     @State private var color = 0
     @State private var joined = false
     @State private var inviteOpen = false
+    @FocusState private var nameFocused: Bool
+    /// Try Again: the card it was pressed on stays up, with a spinner, until
+    /// the new look at the room answers. Otherwise stopping the old look shows
+    /// the whole invitation for a moment, and then the same card again.
+    @State private var retrying: Problem?
+    /// The sign-in for Try Again is done; waiting on the room's first answer.
+    @State private var retrySignedIn = false
+    @State private var retryCount = 0
 
     private var wide: Bool {
         #if os(iOS)
@@ -67,6 +75,11 @@ struct PartyJoinScreen: View {
         }
         .animation(Motion.snappy(reduceMotion), value: joined)
         .animation(Motion.appear, value: invitation?.backdrop)
+        // A completed code bringing in the invitation, the warning under the
+        // boxes, and a problem card coming or going all move things, so they glide.
+        .animation(Motion.spatial(reduceMotion), value: invitation?.invite)
+        .animation(Motion.spatial(reduceMotion), value: showsServerWarning)
+        .animation(Motion.snappy(reduceMotion), value: problem?.headline)
         .background(Palette.background.ignoresSafeArea())
         .environment(\.colorScheme, .dark)
         .task {
@@ -76,6 +89,7 @@ struct PartyJoinScreen: View {
         }
         .task(id: title?.key) { await invitation?.titleChanged() }
         .onChange(of: typed) { _, code in codeChanged(code) }
+        .onChange(of: peek?.situation) { settleRetry() }
         // The player opened for the party (it was playing, or the host picked something): it takes over.
         .onChange(of: app.activePlayer != nil) { _, open in if open, joined { close() } }
         .onChange(of: party?.phase == .watching) { _, watching in if watching { close() } }
@@ -95,10 +109,13 @@ struct PartyJoinScreen: View {
             VStack(alignment: .leading, spacing: Spacing.m) {
                 if request.invite == nil { codeEntry.padding(.bottom, Spacing.l) }
                 if invitation != nil {
-                    headline
-                    statusLine
-                    joinAs.padding(.top, Spacing.xs)
-                    joinButton.frame(maxWidth: 300).padding(.top, Spacing.s)
+                    Group {
+                        headline
+                        statusLine
+                        joinAs.padding(.top, Spacing.xs)
+                        joinButton.frame(maxWidth: 300).padding(.top, Spacing.s)
+                    }
+                    .transition(Motion.nudge(from: .bottom, reduceMotion))
                 }
             }
             .frame(maxWidth: 440, alignment: .leading)
@@ -108,6 +125,7 @@ struct PartyJoinScreen: View {
                     copyLine
                 }
                 .frame(maxWidth: 320, alignment: .leading)
+                .transition(Motion.nudge(from: .bottom, reduceMotion))
             }
             Spacer(minLength: 0)
         }
@@ -126,11 +144,14 @@ struct PartyJoinScreen: View {
                         Color.clear.frame(height: 150)
                     }
                     if invitation != nil {
-                        headline
-                        statusLine
-                        peopleFaces.padding(.top, Spacing.xs)
-                        copyLine
-                        joinAs.padding(.top, Spacing.xs)
+                        Group {
+                            headline
+                            statusLine
+                            peopleFaces.padding(.top, Spacing.xs)
+                            copyLine
+                            joinAs.padding(.top, Spacing.xs)
+                        }
+                        .transition(Motion.nudge(from: .bottom, reduceMotion))
                     }
                 }
                 .padding(.horizontal, Spacing.l + 4)
@@ -209,13 +230,17 @@ struct PartyJoinScreen: View {
                 typed = invite.code.value
             }
             .padding(.top, Spacing.xs)
-            if TogetherJoinCode(typed) != nil, invitation == nil {
+            if showsServerWarning {
                 Text("A code works only with a Bluebox server set up in Settings › Account & Sync. Ask for the link instead.")
                     .font(.caption).foregroundStyle(Palette.warning)
                     .fixedSize(horizontal: false, vertical: true)
+                    .transition(Motion.nudge(from: .bottom, reduceMotion))
             }
         }
     }
+
+    /// A whole code, but no server here to look it up on.
+    private var showsServerWarning: Bool { TogetherJoinCode(typed) != nil && invitation == nil }
 
     private func codeChanged(_ code: String) {
         guard request.invite == nil else { return }
@@ -438,25 +463,32 @@ struct PartyJoinScreen: View {
                         .background(Palette.surface, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
                         .overlay(RoundedRectangle(cornerRadius: Radius.control, style: .continuous).strokeBorder(Palette.brandBright.opacity(0.8)))
                         .frame(maxWidth: 260)
+                        .focused($nameFocused)
+                        // Change was pressed to type a name, so the field is ready for it.
+                        .onAppear { nameFocused = true }
                         .onSubmit { if wide, canJoin { join() } }
                 }
-                HStack(spacing: 6) {
+                // Spaced so each swatch's larger target doesn't reach over its neighbour's.
+                HStack(spacing: 12) {
                     ForEach(Palette.profileColors.indices, id: \.self) { i in
                         Button { color = i } label: {
                             Circle().fill(Palette.profileColors[i]).frame(width: 16, height: 16)
                                 .overlay(Circle().strokeBorder(.white, lineWidth: color == i ? 2 : 0).padding(-3))
+                                .hitTarget(width: 16, height: 16, minimum: 28)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(PressableStyle(scale: 0.85))
                         .accessibilityLabel("Colour \(i + 1)")
                         .accessibilityAddTraits(color == i ? .isSelected : [])
                     }
                 }
                 .padding(.leading, 42)
+                .animation(Motion.snappy(reduceMotion), value: color)
                 HStack(spacing: Spacing.m) {
                     Text("Just for this party; your profile stays \(profile.name).")
                         .font(.caption).foregroundStyle(Palette.textSecondary)
                     Button("Use My Profile") {
-                        changingName = false; name = profile.name; color = profile.color
+                        withAnimation(Motion.snappy(reduceMotion)) { changingName = false }
+                        name = profile.name; color = profile.color
                     }
                     .buttonStyle(TextActionStyle())
                     .font(.caption.weight(.semibold))
@@ -467,7 +499,7 @@ struct PartyJoinScreen: View {
             HStack(spacing: Spacing.m) {
                 ProfileAvatar(symbol: profile.symbol, color: profile.color, size: 30)
                 Text("Joining as \(Text(verbatim: profile.name).bold())").font(.callout)
-                Button("Change") { changingName = true }
+                Button("Change") { withAnimation(Motion.snappy(reduceMotion)) { changingName = true } }
                     .buttonStyle(TextActionStyle())
                     .font(.callout.weight(.semibold))
             }
@@ -571,6 +603,7 @@ struct PartyJoinScreen: View {
     }
 
     private var problem: Problem? {
+        if let retrying { return retrying }
         let host = hostName ?? String(localized: "The host")
         if let why = app.partyJoinProblem {
             return Problem(headline: String(localized: "Couldn't join the party"), message: why, canRetry: true)
@@ -615,9 +648,16 @@ struct PartyJoinScreen: View {
             }
             VStack(spacing: Spacing.s) {
                 if p.canRetry {
-                    Button("Try Again") { retry() }
-                        .buttonStyle(PartyJoinButtonStyle())
-                        .keyboardShortcut(.defaultAction)
+                    Button { retry() } label: {
+                        if retrying != nil {
+                            ProgressView().controlSize(.small).tint(.white)
+                                .accessibilityLabel("Trying again")
+                        } else {
+                            Text("Try Again")
+                        }
+                    }
+                    .buttonStyle(PartyJoinButtonStyle())
+                    .keyboardShortcut(.defaultAction)
                 }
                 Button("Close") { close() }
                     .buttonStyle(SecondaryButtonStyle(fullWidth: true))
@@ -627,12 +667,31 @@ struct PartyJoinScreen: View {
     }
 
     private func retry() {
+        guard retrying == nil, let shown = problem else { return }
+        retrying = shown; retrySignedIn = false
+        retryCount += 1
+        let attempt = retryCount
         app.partyJoinProblem = nil
         if joined {
             joined = false
             Task { await app.leaveParty() }
         }
-        Task { await invitation?.retry() }
+        Task {
+            await invitation?.retry()
+            guard attempt == retryCount else { return }
+            retrySignedIn = true
+            settleRetry()
+            // A room that never answers gives up by itself (quiet or unreachable);
+            // this is only so the card can't wait forever.
+            try? await Task.sleep(for: .seconds(10))
+            if attempt == retryCount, retrying != nil { retrying = nil; retrySignedIn = false }
+        }
+    }
+
+    /// Lets the card go once the fresh look has an answer, or the sign-in failed and there's no look.
+    private func settleRetry() {
+        guard retrying != nil, retrySignedIn, invitation?.peek?.situation != .looking else { return }
+        retrying = nil; retrySignedIn = false
     }
 }
 
@@ -665,12 +724,16 @@ struct PartyCodeBoxes: View {
     @Binding var code: String
     let onInvite: (TogetherInvite) -> Void
     @State private var raw = ""
+    /// Kept at the end: the field's caret is invisible, and the boxes always
+    /// highlight the next empty one, so typing and Backspace work there.
+    @State private var selection: TextSelection?
     @FocusState private var focused: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ZStack {
             // The field takes the typing and pasting; the boxes draw it.
-            TextField("Party code", text: $raw)
+            TextField("Party code", text: $raw, selection: $selection)
                 .focused($focused)
                 .autocorrectionDisabled()
                 #if os(iOS)
@@ -698,26 +761,64 @@ struct PartyCodeBoxes: View {
         .onAppear { raw = code; focused = true }
         .onChange(of: raw) { _, typed in take(typed) }
         .onChange(of: code) { _, c in if c != raw { raw = c } }
+        .onChange(of: selection) { pinCaret() }
+        .animation(Motion.snappy(reduceMotion), value: code)
+        .animation(Motion.snappy(reduceMotion), value: focused)
     }
 
     private func box(_ i: Int) -> some View {
         let chars = Array(code)
         let current = focused && i == min(chars.count, TogetherJoinCode.length - 1)
-        return Text(verbatim: i < chars.count ? String(chars[i]) : "")
-            .font(.system(size: 22, weight: .heavy, design: .monospaced))
-            .frame(width: 36, height: 46)
-            .background(Palette.surface, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Radius.control, style: .continuous)
-                .strokeBorder(current ? Palette.brandBright : Color.white.opacity(0.18), lineWidth: current ? 2 : 1))
+        return ZStack {
+            if i < chars.count {
+                // Each letter pops into its box as it lands.
+                Text(verbatim: String(chars[i]))
+                    .id(chars[i])
+                    .transition(Motion.pop(reduceMotion, scale: 0.6))
+            }
+        }
+        .font(.system(size: 22, weight: .heavy, design: .monospaced))
+        .frame(width: 36, height: 46)
+        .background(Palette.surface, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: Radius.control, style: .continuous)
+            .strokeBorder(current ? Palette.brandBright : Color.white.opacity(0.18), lineWidth: current ? 2 : 1))
+    }
+
+    /// Arrow keys or a click would move the hidden caret into the middle of
+    /// the code, where the boxes can't show it; put it back at the end.
+    private func pinCaret() {
+        let end = TextSelection(insertionPoint: raw.endIndex)
+        if selection != end { selection = end }
     }
 
     private func take(_ typed: String) {
+        // The field being set to the code (below, or from outside): nothing to take.
+        guard typed != code else { return pinCaret() }
         if let invite = TogetherInvite(text: typed) {
             onInvite(invite)
+            // Set here too: a link to the code already shown doesn't change `code`, so its onChange wouldn't clear the link.
+            raw = invite.code.value
             return
         }
-        let cleaned = String(typed.uppercased().filter(TogetherJoinCode.alphabet.contains).prefix(TogetherJoinCode.length))
-        if cleaned != typed { raw = cleaned }
-        if cleaned != code { code = cleaned }
+        let cleaned = Self.clean(typed)
+        // Only adding at the end and deleting from the end count. If the caret
+        // still got into the middle, what was typed goes on the end and what
+        // was deleted comes off the end, matching what the boxes show.
+        var next = cleaned
+        if !cleaned.hasPrefix(code), !code.hasPrefix(cleaned) {
+            let head = zip(code, cleaned).prefix(while: { $0 == $1 }).count
+            let tail = zip(code.reversed(), cleaned.reversed()).prefix(while: { $0 == $1 }).count
+            let kept = min(tail, code.count - head, cleaned.count - head)
+            let removed = code.count - head - kept
+            let added = cleaned.dropFirst(head).dropLast(kept)
+            next = String((code.dropLast(removed) + added).prefix(TogetherJoinCode.length))
+        }
+        if next != typed { raw = next }
+        if next != code { code = next }
+        pinCaret()
+    }
+
+    private static func clean(_ text: String) -> String {
+        String(text.uppercased().filter(TogetherJoinCode.alphabet.contains).prefix(TogetherJoinCode.length))
     }
 }

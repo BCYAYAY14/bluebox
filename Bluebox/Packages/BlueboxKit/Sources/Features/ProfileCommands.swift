@@ -1,14 +1,15 @@
-#if os(macOS)
 import Domain
 import SwiftUI
 
-/// The Mac's Profiles menu: every profile with a check on the current one and
-/// ⌃⌘1–4 on the first four, then Who's Watching and Manage Profiles. The
-/// menu bar is where the shortcuts can be found (rule 20).
+/// The Profiles menu (Mac and the iPad's menu bar): every profile with a check
+/// on the current one and ⌃⌘1–4 on the first four, then Who's Watching and
+/// Manage Profiles. The menu bar is where the shortcuts can be found (rule 20).
 public struct ProfileCommands: Commands {
     let model: AppModel?
+    #if os(macOS)
     @Environment(\.openSettings) private var openSettings
     @AppStorage("bluebox.settingsPage") private var settingsPage: SettingsPage = .account
+    #endif
 
     public init(model: AppModel?) { self.model = model }
 
@@ -30,20 +31,23 @@ public struct ProfileCommands: Commands {
                 Divider()
                 Button("Who's Watching?") { model.profilePickerRequest += 1 }
                     .disabled(profiles.count < 2)
-                Button("Manage Profiles…") {
-                    settingsPage = .profiles
-                    openSettings()
-                }
+                Button("Manage Profiles…") { open(.profiles, model) }
                 if model.featureSwitches.statistics {
-                    Button("My Bluebox…") {
-                        settingsPage = .statistics
-                        openSettings()
-                    }
+                    Button("My Bluebox…") { open(.statistics, model) }
                 }
             } else {
                 Button("Who's Watching?") {}.disabled(true)
             }
         }
     }
+
+    /// Mac: the Settings window at the page. iPad: the Settings sheet (RootView).
+    private func open(_ page: SettingsPage, _ model: AppModel) {
+        #if os(macOS)
+        settingsPage = page
+        openSettings()
+        #else
+        model.settingsOpenRequest = SettingsOpenRequest(page: page)
+        #endif
+    }
 }
-#endif

@@ -290,15 +290,15 @@ struct PictureSettingsPage: View {
             SettingsVideoPreview(picture: settings.pictureDefaults) { _ in EmptyView() }
         } content: {
             Section {
-                SettingsSlider("Brightness", value: $settings.pictureDefaults.brightness, in: -0.5...0.5) {
+                SettingsSlider("Brightness", value: $settings.pictureDefaults.brightness, in: -0.5...0.5, defaultValue: PictureDefaults().brightness) {
                     String(format: "%+.0f", $0 * 100)
                 }
                 .settingsRow("Brightness")
-                SettingsSlider("Contrast", value: $settings.pictureDefaults.contrast, in: 0.5...1.5) {
+                SettingsSlider("Contrast", value: $settings.pictureDefaults.contrast, in: 0.5...1.5, defaultValue: PictureDefaults().contrast) {
                     "\(Int(($0 * 100).rounded()))%"
                 }
                 .settingsRow("Contrast")
-                SettingsSlider("Saturation", value: $settings.pictureDefaults.saturation, in: 0...2) {
+                SettingsSlider("Saturation", value: $settings.pictureDefaults.saturation, in: 0...2, defaultValue: PictureDefaults().saturation) {
                     "\(Int(($0 * 100).rounded()))%"
                 }
                 .settingsRow("Saturation")

@@ -67,6 +67,7 @@ struct AccountStep<Links: View>: View {
     var active = false
     var steps: AccountSubSteps? = nil
     @ViewBuilder let links: Links
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: Spacing.l) {
@@ -79,6 +80,7 @@ struct AccountStep<Links: View>: View {
                     Text("\(number)").font(.title2.weight(.heavy)).monospacedDigit()
                 }
             }
+            .transition(Motion.pop(reduceMotion))
             .foregroundStyle(done ? Palette.brand : Palette.textTertiary)
             .frame(width: 22, alignment: .leading)
             .accessibilityHidden(true)

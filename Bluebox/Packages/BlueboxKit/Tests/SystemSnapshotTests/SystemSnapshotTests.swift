@@ -87,6 +87,22 @@ struct SystemLinkTests {
         #expect(store.read() == nil)
     }
 
+    /// The widgets draw in the theme colour the snapshot carries; one written
+    /// before it did reads with no colour (the widgets keep Bluebox blue).
+    @Test func carriesTheThemeColour() throws {
+        defer { store.removeAll() }
+        var snapshot = LibrarySnapshot()
+        snapshot.accent = [0.94, 0.26, 0.27]
+        try store.write(snapshot)
+        #expect(store.read()?.accent == [0.94, 0.26, 0.27])
+        #expect(store.modificationDate != nil)
+
+        try Data(#"{"version":1,"generatedAt":"2027-01-15T08:00:00Z","continueWatching":[],"upNext":[],"myList":[]}"#.utf8)
+            .write(to: store.fileURL)
+        let old = try #require(store.read())
+        #expect(old.accent == nil)
+    }
+
     /// Spotlight gets exactly the rows and downloads, each link once, so what
     /// leaves them leaves Spotlight; the result's identifier is its link.
     @Test func spotlightSet() {

@@ -21,16 +21,31 @@ import WidgetKit
 public final class SystemSurfaces {
     var isEnabled = false
     var pending: Task<Void, Never>?
+    /// Nothing is rebuilt before this: at launch Home's own reads of the
+    /// library come first, and the widgets' copy can wait a few seconds.
+    var quietUntil: ContinuousClock.Instant?
     /// Called after each snapshot is written (the app refreshes Siri's title list).
     public var onSnapshotWritten: (@MainActor () -> Void)?
     /// Changes come in bursts (a sync, a profile switch): wait for them to settle.
     static let settle: Duration = .seconds(2)
+    /// How long after launch the first rebuild waits.
+    static let launchDelay: Duration = .seconds(10)
+    /// What Spotlight was last given (`SpotlightRecord`), so a refresh only
+    /// sends the difference.
+    nonisolated static let spotlightRecordKey = "systemSurfaces.spotlightIndexed"
     /// Poster thumbnails for the widgets: the first few of each row, this wide in pixels.
     static let thumbnailCount = 6
     static let thumbnailWidth = 240
     nonisolated static let spotlightDomain = "app.bluebox.library"
 
     init() {}
+}
+
+/// The items last sent to Spotlight, each with a fingerprint of what it
+/// showed, and when the whole domain was last replaced.
+struct SpotlightRecord: Codable {
+    var replacedAt: Date
+    var items: [String: String]
 }
 
 /// A tab to show, from a link (My List, Search with its query).
@@ -46,14 +61,18 @@ extension AppModel {
     public func startSystemSurfaces(onSnapshotWritten: (@MainActor () -> Void)? = nil) {
         system.onSnapshotWritten = onSnapshotWritten
         system.isEnabled = true
+        system.quietUntil = ContinuousClock.now + SystemSurfaces.launchDelay
         scheduleSystemRefresh(after: .zero)
     }
 
     func scheduleSystemRefresh(after delay: Duration = SystemSurfaces.settle) {
         guard system.isEnabled else { return }
         system.pending?.cancel()
+        // A change during the launch's quiet spell waits for its end too.
+        let quiet = system.quietUntil.map { ContinuousClock.now.duration(to: $0) } ?? .zero
+        let wait = max(delay, quiet)
         system.pending = Task { [weak self] in
-            try? await Task.sleep(for: delay)
+            try? await Task.sleep(for: wait)
             guard !Task.isCancelled else { return }
             await self?.refreshSystemSurfaces()
         }
@@ -63,8 +82,10 @@ extension AppModel {
     /// with a PIN shows nothing outside Bluebox: widgets sit on the Lock Screen.
     func refreshSystemSurfaces() async {
         let target = LibrarySnapshotStore.default
-        let snapshot = lockedProfileIDs.contains(currentProfileID) ? LibrarySnapshot() : await makeSnapshot(target)
+        var snapshot = lockedProfileIDs.contains(currentProfileID) ? LibrarySnapshot() : await makeSnapshot(target)
         guard !Task.isCancelled else { return }
+        // The widgets and the Live Activity draw in the theme colour, locked profile or not.
+        snapshot.accent = ThemeStore.shared.accent.brandRGB
         do { try target.write(snapshot) } catch { Log.persistence.error("Couldn't write the widget snapshot: \(error)") }
         #if canImport(WidgetKit) && os(iOS)
         if target.isShared { WidgetCenter.shared.reloadAllTimelines() }
@@ -156,28 +177,58 @@ extension AppModel {
         }
     }
 
-    /// Replaces what Spotlight has from Bluebox. Each item's identifier is the
-    /// link it opens (`continueFromSpotlight`).
+    /// Brings what Spotlight has from Bluebox up to date. Each item's
+    /// identifier is the link it opens (`continueFromSpotlight`). Only the
+    /// difference from last time is sent: items gone are deleted, new or
+    /// changed ones indexed. Once a day (and the first time) the whole domain
+    /// is replaced instead, in case Spotlight lost its copy.
     private static func index(_ snapshot: LibrarySnapshot, downloads: [LibrarySnapshot.Item],
                               thumbnails: LibrarySnapshotStore) async {
         guard CSSearchableIndex.isIndexingAvailable() else { return }
-        let items = snapshot.spotlightEntries(downloads: downloads).map { entry in
-            let attributes = CSSearchableItemAttributeSet(contentType: .movie)
-            attributes.title = entry.item.title
-            attributes.displayName = entry.displayName
-            attributes.contentDescription = entry.contentDescription
-            attributes.keywords = ["Bluebox", entry.detail]
-            if let name = entry.item.thumbnail { attributes.thumbnailURL = thumbnails.thumbnailURL(name) }
-            return CSSearchableItem(uniqueIdentifier: entry.id, domainIdentifier: SystemSurfaces.spotlightDomain,
-                                    attributeSet: attributes)
+        let entries = snapshot.spotlightEntries(downloads: downloads)
+        var current: [String: String] = [:]
+        for entry in entries {
+            current[entry.id] = [entry.item.title, entry.displayName, entry.contentDescription, entry.detail,
+                                 entry.item.thumbnail ?? ""].joined(separator: "\u{1F}")
         }
+        let defaults = UserDefaults.standard
+        let last = defaults.data(forKey: SystemSurfaces.spotlightRecordKey)
+            .flatMap { try? JSONDecoder().decode(SpotlightRecord.self, from: $0) }
         let index = CSSearchableIndex.default()
-        try? await index.deleteSearchableItems(withDomainIdentifiers: [SystemSurfaces.spotlightDomain])
-        if !items.isEmpty { try? await index.indexSearchableItems(items) }
+        let replaceAll = last.map { Date().timeIntervalSince($0.replacedAt) > 24 * 60 * 60 } ?? true
+        do {
+            let changed: [LibrarySnapshot.SpotlightEntry]
+            if replaceAll {
+                try await index.deleteSearchableItems(withDomainIdentifiers: [SystemSurfaces.spotlightDomain])
+                changed = entries
+            } else {
+                let before = last?.items ?? [:]
+                let gone = before.keys.filter { current[$0] == nil }
+                if !gone.isEmpty { try await index.deleteSearchableItems(withIdentifiers: gone) }
+                changed = entries.filter { before[$0.id] != current[$0.id] }
+            }
+            let items = changed.map { entry in
+                let attributes = CSSearchableItemAttributeSet(contentType: .movie)
+                attributes.title = entry.item.title
+                attributes.displayName = entry.displayName
+                attributes.contentDescription = entry.contentDescription
+                attributes.keywords = ["Bluebox", entry.detail]
+                if let name = entry.item.thumbnail { attributes.thumbnailURL = thumbnails.thumbnailURL(name) }
+                return CSSearchableItem(uniqueIdentifier: entry.id, domainIdentifier: SystemSurfaces.spotlightDomain,
+                                        attributeSet: attributes)
+            }
+            if !items.isEmpty { try await index.indexSearchableItems(items) }
+        } catch {
+            // Leave the saved record alone so the next refresh retries the diff.
+            return
+        }
+        let record = SpotlightRecord(replacedAt: replaceAll ? Date() : last?.replacedAt ?? Date(), items: current)
+        if let data = try? JSONEncoder().encode(record) { defaults.set(data, forKey: SystemSurfaces.spotlightRecordKey) }
     }
 
     /// Erase All Data: the snapshot, its posters and Spotlight's entries go too.
     nonisolated static func eraseSystemSurfaces() {
+        UserDefaults.standard.removeObject(forKey: SystemSurfaces.spotlightRecordKey)
         LibrarySnapshotStore.default.removeAll()
         CSSearchableIndex.default().deleteSearchableItems(withDomainIdentifiers: [SystemSurfaces.spotlightDomain]) { _ in }
         #if canImport(WidgetKit) && os(iOS)

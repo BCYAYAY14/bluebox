@@ -40,10 +40,15 @@ struct Scrubber: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     #endif
     @State private var hoverFraction: Double?
+    #if os(iOS)
+    /// Pencil Pro: barrel-roll notches since the Pencil came over the bar,
+    /// each moving the preview `PencilRoll.secondsPerStep`; a tap goes there.
+    @State private var roll = PencilRoll()
+    #endif
     @State private var scrubTick = 0
     /// Where the thumb was released, held until playback catches up.
     @State private var committed: Double?
-    @State private var dragAnchor: (x: CGFloat, fraction: Double)?
+    @State private var dragAnchor: (x: CGFloat, fraction: Double, speed: Double)?
     @GestureState private var isDragging = false
 
     private static let thumbSize: CGFloat = 15
@@ -56,7 +61,7 @@ struct Scrubber: View {
             let w = max(geo.size.width, 1)
             let shown = clamp(scrubFraction ?? committed ?? fraction)
             let active = scrubFraction != nil
-            let bubbleFraction = scrubFraction ?? hoverFraction
+            let bubbleFraction = scrubFraction ?? previewFraction
             ZStack(alignment: .leading) {
                 track(width: w, shown: shown, active: active)
                 thumb(active: active)
@@ -77,9 +82,9 @@ struct Scrubber: View {
             }
             .overlay(alignment: .topLeading) {
                 // "0:20 / 0:52": where you'd land and the length, both counted from the start.
-                bubble(Formatters.duration((bubbleFraction ?? shown) * duration) + " / " + Formatters.duration(duration))
-                    .offset(x: min(max(w * (bubbleFraction ?? shown) - bubbleWidth / 2, 0), max(w - bubbleWidth, 0)), y: -28)
-                    .animation(.easeOut(duration: 0.15)) { $0.opacity(bubbleFraction != nil && duration > 0 ? 1 : 0) }
+                bubble(rollPrefix + Formatters.duration((bubbleFraction ?? shown) * duration) + " / " + Formatters.duration(duration))
+                    .offset(x: min(max(w * (bubbleFraction ?? shown) - shownBubbleWidth / 2, 0), max(w - shownBubbleWidth, 0)), y: -28)
+                    .animation(Motion.appear) { $0.opacity(bubbleFraction != nil && duration > 0 ? 1 : 0) }
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
             }
@@ -108,15 +113,24 @@ struct Scrubber: View {
                     let dy = abs(v.location.y - 14)
                     // Fine-scrubbing: dragging vertically away from the bar scales horizontal speed.
                     let speed: Double = dy > 140 ? 0.1 : dy > 85 ? 0.25 : dy > 40 ? 0.5 : 1.0
-                    let f: Double
-                    if speed == 1.0 {
-                        f = clamp(v.location.x / w)
-                        dragAnchor = (v.location.x, f)
-                    } else {
-                        let anchor = dragAnchor ?? (v.startLocation.x, clamp(v.startLocation.x / w))
-                        dragAnchor = anchor
-                        f = clamp(anchor.fraction + Double(v.location.x - anchor.x) / Double(w) * speed)
+                    #if os(iOS)
+                    if let rolled = roll.target, scrubFraction == nil || roll.tapping, abs(v.translation.width) < 6 {
+                        // A tap after rolling the barrel goes to the rolled spot, not under the tip.
+                        roll.tapping = true
+                        committed = nil
+                        scrubFraction = rolled
+                        onScrub(rolled)
+                        return
                     }
+                    roll = PencilRoll()
+                    #endif
+                    // The touch lands the thumb under the finger; from then on it moves
+                    // from wherever it is, re-anchored at each change of speed, so moving
+                    // the finger away from the bar or back never makes it jump.
+                    if dragAnchor == nil { dragAnchor = (v.location.x, clamp(v.location.x / w), speed) }
+                    if let a = dragAnchor, a.speed != speed { dragAnchor = (v.location.x, scrubFraction ?? a.fraction, speed) }
+                    let anchor = dragAnchor ?? (v.location.x, clamp(v.location.x / w), speed)
+                    let f = clamp(anchor.fraction + Double(v.location.x - anchor.x) / Double(w) * speed)
                     // A tick every 2% of the film while dragging, like a detent.
                     let tick = Int(f * 50)
                     if tick != scrubTick { scrubTick = tick }
@@ -144,17 +158,40 @@ struct Scrubber: View {
             .onContinuousHover { phase in
                 if case .active(let p) = phase {
                     hoverFraction = clamp(p.x / w)
-                    thumbnails?.request(clamp(p.x / w))
+                    thumbnails?.request(previewFraction ?? clamp(p.x / w))
+                    #if os(iOS)
+                    if roll.steps != 0 { roll.target = previewFraction }
+                    #endif
                 } else {
                     hoverFraction = nil
                 }
             }
+            #if os(iOS)
+            .gesture(PencilRollReader { angle in
+                guard duration > 0 else { return }
+                if roll.update(angle: angle) {
+                    roll.target = roll.steps != 0 ? previewFraction : nil
+                    if let f = previewFraction { thumbnails?.request(f) }
+                }
+            })
+            .sensoryFeedback(.alignment, trigger: roll.steps)
+            // The Pencil touching down can end the hover just before the tap
+            // arrives, so the rolled spot outlives it for a moment.
+            .task(id: hoverFraction == nil) {
+                guard hoverFraction == nil, roll != PencilRoll() else { return }
+                try? await Task.sleep(for: .milliseconds(400))
+                if !Task.isCancelled, hoverFraction == nil, scrubFraction == nil, !roll.tapping { roll = PencilRoll() }
+            }
+            #endif
             .selectionHaptic(scrubTick)
             // Positions must never inherit an animation from whatever changed them.
             .transaction { $0.animation = nil }
         }
         .frame(height: 32)
         .onChange(of: scrubFraction != nil || hoverFraction != nil) { _, showing in onPreviewing?(showing) }
+        #if os(iOS)
+        .onChange(of: scrubFraction == nil) { _, released in if released { roll = PencilRoll() } }
+        #endif
         #if DEBUG
         .task(id: thumbnails == nil) {
             guard let f = AppModel.debugPreviewFraction else { return }
@@ -211,7 +248,7 @@ struct Scrubber: View {
             }
             .compositingGroup()
         }
-        .animation(.snappy(duration: 0.2)) { $0.frame(height: active ? 7 : 4) }
+        .animation(Motion.press) { $0.frame(height: active ? 7 : 4) }
     }
 
     /// The thumb is centred on a zero-width anchor, so growing it never shifts it.
@@ -221,7 +258,7 @@ struct Scrubber: View {
                 Circle().fill(Palette.brand)
                     .overlay(Circle().strokeBorder(.white.opacity(0.9), lineWidth: 2))
                     .shadow(color: .black.opacity(0.4), radius: 4)
-                    .animation(.snappy(duration: 0.2)) {
+                    .animation(Motion.press) {
                         $0.frame(width: active ? Self.activeThumbSize : Self.thumbSize,
                                  height: active ? Self.activeThumbSize : Self.thumbSize)
                     }
@@ -246,5 +283,75 @@ struct Scrubber: View {
         #endif
     }
 
+    /// Where the hover preview points: under the pointer or Pencil, moved by any barrel roll.
+    private var previewFraction: Double? {
+        guard let hoverFraction else { return nil }
+        #if os(iOS)
+        if roll.steps != 0, duration > 0 {
+            return clamp(hoverFraction + Double(roll.steps) * PencilRoll.secondsPerStep / duration)
+        }
+        #endif
+        return hoverFraction
+    }
+
+    /// "+15 s · " while the barrel has moved the preview.
+    private var rollPrefix: String {
+        #if os(iOS)
+        if roll.steps != 0, scrubFraction == nil {
+            let s = Int(Double(roll.steps) * PencilRoll.secondsPerStep)
+            return (s < 0 ? "−" : "+") + "\(abs(s)) s · "
+        }
+        #endif
+        return ""
+    }
+
+    private var shownBubbleWidth: CGFloat { rollPrefix.isEmpty ? bubbleWidth : bubbleWidth + 52 }
+
     private func clamp(_ v: Double) -> Double { min(max(v.isFinite ? v : 0, 0), 1) }
 }
+
+#if os(iOS)
+/// Barrel-roll notches from where the Pencil's roll was when it came over the bar.
+struct PencilRoll: Equatable {
+    static let secondsPerStep = 5.0
+    /// One notch per 15° of roll.
+    static let stepAngle = Double.pi / 12
+
+    private var base: Double?
+    private(set) var steps = 0
+    /// Where a tap now would go (the rolled preview), while the barrel has moved it.
+    var target: Double?
+    /// A tap after rolling is under way (it holds the rolled spot until released).
+    var tapping = false
+
+    /// Takes the Pencil's roll; true when the notch count changed.
+    mutating func update(angle: Double) -> Bool {
+        guard let base else { self.base = angle; return false }
+        // The shortest way round, so crossing ±180° doesn't jump a whole turn.
+        var delta = angle - base
+        while delta > .pi { delta -= 2 * .pi }
+        while delta < -.pi { delta += 2 * .pi }
+        let now = Int((delta / Self.stepAngle).rounded(.towardZero))
+        guard now != steps else { return false }
+        steps = now
+        return true
+    }
+}
+
+/// Reads a hovering Pencil Pro's barrel roll (UIKit only reports it while
+/// hovering). A pointer, or a Pencil without roll, never reports a change.
+struct PencilRollReader: UIGestureRecognizerRepresentable {
+    let changed: (Double) -> Void
+
+    func makeUIGestureRecognizer(context: Context) -> UIHoverGestureRecognizer {
+        let hover = UIHoverGestureRecognizer()
+        hover.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.pencil.rawValue)]
+        return hover
+    }
+
+    func handleUIGestureRecognizerAction(_ recognizer: UIHoverGestureRecognizer, context: Context) {
+        guard recognizer.state == .began || recognizer.state == .changed else { return }
+        changed(Double(recognizer.rollAngle))
+    }
+}
+#endif

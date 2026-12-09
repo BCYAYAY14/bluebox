@@ -6,19 +6,24 @@ import Sync
 /// to pick a project. Card content for `AccountScreen`.
 struct AccountSetupProgressView: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let setup = app.serverSetup
-        switch setup.phase {
-        case .idle:
-            EmptyView()
-        case .working(let step):
-            working(step, since: setup.stepStarted)
-        case .failed(let why):
-            failed(why)
-        case .choosingProject(let reason, let projects):
-            choosing(reason, projects)
+        Group {
+            switch setup.phase {
+            case .idle:
+                EmptyView()
+            case .working(let step):
+                working(step, since: setup.stepStarted)
+            case .failed(let why):
+                failed(why)
+            case .choosingProject(let reason, let projects):
+                choosing(reason, projects)
+            }
         }
+        // A step ticking over to its checkmark, or setup stopping, eases rather than cuts.
+        .animation(Motion.standard(reduceMotion), value: setup.phase)
     }
 
     // MARK: Working

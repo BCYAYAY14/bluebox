@@ -208,6 +208,7 @@ struct FloatingField<Trailing: View>: View {
     @ViewBuilder var trailing: Trailing
 
     @FocusState private var focused: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     enum TextContentTypeValue { case none, email, url, username, password }
 
@@ -247,11 +248,18 @@ struct FloatingField<Trailing: View>: View {
                     .strokeBorder(error != nil ? AccountTheme.error : focused ? AccountTheme.fieldBorderFocused : AccountTheme.fieldBorder,
                                   lineWidth: focused || error != nil ? 1.5 : 1)
             }
-            .animation(.snappy(duration: 0.18), value: floating)
-            .animation(.snappy(duration: 0.18), value: focused)
+            .animation(Motion.snappy(reduceMotion), value: floating)
+            .animation(Motion.snappy(reduceMotion), value: focused)
 
-            if let error { AccountErrorText(text: error) }
+            if let error {
+                AccountErrorText(text: error)
+                    .transition(Motion.nudge(from: .top, reduceMotion))
+            }
         }
+        // The error slides in under the field and the button below eases down, rather than being shoved.
+        .animation(Motion.standard(reduceMotion), value: error)
+        // A form that asks for focus before this field is drawn still gets it.
+        .onAppear { if isFocused?.wrappedValue == true { focused = true } }
         .onChange(of: isFocused?.wrappedValue ?? false) { _, want in if want != focused { focused = want } }
         .onChange(of: focused) { _, now in if let isFocused, isFocused.wrappedValue != now { isFocused.wrappedValue = now } }
     }
@@ -392,12 +400,13 @@ struct AccountPrimaryButtonStyle: ButtonStyle {
                             in: RoundedRectangle(cornerRadius: AccountTheme.fieldRadius, style: .continuous))
                 .foregroundStyle(isEnabled ? Color.black : Palette.textTertiary)
                 .contentShape(RoundedRectangle(cornerRadius: AccountTheme.fieldRadius, style: .continuous))
-                .animation(.snappy(duration: 0.15), value: configuration.isPressed)
+                .animation(Motion.press, value: configuration.isPressed)
         }
     }
 }
 
-/// The primary button with a spinner while it works.
+/// The primary button with a spinner while it works. It stays white while
+/// working (a disabled one goes dark, hiding the spinner); presses then do nothing.
 struct AccountPrimaryButton: View {
     let title: String
     let workingTitle: String
@@ -406,14 +415,20 @@ struct AccountPrimaryButton: View {
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
+        Button {
+            guard !working else { return }
+            action()
+        } label: {
             HStack(spacing: Spacing.s) {
-                if working { ProgressView().controlSize(.small).tint(.black) }
+                if working {
+                    // Light scheme, so the Mac's spinner draws dark on the white button too.
+                    ProgressView().controlSize(.small).tint(.black).environment(\.colorScheme, .light)
+                }
                 Text(working ? workingTitle : title)
             }
         }
         .buttonStyle(AccountPrimaryButtonStyle())
-        .disabled(disabled || working)
+        .disabled(disabled && !working)
         .keyboardShortcut(.defaultAction)
     }
 }

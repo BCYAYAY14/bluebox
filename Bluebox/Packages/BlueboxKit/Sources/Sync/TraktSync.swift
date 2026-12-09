@@ -218,22 +218,51 @@ public actor TraktSync {
         for key in plan.removeLocal {
             if let t = byKey[key] { try await store.setWatchlisted(t, false); report.applied += 1 }
         }
-        for key in plan.addLocal.sorted() {
-            let fallback = remoteItems[key]!
-            let title: Title
-            if let cached = try? await store.title(for: key) { title = cached }
-            else if let resolved = await resolveTitle(key) { title = resolved }
-            else { title = fallback }
-            try await store.setWatchlisted(title, true)
-            report.applied += 1
+        let added = await titlesToAdd(plan.addLocal.sorted(), fallback: remoteItems)
+        if !added.isEmpty {
+            // One save for the lot: a first sync can add hundreds.
+            try await store.setWatchlisted(added, true)
+            report.applied += added.count
         }
         prefs.set(plan.agreed.sorted(), for: Keys.watchlistBase)
     }
 
+    /// Full titles for keys added on Trakt, in the keys' order: the cache in one
+    /// read, then `resolveTitle` for the rest a few at a time (each is a detail
+    /// request), and Trakt's own sparse title where neither has one.
+    private func titlesToAdd(_ keys: [MediaKey], fallback: [MediaKey: Title]) async -> [Title] {
+        guard !keys.isEmpty else { return [] }
+        let cached = (try? await store.titles(for: keys)) ?? [:]
+        let missing = keys.filter { cached[$0] == nil }
+        let resolve = resolveTitle
+        let resolved = await withTaskGroup(of: (MediaKey, Title?).self, returning: [MediaKey: Title].self) { group in
+            var out: [MediaKey: Title] = [:]
+            var next = 0
+            while next < min(6, missing.count) {
+                let key = missing[next]
+                group.addTask { (key, await resolve(key)) }
+                next += 1
+            }
+            for await (key, title) in group {
+                if let title { out[key] = title }
+                if next < missing.count {
+                    let key = missing[next]
+                    group.addTask { (key, await resolve(key)) }
+                    next += 1
+                }
+            }
+            return out
+        }
+        return keys.compactMap { cached[$0] ?? resolved[$0] ?? fallback[$0] }
+    }
+
     private func remoteWatchlist() async throws -> [MediaKey: Title] {
         var out: [MediaKey: Title] = [:]
-        let movies = try decode([TraktListItem].self, try await client.get("sync/watchlist/movies"))
-        let shows = try decode([TraktListItem].self, try await client.get("sync/watchlist/shows"))
+        // Side by side: neither list waits for the other.
+        async let movieData = client.get("sync/watchlist/movies")
+        async let showData = client.get("sync/watchlist/shows")
+        let movies = try decode([TraktListItem].self, try await movieData)
+        let shows = try decode([TraktListItem].self, try await showData)
         for item in movies + shows {
             if let t = item.title { out[t.key] = t }
         }
@@ -406,11 +435,7 @@ public actor TraktSync {
             try await store.removeFromList(plan.removeLocal.sorted(), listID: list.id)
             report.applied += plan.removeLocal.count
         }
-        for key in plan.addLocal.sorted() {
-            let title: Title
-            if let cached = try? await store.title(for: key) { title = cached }
-            else if let resolved = await resolveTitle(key) { title = resolved }
-            else { title = remoteItems[key]! }
+        for title in await titlesToAdd(plan.addLocal.sorted(), fallback: remoteItems) {
             try await store.setOnList(title, listID: list.id, true)
             report.applied += 1
         }

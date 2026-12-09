@@ -261,7 +261,7 @@ struct SkipPill: View {
                     }
                     .buttonStyle(SkipPrimaryStyle())
                     .overlay(alignment: .bottom) {
-                        if offer != .nextEpisode, let since = skip.freshSince { TimeLeftBar(since: since, duration: skip.shownAlone) }
+                        if offer != .nextEpisode, let since = skip.freshSince { TimeLeftBar(since: since, duration: skip.shownAlone).id(since) }
                     }
                     .accessibilityIdentifier("skipSegment")
                     .keyboardShortcut(.return, modifiers: [])
@@ -289,7 +289,7 @@ struct SkipPill: View {
                         .accessibilityHint("Stops using community timestamps for this show")
                 }
             }
-            .animation(.default, value: skip.countdown)
+            .animation(Motion.progress, value: skip.countdown)
             .opacity(shown ? 1 : 0)
             .allowsHitTesting(shown)
             .accessibilityHidden(!shown)
@@ -309,22 +309,50 @@ struct SkipPill: View {
 
 /// A thin bar along the bottom of Skip Intro running out over the seconds it
 /// shows on its own.
+/// One linear animation over the time left rather than a redraw on every
+/// frame; under Reduce Motion it steps down once a second instead. Give it
+/// `.id(since)` so a new stretch starts a fresh bar.
 private struct TimeLeftBar: View {
     let since: Date
     let duration: TimeInterval
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// The share of the time still left, as drawn.
+    @State private var left: Double
+
+    init(since: Date, duration: TimeInterval) {
+        self.since = since
+        self.duration = duration
+        // The pill can come back part-way through: the bar starts where the time is.
+        _left = State(initialValue: Self.left(since: since, duration: duration, at: .now))
+    }
+
+    private static func left(since: Date, duration: TimeInterval, at now: Date) -> Double {
+        duration > 0 ? max(0, 1 - now.timeIntervalSince(since) / duration) : 0
+    }
 
     var body: some View {
-        TimelineView(.animation) { context in
-            let left = max(0, 1 - context.date.timeIntervalSince(since) / duration)
-            GeometryReader { g in
-                Rectangle().fill(.black.opacity(0.3))
-                    .frame(width: g.size.width * left, height: 3)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+        Rectangle().fill(.black.opacity(0.3))
+            .frame(height: 3)
+            .scaleEffect(x: max(left, 0.0001), y: 1, anchor: .leading)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+            .task { await run() }
+    }
+
+    private func run() async {
+        if reduceMotion {
+            while left > 0, !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(1))
+                left = Self.left(since: since, duration: duration, at: .now)
             }
+        } else {
+            let seconds = left * duration
+            guard seconds > 0 else { return }
+            // `Motion.progress` slowed to last exactly the time left.
+            withAnimation(Motion.progress.speed(0.25 / seconds)) { left = 0 }
         }
-        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
     }
 }
 

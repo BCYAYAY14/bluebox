@@ -95,7 +95,7 @@ struct PlayLaunchSurface: View {
                 status
                     .frame(width: geo.size.width, height: geo.size.height)
                     .opacity(expanded && showsStatus ? 1 : 0)
-                    .animation(.easeOut(duration: 0.2), value: showsStatus)
+                    .animation(Motion.appear, value: showsStatus)
             }
         }
         .ignoresSafeArea()

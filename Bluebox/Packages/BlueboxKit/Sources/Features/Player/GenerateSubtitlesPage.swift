@@ -74,6 +74,13 @@ struct GenerateSubtitlesPage: View {
                 ProgressView().controlSize(.small).frame(maxWidth: .infinity)
             }
         }
+        // The card hugs this page: as the languages, the engine and the
+        // translation answer, and as generating starts or stops, it grows
+        // and shrinks smoothly instead of in jumps.
+        .animation(Motion.snappy(reduceMotion), value: spoken.isEmpty)
+        .animation(Motion.snappy(reduceMotion), value: engine == nil)
+        .animation(Motion.snappy(reduceMotion), value: translation == nil)
+        .animation(Motion.snappy(reduceMotion), value: generator.isRunning)
         .task { await loadChoices() }
         .task(id: spoken) {
             asksMobileData = false

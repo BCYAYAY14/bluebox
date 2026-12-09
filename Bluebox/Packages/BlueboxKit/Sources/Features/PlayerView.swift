@@ -64,12 +64,16 @@ struct PlayerView: View {
     /// Torrent swarm numbers while the video opens or stalls.
     @State private var swarm: SwarmStats?
     @State private var loadingSince: Date?
+    /// Runs the short-video timeline on between the engine's reports (`glidesTimeline`).
+    @State private var timelineClock = TimelineGlide()
     /// The spinner is up: a stall has lasted a moment (short hiccups don't flash it).
     @State private var showsWaiting = false
     /// Downloaded parts of a torrent stream, as fractions of the file.
     @State private var available: [ClosedRange<Double>] = []
     /// The same in bytes, for Stats' pieces ahead.
     @State private var fileRanges: TorrentFileRanges?
+    /// The stream those numbers belong to, so a new one starts from nothing.
+    @State private var polledURL: URL?
     /// iPhone: the window didn't turn as asked (a prompt offers to try again).
     @State private var showsRotatePrompt = false
     @State private var zoomBase: Double?
@@ -184,7 +188,8 @@ struct PlayerView: View {
             }
             window.onWindowClose = { Task { await app.closePlayer() } }
             window.onReturnInWindow = {
-                if skip.offer != nil {
+                // Only while the pill shows: a skip nobody can see jumps the film for no visible reason.
+                if skip.pillShown(controlsShown: controlsShown) {
                     perform(skip.accept())
                 }
             }
@@ -211,33 +216,8 @@ struct PlayerView: View {
         let party = app.party
         let panelOpen = party?.chatOpen == true
         #if os(iOS)
-        if platform == .phone, let party, panelOpen, verticalSizeClass == .regular {
-            // Upright: the film on top, the chat under it, like a live stream.
-            VStack(spacing: 0) {
-                stage.aspectRatio(16 / 9, contentMode: .fit)
-                PartyPanel(party: party, compact: true)
-            }
-            .sheet(isPresented: $styleOpen) {
-                SubtitleStyleInspector(style: Bindable(app).subtitleStyle, session: session, onClose: closeStyle)
-                    .presentationDetents([.medium, .large])
-            }
-        } else if platform == .phone, let party, panelOpen {
-            stage.overlay(alignment: .trailing) {
-                PartyPanel(party: party, compact: true)
-                    .frame(width: min(max(stageSize.width / 3, 260), 340))
-                    .opacity(0.97)
-                    .transition(.move(edge: .trailing))
-            }
-            .sheet(isPresented: $styleOpen) {
-                SubtitleStyleInspector(style: Bindable(app).subtitleStyle, session: session, onClose: closeStyle)
-                    .presentationDetents([.medium, .large])
-            }
-        } else if platform == .phone {
-            stage
-                .sheet(isPresented: $styleOpen) {
-                    SubtitleStyleInspector(style: Bindable(app).subtitleStyle, session: session, onClose: closeStyle)
-                        .presentationDetents([.medium, .large])
-                }
+        if platform == .phone {
+            phoneParty(party: party, panelOpen: panelOpen)
         } else {
             sideBySide(party: party, panelOpen: panelOpen)
         }
@@ -246,10 +226,47 @@ struct PlayerView: View {
         #endif
     }
 
-    private func sideBySide(party: WatchParty?, panelOpen: Bool) -> some View {
+    #if os(iOS)
+    /// iPhone: one layout whichever way the chat is, so opening it only adds
+    /// the panel. Swapping whole layouts made the stage a new view each time,
+    /// which rebuilt the video surface (a black flash) and dropped its state.
+    /// Subtitle Style never covers the picture it's styling: beside it sideways
+    /// (as on the Mac and iPad), under it upright in the chat's place.
+    private func phoneParty(party: WatchParty?, panelOpen: Bool) -> some View {
+        let shown = party != nil && panelOpen
+        let uprightPhone = verticalSizeClass == .regular
+        let styleUnder = styleOpen && uprightPhone
+        let chatUnder = shown && uprightPhone && !styleOpen
+        return GeometryReader { geo in
+            VStack(spacing: 0) {
+                sideBySide(party: nil, panelOpen: false, styleAllowed: !uprightPhone)
+                    // Upright: the film on top, the chat or Subtitle Style under it, like a live stream.
+                    .frame(height: styleUnder || chatUnder ? geo.size.width * 9 / 16 : nil)
+                if styleUnder {
+                    SubtitleStyleInspector(style: Bindable(app).subtitleStyle, session: session, onClose: closeStyle, wide: true)
+                        .transition(Motion.slide(from: .bottom, reduceMotion))
+                } else if chatUnder, let party {
+                    PartyPanel(party: party, compact: true)
+                        .transition(Motion.slide(from: .bottom, reduceMotion))
+                }
+            }
+            .overlay(alignment: .trailing) {
+                // Sideways the chat floats over the picture, so it steps aside for Subtitle Style.
+                if shown, !uprightPhone, !styleOpen, let party {
+                    PartyPanel(party: party, compact: true)
+                        .frame(width: min(max(stageSize.width / 3, 260), 340))
+                        .opacity(0.97)
+                        .transition(Motion.slide(from: .trailing, reduceMotion))
+                }
+            }
+        }
+    }
+    #endif
+
+    private func sideBySide(party: WatchParty?, panelOpen: Bool, styleAllowed: Bool = true) -> some View {
         HStack(spacing: 0) {
             stage
-            if styleOpen {
+            if styleOpen, styleAllowed {
                 SubtitleStyleInspector(style: Bindable(app).subtitleStyle, session: session, onClose: closeStyle)
                     .transition(reduceMotion ? .opacity : .move(edge: .trailing))
             } else if let party, panelOpen {
@@ -390,13 +407,18 @@ struct PlayerView: View {
                     .onTapGesture { closePanel() }
                     .accessibilityHidden(true)
             }
-            if controlsShown {
-                // Faded while subtitles are dragged or pinched, so the guides
-                // and the line's real place show (hover would keep them up).
-                controls.transition(.opacity)
-                    .opacity(subtitleEditing ? 0 : 1)
-                    .animation(Motion.standard(reduceMotion), value: subtitleEditing)
+            ZStack {
+                if controlsShown {
+                    // Faded while subtitles are dragged or pinched, so the guides
+                    // and the line's real place show (hover would keep them up).
+                    controls.transition(.opacity)
+                        .opacity(subtitleEditing ? 0 : 1)
+                        .animation(Motion.standard(reduceMotion), value: subtitleEditing)
+                }
             }
+            // A stall puts the controls up, and its end takes them down, with no
+            // touch behind it: they fade then too, instead of popping.
+            .animation(controlsShown ? Motion.appear : Motion.disappear, value: controlsShown)
             if let party = app.party, !locked {
                 PartyOverlay(party: party, controlsShown: controlsShown,
                              topInset: stageSize.height < 500 ? 56 : 64,
@@ -507,7 +529,7 @@ struct PlayerView: View {
         .animation(Motion.standard(reduceMotion), value: showsCard)
         .animation(Motion.standard(reduceMotion), value: session.upNext == nil)
         .animation(Motion.standard(reduceMotion), value: session.isLoadingNext)
-        .animation(reduceMotion ? .easeOut(duration: 0.15) : .snappy(duration: 0.28), value: panel)
+        .animation(Motion.popover(reduceMotion), value: panel)
         .coordinateSpace(.named(Self.stageSpace))
         .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
             stageWidth = size.width; stageSize = size
@@ -527,8 +549,21 @@ struct PlayerView: View {
             await avPlayer.seek(to: avPlayer.currentTime(), toleranceBefore: .zero, toleranceAfter: .zero)
         }
         #endif
-        #if os(macOS)
-        .onContinuousHover { phase in if case .active = phase { poke() } }
+        // Mac, and iPad with a trackpad or a hovering Pencil: moving over the
+        // video brings the controls up, so the scrubber's preview is there first.
+        .onContinuousHover { phase in if case .active = phase, !locked { poke() } }
+        #if os(iOS)
+        // Squeeze opens the palette at the tip; double tap plays or pauses (PlayerPencil.swift).
+        .modifier(PlayerPencil(
+            locked: locked, isPlaying: session.slowSnapshot.status == .playing,
+            skipSeconds: (app.settings.skipBackSeconds, app.settings.skipForwardSeconds), barTop: barTop,
+            actions: PlayerPencil.Actions(
+                skip: { forward in
+                    Task { await session.skip(by: forward ? Double(app.settings.skipForwardSeconds) : -Double(app.settings.skipBackSeconds)) }
+                    if forward { skipForward += 1 } else { skipBack += 1 }
+                },
+                playPause: { session.togglePlayPause() },
+                open: { toggle($0) })))
         #endif
         .focusable()
         .focusEffectDisabled()
@@ -621,10 +656,17 @@ struct PlayerView: View {
         }
         // Torrent streams: swarm numbers for the loading words, and which parts
         // of the file are in for the timeline. Every second while it waits,
-        // every two while it plays.
-        .task(id: session.currentResource?.url) {
-            swarm = nil; available = []; fileRanges = nil
-            guard let resource = session.currentResource,
+        // every two while it plays. Only while something shows them (the
+        // controls, which are up whenever it waits and so carry the ring, or
+        // the stats card): with those hidden the id is nil and nothing polls.
+        .task(id: streamPollID) {
+            // Cleared only for a different stream, so the timeline doesn't
+            // flicker empty each time the controls come back.
+            if polledURL != session.currentResource?.url {
+                swarm = nil; available = []; fileRanges = nil
+                polledURL = session.currentResource?.url
+            }
+            guard streamPollID != nil, let resource = session.currentResource,
                   resource.url.host == "127.0.0.1" || resource.url.host == "localhost",
                   resource.variant.sourceID == app.addons.id else { return }
             while !Task.isCancelled {
@@ -720,6 +762,12 @@ struct PlayerView: View {
     }
 
     // MARK: Skip Intro and Handoff
+
+    /// The stream being polled for swarm numbers and file ranges: nil while
+    /// neither the controls nor the stats card is up, so nothing polls.
+    private var streamPollID: URL? {
+        controlsShown || statsShown ? session.currentResource?.url : nil
+    }
 
     private var skipLookupID: String {
         let s = session.slowSnapshot
@@ -1199,9 +1247,9 @@ struct PlayerView: View {
         let shown = PlayerNotice(message: message, symbol: symbol, level: level, style: style,
                                  actionTitle: perform == nil ? nil : title, kind: kind)
         if let current = toast, current.kind == kind {
-            withAnimation(.snappy(duration: 0.18)) { toast = shown }
+            withAnimation(Motion.snappy(reduceMotion)) { toast = shown }
         } else {
-            withAnimation(reduceMotion ? .easeOut(duration: 0.15) : .spring(duration: 0.3, bounce: 0.2)) { toast = shown }
+            withAnimation(Motion.popover(reduceMotion)) { toast = shown }
         }
         toastAction = perform
         AccessibilityNotification.Announcement(message).post()
@@ -1250,7 +1298,7 @@ struct PlayerView: View {
                             centerButtons(short: short)
                                 .opacity(scrubFraction == nil ? 1 : 0)
                                 .allowsHitTesting(scrubFraction == nil)
-                                .animation(.easeOut(duration: 0.15), value: scrubFraction == nil)
+                                .animation(Motion.appear, value: scrubFraction == nil)
                             Spacer(minLength: 0)
                         }
                         bottomBar(short: short).onHover { hoveringControls = $0 }
@@ -1436,23 +1484,57 @@ struct PlayerView: View {
     /// The ring that fills to the resume point, with the speed or peers under it.
     private func bufferingRing(size: CGFloat) -> some View {
         let s = session.slowSnapshot
-        let elapsed = loadingSince.map { Date().timeIntervalSince($0) } ?? 0
-        // The fill follows the buffer, so only the ring redraws as it moves.
-        return PlayheadReader(session: session) { _ in
-            BufferingRing(fraction: BufferProgress.fraction(status: s.status, bufferFill: s.bufferFill, position: session.position,
-                                                            bufferedUntil: session.bufferedUntil),
-                          caption: BufferProgress.caption(status: s.status, torrent: swarm, elapsed: elapsed),
-                          size: size)
+        // A clock of its own: the player's body no longer redraws every engine
+        // tick, so a wait measured there stayed at "Opening" however long it ran.
+        return TimelineView(.periodic(from: .now, by: 1)) { context in
+            let elapsed = loadingSince.map { context.date.timeIntervalSince($0) } ?? 0
+            // The fill follows the buffer, so only the ring redraws as it moves.
+            PlayheadReader(session: session) { _ in
+                BufferingRing(fraction: BufferProgress.fraction(status: s.status, bufferFill: s.bufferFill, position: session.position,
+                                                                bufferedUntil: session.bufferedUntil),
+                              caption: BufferProgress.caption(status: s.status, torrent: swarm, elapsed: elapsed),
+                              size: size)
+            }
+            .overlay(alignment: .top) {
+                // The longer explanation once it's been a while ("This torrent may have few seeders").
+                if elapsed > 12, let detail = PlayerLoadingText.line(status: s.status, bufferFill: s.bufferFill, torrent: swarm,
+                                                                    loadingNext: false, elapsed: elapsed)?.detail {
+                    Text(detail).font(.caption2).foregroundStyle(Palette.textSecondary).fixedSize()
+                        .shadow(color: .black.opacity(0.7), radius: 3)
+                        .offset(y: size + 28)
+                        .transition(.opacity)
+                }
+            }
+            .animation(Motion.appear, value: elapsed > 12)
         }
-        .overlay(alignment: .top) {
-            // The longer explanation once it's been a while ("This torrent may have few seeders").
-            if elapsed > 12, let detail = PlayerLoadingText.line(status: s.status, bufferFill: s.bufferFill, torrent: swarm,
-                                                                loadingNext: false, elapsed: elapsed)?.detail {
-                Text(detail).font(.caption2).foregroundStyle(Palette.textSecondary).fixedSize()
-                    .shadow(color: .black.opacity(0.7), radius: 3)
-                    .offset(y: size + 28)
+    }
+
+    /// Under ten minutes a quarter-second report is a visible step on the bar
+    /// (a film's is a fraction of a point); decided by length alone, so the
+    /// timeline never swaps views (and loses a drag) part way through.
+    private var glidesTimeline: Bool {
+        guard let d = session.slowSnapshot.duration else { return false }
+        return d > 0 && d < 600
+    }
+
+    /// On a short video the engines' four reports a second moved the fill in
+    /// visible hops: between them it runs on at the playback rate, drawn each
+    /// frame while playing (never while dragged).
+    private var glidingTimeline: some View {
+        let playing: Bool = session.slowSnapshot.status == .playing
+        let paused: Bool = !playing || session.isScrubbing
+        let schedule = AnimationTimelineSchedule(minimumInterval: 1.0 / 30, paused: paused)
+        return TimelineView(schedule) { (_: TimelineViewDefaultContext) in
+            PlayheadReader(session: session) { (position: TimeInterval) in
+                timelineRow(position: glidePosition(position))
             }
         }
+    }
+
+    private func glidePosition(_ position: TimeInterval) -> TimeInterval {
+        guard !session.isScrubbing else { return position }
+        return timelineClock.time(position: position, playing: session.slowSnapshot.status == .playing,
+                                  rate: session.slowSnapshot.rate)
     }
 
     /// The chapter name over the timeline, the timeline, then the control row.
@@ -1461,7 +1543,11 @@ struct PlayerView: View {
             chapterLabel()
             // The timeline and the time left follow the playhead in a view of
             // their own: the rest of the bar (and the player) stays as it is.
-            PlayheadReader(session: session) { position in timelineRow(position: position) }
+            if glidesTimeline {
+                glidingTimeline
+            } else {
+                PlayheadReader(session: session) { position in timelineRow(position: position) }
+            }
             controlRow
             if let err = session.subtitleError {
                 Label(err, systemImage: "captions.bubble").font(.caption).foregroundStyle(Palette.textSecondary)
@@ -1690,9 +1776,8 @@ struct PlayerView: View {
                 session.setMuted(!session.isMuted); poke()
             }
             if volumeExpanded {
-                Slider(value: Binding(get: { Double(level) }, set: { session.setVolume(Float($0)); lastInteraction = Date() }), in: 0...1)
-                    .controlSize(.mini)
-                    .tint(.white)
+                BlueboxSlider(value: Binding(get: { Double(level) }, set: { session.setVolume(Float($0)); lastInteraction = Date() }),
+                              in: 0...1, compact: true)
                     .frame(width: 80)
                     .padding(.horizontal, 4)
                     .accessibilityLabel("Volume")
@@ -1936,7 +2021,7 @@ struct PlayerView: View {
                 .buttonStyle(PlayButtonStyle())
                 Button("Cancel") { session.cancelUpNext() }.buttonStyle(GlassButtonStyle())
             }
-            .animation(.default, value: upNext.secondsRemaining)
+            .animation(Motion.progress, value: upNext.secondsRemaining)
         }
         .padding(Spacing.l)
         .frame(maxWidth: 380, alignment: .leading)
@@ -2089,6 +2174,16 @@ private struct GeneratedSubtitleHooks: ViewModifier {
             .onChange(of: generator.phase) { _, phase in
                 if case .failed(let message) = phase { failed(message) }
             }
+    }
+}
+
+/// A `PlayheadClock` the timeline can advance while it draws: a class, so
+/// drawing a frame doesn't count as a change to the player's state.
+@MainActor
+final class TimelineGlide {
+    private var clock = PlayheadClock()
+    func time(position: TimeInterval, playing: Bool, rate: Float) -> TimeInterval {
+        clock.time(position: position, playing: playing, rate: rate)
     }
 }
 

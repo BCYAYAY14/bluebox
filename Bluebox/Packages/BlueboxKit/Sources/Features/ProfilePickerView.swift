@@ -192,6 +192,8 @@ struct ProfilePickerView: View {
     }
 
     private func choose(_ p: Profile) {
+        // A switch is already under way: a second click (or Return) mustn't start another.
+        guard chosen == nil else { return }
         // Opened from inside the app: your own profile just closes the picker.
         if p.id == app.currentProfileID && closable { onDone(); return }
         // At launch the current profile is only last time's, so a locked one
@@ -207,6 +209,7 @@ struct ProfilePickerView: View {
     /// The chosen avatar flies to the top bar as the picker fades; the library
     /// switches underneath at the same time (no wait).
     private func commit(_ p: Profile) {
+        guard chosen == nil else { return }
         chosen = p.id
         // Someone has chosen (with the PIN if it has one): the gate is passed.
         app.profileGateOpen = false

@@ -60,7 +60,7 @@ enum HomeCategory: String, Hashable, CaseIterable {
 }
 
 struct HomeRow: Identifiable, Equatable {
-    enum Style { case poster, landscape, topTen }
+    enum Style: String, Codable { case poster, landscape, topTen }
     let id: String
     let title: String
     var titles: [Title]
@@ -77,6 +77,14 @@ struct HomeRow: Identifiable, Equatable {
         a.id == b.id && a.title == b.title && a.titles == b.titles && a.style == b.style
             && a.genre?.0 == b.genre?.0 && a.genre?.1 == b.genre?.1
             && a.addonCatalog == b.addonCatalog && a.reasons == b.reasons
+    }
+}
+
+extension HomeRow {
+    /// An editorial row as saved in the profile's file (`PersonalHomeSnapshot.Catalogue`).
+    init(saved r: PersonalHomeSnapshot.Catalogue.Row) {
+        self.init(id: r.id, title: r.title, titles: r.titles, style: r.style,
+                  genre: r.genre.flatMap { g in r.genreKind.map { (g, $0) } })
     }
 }
 
@@ -105,19 +113,36 @@ final class HomeModel {
     /// The library revision the library rows were last read at, so a full
     /// load doesn't also run the library-only reload after it.
     @ObservationIgnored private var libraryRevision: Int?
+    /// The same for the sources: a source change (a magnet added, a rescan)
+    /// reloads only the rows read from them, not the whole page.
+    @ObservationIgnored private var sourcesRevision: Int?
+    /// The add-on catalogs the add-on rows were last read from. The add-on
+    /// settings and the debrid key bump `sourcesRevision` too; their rows are
+    /// read again only when these change.
+    @ObservationIgnored private var shownAddonCatalogs: [ResolvedCatalog]?
+    /// The genre list the genre rows were picked from, kept in the profile's file.
+    @ObservationIgnored private var catalogueGenres: [Genre] = []
     /// Counts full loads, so one that was overtaken (pull to refresh, then
     /// the Movies chip) can't write its rows over the newer one's.
     @ObservationIgnored private var generation = 0
+    /// Counts Ready to Play / add-on row reloads separately, so a source change
+    /// during a full load (including launch's bootstrap finishing) can't be
+    /// overwritten by the earlier load's slower source read.
+    @ObservationIgnored private var sourceGeneration = 0
+    /// The same for the add-on rows, kept apart because a library change reloads
+    /// Ready to Play but not them: sharing one count would drop a full load's
+    /// add-on rows with nothing reading them again.
+    @ObservationIgnored private var addonGeneration = 0
     /// What the last full load that worked was built from, so coming back
     /// from a title page doesn't load the whole page again.
     @ObservationIgnored private var loaded = PageLoadMemory<LoadKey>()
 
-    /// Everything a full load depends on but the library (that has its own,
-    /// lighter reload) and Not Interested (applied without a load).
+    /// Everything a full load depends on but the library and the sources
+    /// (they have their own, lighter reloads) and Not Interested (applied
+    /// without a load).
     struct LoadKey: Hashable, Sendable {
         let category: HomeCategory
         let profileID: String
-        let sourcesRevision: Int
         let live: Bool
         let tasteRows: Bool
         let contentFilter: ContentFilter?
@@ -140,13 +165,17 @@ final class HomeModel {
     /// even when nothing it's built from has changed; without it, coming back
     /// to Home within `PageLoadMemory.maxAge` keeps the page as it is.
     func load(_ app: AppModel, category: HomeCategory, force: Bool = false) async {
-        let key = LoadKey(category: category, profileID: app.currentProfileID, sourcesRevision: app.sourcesRevision,
+        let key = LoadKey(category: category, profileID: app.currentProfileID,
                           live: app.catalogMode == .live, tasteRows: app.featureSwitches.tasteRows,
                           contentFilter: app.currentProfile.contentFilter)
         if !force, loaded.isCurrent(key) { return }
         loaded.forget()
         generation += 1
         let gen = generation
+        sourceGeneration += 1
+        let sourceGen = sourceGeneration
+        addonGeneration += 1
+        let addonGen = addonGeneration
         if category != self.category { rows = []; addonRows = []; hero = nil; topPicks = []; because = []; isLoading = true }
         // A first load cancelled on the way to a title page left nothing: the skeleton shows again.
         if rows.isEmpty { isLoading = true }
@@ -156,20 +185,64 @@ final class HomeModel {
         let started = ContinuousClock.now
         let profileID = app.currentProfileID
         libraryRevision = app.libraryRevision
+        sourcesRevision = app.sourcesRevision
         snapshot = await app.personalHome.load(profileID: profileID) ?? PersonalHomeSnapshot()
+        let context = Self.catalogueContext(app)
+        let saved = snapshot.catalogues?[category.rawValue].flatMap { $0.context == context ? $0 : nil }
+        // A cold page: the hero and rows from the last launch at once, replaced as today's land.
+        if isCurrent(gen), rows.isEmpty, let saved {
+            rows = saved.rows.map(HomeRow.init(saved:))
+            heroCandidates = saved.heroCandidates
+            if hero == nil { hero = saved.hero }
+        }
+        let savedGenres = saved?.genres
         let plan = Task { await self.makePlan(app, category: category) }
         async let library: Void = loadLibrary(app, plan: plan, generation: gen)
-        async let available: Void = loadAvailable(app, generation: gen)
-        async let catalog: Void = loadCatalog(app, plan: plan, generation: gen)
+        // Ready to Play isn't waited for below: a slow server mustn't hold up the
+        // end of the load (and the profile's file being saved).
+        async let available: Void = loadAvailable(app, generation: gen, sourceGeneration: sourceGen)
+        async let catalog: Void = loadCatalog(app, plan: plan, generation: gen, savedGenres: savedGenres)
         async let personal: Void = loadBecauseYouWatched(app, plan: plan, generation: gen)
-        async let addon: Void = loadAddonRows(app, generation: gen)
-        _ = await (library, available, catalog, personal, addon)
+        async let addon: Void = loadAddonRows(app, generation: gen, addonGeneration: addonGen)
+        _ = await (library, catalog, personal, addon)
         guard isCurrent(gen) else { return }
-        await savePersonalRows(app, plan: await plan.value, profileID: profileID)
+        await saveSnapshot(app, plan: await plan.value, profileID: profileID, context: context)
         guard isCurrent(gen) else { return }
         isLoading = false
         if catalogError == nil { loaded.remember(key) }
         Log.metadata.info("Home loaded (\(String(describing: category), privacy: .public)) in \(String(describing: ContinuousClock.now - started), privacy: .public)")
+        await available
+        // No catalogue: your own titles can still lead the page.
+        if isCurrent(gen), catalogError != nil, hero == nil { hero = availableNow.first }
+    }
+
+    /// What the saved catalogue rows depend on besides the profile and category:
+    /// rows saved under another catalogue, maturity limit or taste setting aren't shown.
+    private static func catalogueContext(_ app: AppModel) -> String {
+        let filter = app.currentProfile.contentFilter.map { String(describing: $0) } ?? "none"
+        return "\(app.catalogMode)|\(filter)|\(app.featureSwitches.tasteRows)"
+    }
+
+    /// After a source change (a magnet added, a server removed, a rescan, the
+    /// add-on settings): Ready to Play, and the add-on rows if their catalogs
+    /// changed. The catalogue and the personal rows don't depend on sources.
+    func reloadSourceRows(_ app: AppModel) async {
+        // nil: the first full load hasn't started, and it reads these rows itself.
+        guard let seen = sourcesRevision, seen != app.sourcesRevision else { return }
+        sourcesRevision = app.sourcesRevision
+        // Not a new generation, as with the library rows, but its own source
+        // generation so an earlier full load's source read can't overwrite this one.
+        let gen = generation
+        sourceGeneration += 1
+        let sourceGen = sourceGeneration
+        async let available: Void = loadAvailable(app, generation: gen, sourceGeneration: sourceGen)
+        if app.homeCatalogs() != shownAddonCatalogs {
+            addonGeneration += 1
+            await loadAddonRows(app, generation: gen, addonGeneration: addonGeneration)
+        }
+        await available
+        // Cancelled on the way to another page, so nothing was written: read again on the way back.
+        if Task.isCancelled, gen == generation { sourcesRevision = seen }
     }
 
     /// Whether a load's results may still be shown: no newer full load has
@@ -177,6 +250,10 @@ final class HomeModel {
     /// the category changing). A cancelled load's requests fail, and writing
     /// their empty results would blank rows that were fine.
     private func isCurrent(_ gen: Int) -> Bool { gen == generation && !Task.isCancelled }
+
+    private func isCurrentSource(_ gen: Int, _ sourceGen: Int) -> Bool {
+        isCurrent(gen) && sourceGen == sourceGeneration
+    }
 
     /// Writes only a changed value: every write to an observed property
     /// redraws the page and all its shelves, even when it's the same.
@@ -186,8 +263,8 @@ final class HomeModel {
 
     /// After a library change (watching, My List, a download): only the rows
     /// read from the library. The catalogue and the personal rows stay as
-    /// they are until the next full load (sources, catalogue, category or
-    /// profile change, or pull to refresh).
+    /// they are until the next full load (catalogue, category or profile
+    /// change, or pull to refresh).
     func reloadLibraryRows(_ app: AppModel) async {
         // nil: the first full load hasn't started, and it reads these rows itself.
         guard let seen = libraryRevision, seen != app.libraryRevision else { return }
@@ -195,11 +272,13 @@ final class HomeModel {
         // Not a new generation: it mustn't stop a full load's catalogue
         // landing, but a full load started after it supersedes its rows.
         let gen = generation
+        sourceGeneration += 1
+        let sourceGen = sourceGeneration
         let store = app.store
         let ratings = app.ratingEntries()
         let history = Task { HomeHistory(records: (try? await store.recent(limit: 400)) ?? [], ratings: ratings) }
         async let library: Void = loadLibrary(app, history: history, generation: gen)
-        async let available: Void = loadAvailable(app, generation: gen)
+        async let available: Void = loadAvailable(app, generation: gen, sourceGeneration: sourceGen)
         _ = await (library, available)
         // Cancelled on the way to another page, so nothing was written: read again on the way back.
         if Task.isCancelled, gen == generation { libraryRevision = seen }
@@ -223,8 +302,8 @@ final class HomeModel {
             var keys = history.watched.prefix(60).map(\.key)
             let watchedKeys = Set(keys)
             keys += history.ratings.keys.filter { !watchedKeys.contains($0) && ($0.isMovie || $0.isSeries) }.prefix(40)
-            var genres: [MediaKey: [Int]] = [:]
-            for k in keys { if let t = try? await store.title(for: k) { genres[k] = t.genreIDs } }
+            // One cache read for all of them, not one per key.
+            let genres = ((try? await store.titles(for: keys)) ?? [:]).mapValues(\.genreIDs)
             affinity = TasteRules.affinity(watched: history.watched, ratings: history.ratings, genres: genres, now: now)
         }
         return Plan(history: history, fingerprint: fingerprint, fresh: fresh,
@@ -263,22 +342,35 @@ final class HomeModel {
     }
 
     /// Ready to Play, from your sources. A source that can't be reached
-    /// (a media server while offline) keeps its titles from the last load.
-    func loadAvailable(_ app: AppModel, generation gen: Int) async {
+    /// (a media server while offline), or doesn't answer in time, keeps its
+    /// titles from the last load.
+    func loadAvailable(_ app: AppModel, generation gen: Int, sourceGeneration sourceGen: Int? = nil) async {
+        let sources = await app.registry.enabled(with: .play)
+        // Every source at once, each for no longer than its `answersWithin` (as My
+        // Library asks them): asked in turn, one offline server held the row up for
+        // its whole 20 s timeout. Past the limit its answer is dropped (nil).
+        let answers = await withTaskGroup(of: (Int, [MediaVariant]?).self) { group in
+            for (i, source) in sources.enumerated() {
+                group.addTask {
+                    let limit = source.answersWithin ?? SourceCatalogResults.defaultLimit
+                    return (i, await Deadline.value(within: limit) { try? await source.catalog() })
+                }
+            }
+            var out = [[MediaVariant]?](repeating: nil, count: sources.count)
+            for await (i, variants) in group { out[i] = variants }
+            return out
+        }
         var keys: [MediaKey] = []
         var seen = Set<MediaKey>()
-        var anyFailed = false
-        for source in await app.registry.enabled(with: .play) {
-            do {
-                for v in try await source.catalog() {
-                    if let k = v.mediaKey?.seriesKey ?? v.mediaKey, seen.insert(k).inserted { keys.append(k) }
-                }
-            } catch {
-                anyFailed = true
+        // In the sources' order, as before.
+        for variants in answers {
+            for v in variants ?? [] {
+                if let k = v.mediaKey?.seriesKey ?? v.mediaKey, seen.insert(k).inserted { keys.append(k) }
             }
         }
+        let anyFailed = answers.contains { $0 == nil }
         let titles = await app.titles(for: keys).compactMap { $0 }.filter(category.includes)
-        guard isCurrent(gen) else { return }
+        guard sourceGen.map({ isCurrentSource(gen, $0) }) ?? isCurrent(gen) else { return }
         if anyFailed {
             // Keep what was there and add anything new.
             let kept = availableNow.filter(category.includes)
@@ -288,17 +380,23 @@ final class HomeModel {
         }
     }
 
-    func loadCatalog(_ app: AppModel, plan planTask: Task<Plan, Never>, generation gen: Int) async {
+    func loadCatalog(_ app: AppModel, plan planTask: Task<Plan, Never>, generation gen: Int, savedGenres: [Genre]? = nil) async {
         let m = app.metadata
         let category = category
+        let kind = category.kind ?? .movie
+        // A slow genre list falls back to the one saved last launch, or (TMDB) the fixed rows' genres.
+        let fallbackGenres = savedGenres ?? (app.catalogMode == .live ? GenreRowOrder.fallback : [])
         do {
             // Each list on its own: one failed request costs a row, not the whole page.
             async let trending = Self.attempt { try await m.list(.trending, page: 1) }
             async let movies = Self.attempt { try await m.list(.popularMovies, page: 1) }
             async let series = Self.attempt { try await m.list(.popularSeries, page: 1) }
             async let topRated = Self.attempt { try await m.list(.topRated, page: 1) }
-            async let genres = Self.attempt { try await m.genres() }
-            let (rt, rmv, rsr, rtr, rg) = await (trending, movies, series, topRated, genres)
+            // The genre rows start alongside the lists, not after them: they only
+            // need the genre list and your taste.
+            async let genreWork = Self.genreRows(m, kind: kind, count: category == .all ? 3 : 4, plan: planTask,
+                                                 fallback: fallbackGenres)
+            let (rt, rmv, rsr, rtr) = await (trending, movies, series, topRated)
             let lists = [rt, rmv, rsr, rtr]
             if let firstError = lists.compactMap(\.failure).first, lists.allSatisfy({ $0.failure != nil }) {
                 throw firstError
@@ -311,7 +409,6 @@ final class HomeModel {
             let empty = Page<Title>(items: [], page: 1, totalPages: 1)
             let t = (try? rt.get()) ?? empty, mv = (try? rmv.get()) ?? empty
             let sr = (try? rsr.get()) ?? empty, tr = (try? rtr.get()) ?? empty
-            let g = (try? rg.get()) ?? []
             let trendingHere = t.items.filter(category.includes)
             // The hero stays editorial: trending, skipping what you've watched.
             let heroPool = fresh(trendingHere).isEmpty ? trendingHere : fresh(trendingHere)
@@ -354,29 +451,16 @@ final class HomeModel {
             // take the genre rows away and bring them back.
             if rows.isEmpty { rows = Self.withoutRepeats(built) }
 
-            // A few genre rows, fetched concurrently and dropped if empty: your
-            // strongest genres first, then the usual ones (as many as before).
-            let kind = category.kind ?? .movie
-            let picks = GenreRowOrder.pick(available: g, affinity: plan.affinity, kind: kind, count: category == .all ? 3 : 4)
-            let genreRows = await withTaskGroup(of: (Int, HomeRow?).self) { group in
-                for (i, genre) in picks.enumerated() {
-                    group.addTask {
-                        let page = try? await m.discover(genre: genre, kind: kind, page: 1)
-                        guard let items = page?.items, !items.isEmpty else { return (i, nil) }
-                        let name = kind == .series ? "\(genre.name) Shows" : "\(genre.name) Movies"
-                        return (i, HomeRow(id: "genre-\(genre.id)", title: name, titles: items, genre: (genre, kind)))
-                    }
-                }
-                var out: [(Int, HomeRow?)] = []
-                for await r in group { out.append(r) }
-                return out.sorted { $0.0 < $1.0 }.compactMap(\.1)
-            }
+            let (listed, genreRows) = await genreWork
+            let g = listed ?? fallbackGenres
             let unseenGenreRows = genreRows.compactMap { row -> HomeRow? in
                 var r = row
                 r.titles = fresh(row.titles)
                 return r.titles.isEmpty ? nil : r
             }
             guard isCurrent(gen) else { return }
+            // Persist only a real genre list (or keep the saved one), never the 6-item fallback.
+            if let listed { catalogueGenres = listed } else if let savedGenres { catalogueGenres = savedGenres }
             update(\.rows, Self.withoutRepeats(built + unseenGenreRows))
 
             // Top Picks: the ~140 titles just loaded, scored by your taste (well under a millisecond).
@@ -400,14 +484,44 @@ final class HomeModel {
         }
     }
 
+    /// A few genre rows, fetched concurrently and dropped if empty: your
+    /// strongest genres first, then the usual ones (as many as before). Also
+    /// returns the genre list they were picked from. Off the main actor: it
+    /// runs alongside the lists.
+    nonisolated private static func genreRows(_ m: any MetadataProvider, kind: TitleKind, count: Int,
+                                              plan: Task<Plan, Never>, fallback: [Genre]) async -> ([Genre]?, [HomeRow]) {
+        // Kept for a day, so usually instant; cold, a slow list mustn't hold the rows up.
+        // Past the wait the request goes on, filling the cache for next time.
+        let listed = await Deadline.value(within: 1.5) { try? await m.genres() }
+        let genres = listed ?? fallback
+        let affinity = await plan.value.affinity
+        let picks = GenreRowOrder.pick(available: genres, affinity: affinity, kind: kind, count: count)
+        let rows = await withTaskGroup(of: (Int, HomeRow?).self) { group in
+            for (i, genre) in picks.enumerated() {
+                group.addTask {
+                    let page = try? await m.discover(genre: genre, kind: kind, page: 1)
+                    guard let items = page?.items, !items.isEmpty else { return (i, nil) }
+                    let name = kind == .series ? "\(genre.name) Shows" : "\(genre.name) Movies"
+                    return (i, HomeRow(id: "genre-\(genre.id)", title: name, titles: items, genre: (genre, kind)))
+                }
+            }
+            var out: [(Int, HomeRow?)] = []
+            for await r in group { out.append(r) }
+            return out.sorted { $0.0 < $1.0 }.compactMap(\.1)
+        }
+        return (listed, rows)
+    }
+
     /// Your add-ons' catalogs, each on its own: one that fails or comes back
     /// empty (for this category) costs only its row. Their titles are saved
     /// like the editorial rows', so a TMDB-keyed one opens with Cinemeta too.
-    func loadAddonRows(_ app: AppModel, generation gen: Int) async {
+    func loadAddonRows(_ app: AppModel, generation gen: Int, addonGeneration addonGen: Int? = nil) async {
         await app.readMissingAddonCatalogs()
-        let catalogs = app.homeCatalogs().filter { c in category.kind.map { ($0 == .movie) == c.catalog.isMovie } ?? true }
+        let all = app.homeCatalogs()
+        let catalogs = all.filter { c in category.kind.map { ($0 == .movie) == c.catalog.isMovie } ?? true }
+        let current = { self.isCurrent(gen) && addonGen.map { $0 == self.addonGeneration } ?? true }
         guard !catalogs.isEmpty else {
-            if isCurrent(gen) { update(\.addonRows, []) }
+            if current() { update(\.addonRows, []); shownAddonCatalogs = all }
             return
         }
         let reader = app.addonCatalogs
@@ -420,8 +534,9 @@ final class HomeModel {
             return HomeRow(id: "addon-\(c.id)", title: c.catalog.name, titles: titles, addonCatalog: c)
         }
         // Cancelled, every page comes back nil: keep the rows rather than blank them.
-        guard isCurrent(gen) else { return }
+        guard current() else { return }
         update(\.addonRows, built)
+        shownAddonCatalogs = all
         try? await app.store.store(built.flatMap(\.titles))
     }
 
@@ -462,13 +577,32 @@ final class HomeModel {
         update(\.because, built)
     }
 
-    /// Keeps freshly built rows in the profile's file. Not after a failed
-    /// catalogue (Top Picks would be empty for the wrong reason).
-    private func savePersonalRows(_ app: AppModel, plan: Plan, profileID: String) async {
-        guard plan.needsRebuild, catalogError == nil, !rows.isEmpty else { return }
-        let order = plan.affinity.filter { $0.value > 0 }.sorted { ($0.value, -$0.key) > ($1.value, -$1.key) }.map(\.key)
-        snapshot.rows[category.rawValue] = .init(fingerprint: plan.fingerprint, builtAt: .now, topPicks: topPicks,
-                                                 because: because, genreOrder: order)
+    /// Keeps freshly built rows in the profile's file: the personal rows, and
+    /// the hero and editorial rows for the next cold launch. Not after a failed
+    /// catalogue (Top Picks would be empty for the wrong reason, and the rows
+    /// on screen are the old ones). Written only when something changed.
+    private func saveSnapshot(_ app: AppModel, plan: Plan, profileID: String, context: String) async {
+        guard catalogError == nil, !rows.isEmpty else { return }
+        var changed = false
+        if plan.needsRebuild {
+            let order = plan.affinity.filter { $0.value > 0 }.sorted { ($0.value, -$0.key) > ($1.value, -$1.key) }.map(\.key)
+            snapshot.rows[category.rawValue] = .init(fingerprint: plan.fingerprint, builtAt: .now, topPicks: topPicks,
+                                                     because: because, genreOrder: order)
+            changed = true
+        }
+        let perRow = PersonalHomeSnapshot.Catalogue.titlesPerRow
+        let catalogue = PersonalHomeSnapshot.Catalogue(
+            context: context, savedAt: .now, hero: hero, heroCandidates: Array(heroCandidates.prefix(6)),
+            rows: rows.map { r in
+                PersonalHomeSnapshot.Catalogue.Row(id: r.id, title: r.title, titles: Array(r.titles.prefix(perRow)),
+                                                   style: r.style, genre: r.genre?.0, genreKind: r.genre?.1)
+            },
+            genres: catalogueGenres)
+        if snapshot.catalogues?[category.rawValue].map({ !$0.sameContent(as: catalogue) }) ?? true {
+            snapshot.catalogues = (snapshot.catalogues ?? [:]).merging([category.rawValue: catalogue]) { _, new in new }
+            changed = true
+        }
+        guard changed else { return }
         snapshot.prune(now: .now)
         await app.personalHome.save(snapshot, profileID: profileID)
     }
@@ -685,6 +819,8 @@ struct HomeView: View {
             .animation(Motion.standard(reduceMotion), value: model.continueWatching.map(\.id))
             .animation(Motion.standard(reduceMotion), value: model.myList.map(\.key))
             .animation(Motion.standard(reduceMotion), value: model.hidden)
+            // Ready to Play usually lands last (it waits on your servers).
+            .animation(Motion.standard(reduceMotion), value: model.availableNow.map(\.key))
         }
         .blueboxScreen()
         #if os(iOS)
@@ -693,11 +829,13 @@ struct HomeView: View {
         .navigationTitle(category.title)
         // The whole page: when what it's built from changes. The task also restarts
         // on the way back from a title page; the model keeps the page then (`PageLoadMemory`).
-        .task(id:"\(app.sourcesRevision)-\(app.catalogMode == .live)-\(category)-\(app.currentProfileID)-\(app.contentFilterRevision)-\(app.featureSwitches.tasteRows)") {
+        .task(id:"\(app.catalogMode == .live)-\(category)-\(app.currentProfileID)-\(app.contentFilterRevision)-\(app.featureSwitches.tasteRows)") {
             await model.load(app, category: category)
         }
         // Watching, My List or a download: only the rows read from the library.
         .task(id: app.libraryRevision) { await model.reloadLibraryRows(app) }
+        // A source added, removed or rescanned (or the add-on settings): only the rows read from them.
+        .task(id: app.sourcesRevision) { await model.reloadSourceRows(app) }
         .refreshable { await refresh() }
         .refreshShortcut { await refresh() }
         // A failed catalogue loads again by itself once the network or the app comes back.
@@ -1080,7 +1218,8 @@ struct HeroView: View {
     /// (`SeriesCursor`); otherwise More Info, where the episode list is.
     private func loadPlayable() async {
         if title.kind == .movie {
-            playable = await app.availability(for: title.key).isPlayable
+            // Only whether it plays: no release search for a hero nobody has tapped.
+            playable = await app.availability(for: title.key, prefetch: false).isPlayable
             return
         }
         let target = await seriesResumeTarget()
@@ -1204,7 +1343,14 @@ struct HeroView: View {
         .clipShape(RoundedRectangle(cornerRadius: Radius.hero, style: .continuous))
         .modifier(ZoomSource(id: zoomID, namespace: zoomNamespace))
         .overlay(RoundedRectangle(cornerRadius: Radius.hero, style: .continuous).strokeBorder(.white.opacity(0.12), lineWidth: 1))
-        .shadow(color: .black.opacity(0.55), radius: 24, y: 14)
+        // The shadow on a plain shape behind the card (as `HoverShadow` does), not on
+        // the card: a shadow on the composite renders the artwork, gradient and text
+        // offscreen again to find their outline, on every frame the card moves.
+        .background {
+            RoundedRectangle(cornerRadius: Radius.hero, style: .continuous)
+                .fill(.black)
+                .shadow(color: .black.opacity(0.55), radius: 24, y: 14)
+        }
         .padding(.horizontal, inset)
         .padding(.top, topInset + Spacing.s)
     }

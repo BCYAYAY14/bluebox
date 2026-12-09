@@ -257,7 +257,7 @@ public struct RootView: View {
             if showsProfilePicker {
                 ProfilePickerView(canClose: !profilePickerIsGate, pinFor: pickerPIN,
                                   onDone: {
-                                      withAnimation(reduceMotion ? .easeInOut(duration: 0.25) : .easeOut(duration: 0.28)) {
+                                      withAnimation(reduceMotion ? Motion.standard(reduceMotion) : Motion.disappear) {
                                           showsProfilePicker = false
                                       }
                                   },
@@ -332,6 +332,7 @@ public struct RootView: View {
         // MARK: Remote and menu bar hooks (RemoteControlViews.swift, MenuBarDownloads.swift)
         .modifier(RemoteControlHost())
         .onChange(of: app.downloadsOpenRequest) { tab = .downloads }
+        .modifier(SettingsOpenRequests { openSettings($0) })
         // MARK: end
         .preferredColorScheme(.dark)
         // A tapped new-episode alert: show that title (and episode) on the current tab.
@@ -374,10 +375,8 @@ public struct RootView: View {
         .modifier(PartyHost())
         // The AI sheet: first launch, and updates that change the AI (AINotice.swift).
         .modifier(AINoticeHost(isBlocked: showsProfilePicker))
-        #if os(macOS)
-        // Drop a magnet, .torrent, video or folder anywhere on the window.
+        // Drop a magnet, .torrent, video or folder anywhere on the window (iPad too).
         .modifier(ExternalDropTarget())
-        #endif
         // File › Open… (⌘O) and My Sources' Open Files…: videos, folders and .torrent files.
         .openFilesImporter(isPresented: Bindable(app).pickingFiles)
         // Last, so on Mac the dialog draws over the player too.
@@ -541,7 +540,7 @@ public struct RootView: View {
                     .transition(.opacity)
             }
         }
-        .animation(.easeInOut(duration: 0.2), value: app.addonStatus == nil)
+        .animation(Motion.standard(reduceMotion), value: app.addonStatus == nil)
     }
 
     /// Play reached the preparing step: if it was pressed on artwork a moment
@@ -552,7 +551,7 @@ public struct RootView: View {
             guard let origin = pendingPlayOrigin, origin.key == key, origin.isFresh, app.activePlayer == nil else { return }
             pendingPlayOrigin = nil
             PlayerPresentation.launchSurfaceIsUp = true
-            withAnimation(.easeInOut(duration: 0.2)) { playLaunch = origin }
+            withAnimation(Motion.standard(reduceMotion)) { playLaunch = origin }
         } else if playLaunch != nil, app.activePlayer == nil {
             endPlayLaunch()
         }
@@ -571,7 +570,7 @@ public struct RootView: View {
 
     private func endPlayLaunch() {
         PlayerPresentation.launchSurfaceIsUp = false
-        withAnimation(.easeOut(duration: 0.25)) { playLaunch = nil }
+        withAnimation(Motion.disappear) { playLaunch = nil }
     }
 
     /// iPhone: three tabs plus search, which iOS draws as its own button.
@@ -628,7 +627,7 @@ public struct RootView: View {
                 let visible = t == tab
                 stack(t) { page(for: t) }
                     // Only the fade is animated, not whatever else the switch changes inside.
-                    .animation(.easeInOut(duration: 0.12)) { $0.opacity(visible ? 1 : 0) }
+                    .animation(Motion.appear) { $0.opacity(visible ? 1 : 0) }
                     .allowsHitTesting(visible)
                     .disabled(!visible)  // its keyboard shortcuts (⌘L, Return to play) too
                     .accessibilityHidden(!visible)
@@ -649,7 +648,7 @@ public struct RootView: View {
         .environment(\.usesTopNav, true)
         .onChange(of: tab, initial: true) { _, t in
             if !visitedTabs.contains(t) {
-                withAnimation(.easeInOut(duration: 0.12)) { visitedTabs.append(t) }
+                withAnimation(Motion.appear) { visitedTabs.append(t) }
             }
             // Focus would stay behind in the hidden tab (typing would go to its search field).
             if t != .search { resignFocus() }
@@ -832,6 +831,20 @@ public struct RootView: View {
     }
 }
 
+/// The iPad menu bar's Settings… and Manage Profiles… (AppModel.settingsOpenRequest).
+private struct SettingsOpenRequests: ViewModifier {
+    @Environment(AppModel.self) private var app
+    let open: (SettingsPage?) -> Void
+
+    func body(content: Content) -> some View {
+        content.onChange(of: app.settingsOpenRequest) { _, request in
+            guard let request else { return }
+            app.settingsOpenRequest = nil
+            open(request.page)
+        }
+    }
+}
+
 /// Every page in a tab's stack. Owns the page's "scrolled under the bar"
 /// state (`headerScrolled`), so each page keeps its own: coming back to a
 /// scrolled Home keeps its header solid.
@@ -921,7 +934,7 @@ private struct PushTransition: ViewModifier {
             .scaleEffect(shown || reduceMotion ? 1 : 0.97)
             .onAppear {
                 guard !shown else { return }
-                withAnimation(reduceMotion ? .easeOut(duration: 0.15) : .smooth(duration: 0.25)) { shown = true }
+                withAnimation(Motion.standard(reduceMotion)) { shown = true }
             }
         #endif
     }
@@ -933,6 +946,7 @@ private struct PushTransition: ViewModifier {
 private struct MacPlayerHost<Launch: View>: ViewModifier {
     let session: PlayerSession?
     @ViewBuilder let launch: () -> Launch
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     func body(content: Content) -> some View {
         ZStack {
             content
@@ -944,7 +958,7 @@ private struct MacPlayerHost<Launch: View>: ViewModifier {
                     .zIndex(1)
             }
         }
-        .animation(.easeInOut(duration: 0.2), value: session != nil)
+        .animation(Motion.standard(reduceMotion), value: session != nil)
     }
 }
 #endif

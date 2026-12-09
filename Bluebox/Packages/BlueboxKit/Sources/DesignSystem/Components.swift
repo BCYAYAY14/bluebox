@@ -12,7 +12,9 @@ public struct ArtworkView: View {
     let pixelWidth: Int
     let showsFallbackTitle: Bool
     @State private var image: CGImage?
-    @State private var failed = false
+    /// The URL that failed to load, not a flag: a view reused for another
+    /// title would otherwise keep showing the fallback's title for the new one.
+    @State private var failedURL: URL?
 
     /// - Parameter showsFallbackTitle: false where the screen already shows the title over the art.
     public init(url: URL?, fallbackTitle: String, kind: Artwork.Kind, pixelWidth: Int, showsFallbackTitle: Bool = true) {
@@ -31,7 +33,11 @@ public struct ArtworkView: View {
                     .aspectRatio(contentMode: .fill)
                     .transition(.opacity)
             } else {
-                GeneratedArtwork(title: fallbackTitle, kind: kind, showsTitle: showsFallbackTitle && (url == nil || failed))
+                GeneratedArtwork(title: fallbackTitle, kind: kind, showsTitle: showsFallbackTitle && (url == nil || failedURL == url))
+                    // Stays fully drawn under the arriving image until it has faded in,
+                    // then goes: both fading at once let the black page show through
+                    // in a dim flash on every poster.
+                    .transition(.asymmetric(insertion: .opacity, removal: .opacity.animation(.linear(duration: 0.01).delay(0.25))))
             }
         }
         .clipped()
@@ -50,7 +56,7 @@ public struct ArtworkView: View {
             let img = try await ImagePipeline.shared.image(for: url, maxPixelWidth: pixelWidth)
             withAnimation(Motion.appear) { image = img }
         } catch {
-            if !Task.isCancelled { failed = true }
+            if !Task.isCancelled { failedURL = url }
         }
     }
 }
@@ -143,7 +149,8 @@ public struct PosterCard: View {
     let badge: String?
     let isDownloaded: Bool
     @State private var hovering = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Decoded at the screen's own pixel density, not a fixed 2×.
+    @Environment(\.displayScale) private var displayScale
 
     public init(title: String, url: URL?, width: CGFloat, progress: Double? = nil, badge: String? = nil, isDownloaded: Bool = false) {
         self.title = title; self.url = url; self.width = width; self.progress = progress; self.badge = badge
@@ -152,7 +159,7 @@ public struct PosterCard: View {
 
     public var body: some View {
         ZStack(alignment: .bottom) {
-            ArtworkView(url: url, fallbackTitle: title, kind: .poster, pixelWidth: Int(width * 2))
+            ArtworkView(url: url, fallbackTitle: title, kind: .poster, pixelWidth: Int(width * displayScale))
                 .frame(width: width, height: width * 1.5)
             if let progress { ProgressStrip(fraction: progress) }
         }
@@ -163,11 +170,7 @@ public struct PosterCard: View {
             if isDownloaded { DownloadedBadge().padding(6) }
         }
         .clipShape(RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
-            .strokeBorder(hovering ? Palette.brandBright.opacity(0.7) : .white.opacity(0.06), lineWidth: hovering ? 1.5 : 1))
-        .scaleEffect(hovering && !reduceMotion ? 1.08 : 1)
-        .modifier(HoverShadow(on: hovering))
-        .animation(Motion.cardZoom(reduceMotion), value: hovering)
+        .modifier(PosterHoverLook(on: hovering))
         .modifier(HoverHighlight(on: $hovering))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title)
@@ -186,6 +189,7 @@ public struct LandscapeCard: View {
     let isDownloaded: Bool
     @State private var hovering = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.displayScale) private var displayScale
 
     public init(title: String, subtitle: String? = nil, url: URL?, width: CGFloat, progress: Double? = nil,
                 showsPlayGlyph: Bool = false, isDownloaded: Bool = false) {
@@ -197,7 +201,7 @@ public struct LandscapeCard: View {
         VStack(alignment: .leading, spacing: Spacing.s) {
             ZStack(alignment: .bottom) {
                 // The title is printed under the card, so generated art stays wordless.
-                ArtworkView(url: url, fallbackTitle: title, kind: .backdrop, pixelWidth: Int(width * 2), showsFallbackTitle: false)
+                ArtworkView(url: url, fallbackTitle: title, kind: .backdrop, pixelWidth: Int(width * displayScale), showsFallbackTitle: false)
                     .frame(width: width, height: width * 9 / 16)
                 if showsPlayGlyph {
                     Image(systemName: "play.fill")
@@ -266,7 +270,9 @@ public struct ShelfRow<Item: Identifiable, Card: View>: View {
     /// Where the row is scrolled to. Only the pager reads it: read here, each
     /// card crossing the leading edge would rebuild every card in the row.
     @State private var leading: Item.ID?
-    @State private var hovering = false
+    /// Whether the pointer is over the row, kept out of this body the same
+    /// way: read here, entering or leaving a row rebuilt all its cards.
+    @State private var hover = ShelfHover()
     @State private var rowWidth: CGFloat = 0
 
     public init(_ title: String, items: [Item], inset: CGFloat, itemWidth: CGFloat? = nil, seeAll: (() -> Void)? = nil,
@@ -294,11 +300,12 @@ public struct ShelfRow<Item: Identifiable, Card: View>: View {
             .overlay {
                 if let itemWidth {
                     ShelfPager(items: items, leading: $leading, pageSize: Self.pageSize(rowWidth: rowWidth, inset: inset, itemWidth: itemWidth),
-                               inset: inset, hovering: hovering)
+                               inset: inset, hover: hover)
                 }
             }
         }
-        .onHover { hovering = $0 }
+        // Written here, read only by the pager.
+        .onHover { inside in if hover.on != inside { hover.on = inside } }
     }
 
     /// How many cards a page turn moves: as many as fit across the row.
@@ -308,15 +315,24 @@ public struct ShelfRow<Item: Identifiable, Card: View>: View {
     }
 }
 
+/// Whether the pointer is over a shelf, in a box only the pager observes.
+@MainActor @Observable
+private final class ShelfHover {
+    var on = false
+}
+
 /// A shelf's paging arrows, a view of their own: they read where the row is
-/// scrolled to, so a card crossing the leading edge redraws them, not the row.
+/// scrolled to and whether it's hovered, so a card crossing the leading edge
+/// or the pointer coming and going redraws them, not the row.
 private struct ShelfPager<Item: Identifiable>: View {
     let items: [Item]
     @Binding var leading: Item.ID?
     let pageSize: Int
     let inset: CGFloat
-    let hovering: Bool
+    let hover: ShelfHover
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var hovering: Bool { hover.on }
 
     private var index: Int {
         leading.flatMap { id in items.firstIndex { $0.id == id } } ?? 0
@@ -674,6 +690,13 @@ struct HoverHighlight: ViewModifier {
     @State private var pending: Task<Void, Never>?
 
     func body(content: Content) -> some View {
+        #if os(iOS)
+        // iPad: the system's lift instead of the Mac's grow, so the pointer
+        // becomes the card (design/mockups-ipad-pencil-2026-12-09.html, 7 A).
+        content
+            .contentShape(.hoverEffect, RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+            .hoverEffect(.lift)
+        #else
         content.onHover { inside in
             pending?.cancel()
             if inside {
@@ -685,7 +708,37 @@ struct HoverHighlight: ViewModifier {
                 on = false
             }
         }
+        #endif
     }
+}
+
+/// PosterCard's hover look, for posters drawn outside it (the Downloads
+/// shelves): the blue edge, the zoom and the lift shadow, so every poster
+/// in the app answers the pointer the same way. Apply it after the clip.
+public struct PosterHoverLook: ViewModifier {
+    let on: Bool
+    let scale: CGFloat
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    public init(on: Bool, scale: CGFloat = 1.08) { self.on = on; self.scale = scale }
+
+    public func body(content: Content) -> some View {
+        content
+            .overlay(RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
+                .strokeBorder(on ? Palette.brandBright.opacity(0.7) : .white.opacity(0.06), lineWidth: on ? 1.5 : 1))
+            .scaleEffect(on && !reduceMotion ? scale : 1)
+            .modifier(HoverShadow(on: on))
+            .animation(Motion.cardZoom(reduceMotion), value: on)
+    }
+}
+
+extension View {
+    /// Sets `on` once the pointer rests on the view (`HoverHighlight`), for
+    /// cards outside this module that use `PosterHoverLook`.
+    public func hoverHighlight(_ on: Binding<Bool>) -> some View { modifier(HoverHighlight(on: on)) }
+
+    /// Keeps a hovered card above its neighbours in a row (`RaiseOnHover`).
+    public func raiseOnHover() -> some View { modifier(RaiseOnHover()) }
 }
 
 /// Draws the hovered card above its neighbours so its zoom isn't covered.
@@ -711,12 +764,21 @@ struct RaiseOnHover: ViewModifier {
 
 /// The lift shadow under a hovered card. A 22-point shadow left on every card
 /// at zero opacity still costs a blur pass per card per frame, and only one
-/// card is ever hovered, so off hover its radius drops to zero too, on the Mac
-/// as on iOS; it grows in with the card's zoom.
+/// card is ever hovered, so the shadow is a layer behind the card that only
+/// exists while hovered. It keeps its full 22-point blur and fades with the
+/// card's zoom: shrinking the radius along with the opacity drew a hard dark
+/// rim round the card as it settled.
 struct HoverShadow: ViewModifier {
     let on: Bool
     func body(content: Content) -> some View {
-        // Same view either way (no if/else), so hovering doesn't rebuild the card.
-        content.shadow(color: .black.opacity(on ? 0.75 : 0), radius: on ? 22 : 0, y: on ? 12 : 0)
+        // A background, not an if/else round the card, so hovering doesn't rebuild the card.
+        content.background {
+            if on {
+                RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
+                    .fill(.black)
+                    .shadow(color: .black.opacity(0.75), radius: 22, y: 12)
+                    .transition(.opacity)
+            }
+        }
     }
 }

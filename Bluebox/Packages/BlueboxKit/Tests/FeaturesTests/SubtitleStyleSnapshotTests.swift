@@ -1,5 +1,6 @@
 #if os(macOS)
 import AppKit
+import DesignSystem
 @testable import Features
 import Foundation
 import Playback
@@ -23,6 +24,12 @@ import Testing
             .background(Color(white: 0.1))
             .environment(app)
         try write(inspector, size: NSSize(width: SubtitleStyleInspector.width, height: 900), name: "style-inspector")
+        // Under the picture on an upright iPhone: the screen's width, the space below a 16:9 picture.
+        let under = StyleHost(session: session, wide: true)
+            .frame(height: 624)
+            .background(Color(white: 0.1))
+            .environment(app)
+        try write(under, size: NSSize(width: 393, height: 624), name: "style-inspector-wide")
         UserDefaults.standard.set(SettingsPage.subtitles.rawValue, forKey: "bluebox.settingsPage")
         for (name, look) in [("settings-subtitles-dark", NSAppearance.Name.darkAqua), ("settings-subtitles-light", .aqua)] {
             try write(SettingsView().environment(app), size: NSSize(width: 900, height: 1100), name: name, appearance: look)
@@ -45,6 +52,18 @@ import Testing
             .frame(width: 360, height: 640).playerCardSurface().padding(30).background(Color(white: 0.1)).environment(app)
             try write(card, size: NSSize(width: 420, height: 700), name: "tracks-\(page?.rawValue ?? "main")")
         }
+        // The one slider, away from its default both ways: fills from the start,
+        // and from the middle (with the tick) for values centred on a default.
+        let sliders = VStack(spacing: 16) {
+            PanelSlider(title: "Zoom", value: .constant(1.6), range: 1...4, defaultValue: 1, format: { "\(Int($0 * 100))%" })
+            PanelSlider(title: "Brightness", value: .constant(0.3), range: -1...1, defaultValue: 0, format: { String(format: "%+.0f", $0 * 100) })
+            PanelSlider(title: "Hue", value: .constant(-40), range: -180...180, defaultValue: 0, format: { String(format: "%+.0f°", $0) })
+            PanelSlider(title: "Contrast", value: .constant(1), range: 0...2, defaultValue: 1, format: { "\(Int($0 * 100))%" })
+            BlueboxSlider(value: .constant(0.6), in: 0...1, compact: true).frame(width: 80)
+        }
+        .padding(PlayerCardMetrics.padding)
+        .frame(width: 320).playerCardSurface().padding(30).background(Color(white: 0.1)).environment(app)
+        try write(sliders, size: NSSize(width: 380, height: 420), name: "sliders")
         let speed = ScrollView { SpeedPanel(rate: 1, remaining: 3000) { _ in }.padding(PlayerCardMetrics.padding) }
             .frame(width: 300, height: 400).playerCardSurface().padding(30).background(Color(white: 0.1)).environment(app)
         try write(speed, size: NSSize(width: 360, height: 460), name: "speed")
@@ -68,9 +87,10 @@ import Testing
     private struct StyleHost: View {
         @Environment(AppModel.self) private var app
         let session: PlayerSession
+        var wide = false
         var body: some View {
             @Bindable var app = app
-            SubtitleStyleInspector(style: $app.subtitleStyle, session: session, onClose: {})
+            SubtitleStyleInspector(style: $app.subtitleStyle, session: session, onClose: {}, wide: wide)
         }
     }
 

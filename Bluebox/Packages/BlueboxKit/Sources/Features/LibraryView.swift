@@ -94,7 +94,9 @@ struct LibraryView: View {
         let profileID: String
     }
 
-    private var loadKey: LoadKey {
+    private var loadKey: LoadKey { loadKey(for: section) }
+
+    private func loadKey(for section: Section) -> LoadKey {
         LoadKey(section: section, revision: section == .onDevice ? app.sourcesRevision : app.libraryRevision,
                 profileID: app.currentProfileID)
     }
@@ -140,7 +142,10 @@ struct LibraryView: View {
         #endif
         // The section on screen, when it's shown, when what it's read from changes, and
         // on the way back from a title page (`load` keeps it then if nothing changed).
-        .task(id: loadKey) { await load() }
+        .task(id: loadKey) {
+            await load()
+            await preloadOtherSections()
+        }
         .refreshable {
             await app.rescanSources()
             // My Sources loads again by itself on the new sources revision.
@@ -201,8 +206,8 @@ struct LibraryView: View {
     /// showed: a store read leaves the list as it was (and says so if there's
     /// nothing), a source that can't be reached keeps its files from the last
     /// load and is named in a "Couldn't reach" notice.
-    private func load(force: Bool = false) async {
-        let key = loadKey
+    private func load(_ only: Section? = nil, force: Bool = false) async {
+        let key = loadKey(for: only ?? section)
         let shown = key.section
         if !force, loadMemory[shown]?.isCurrent(key) == true { return }
         let worked: Bool
@@ -222,6 +227,18 @@ struct LibraryView: View {
         if worked { loadMemory[shown, default: PageLoadMemory()].remember(key) } else { loadMemory[shown] = nil }
         // The first time, the skeletons fade into the page instead of cutting to it.
         if !loadedSections.contains(shown) { withAnimation(Motion.standard(reduceMotion)) { _ = loadedSections.insert(shown) } }
+    }
+
+    /// Once the section on screen is in, reads the library's other sections
+    /// quietly, so the first tap on their chips shows them at once instead of
+    /// a skeleton or a blank page that then cuts to the cards. My Sources asks
+    /// servers and waits to be shown.
+    private func preloadOtherSections() async {
+        guard !fixed else { return }
+        for s in Section.allCases where s != section && s != .onDevice {
+            guard !Task.isCancelled else { return }
+            await load(s)
+        }
     }
 
     private func loadMyList() async -> Bool {
@@ -323,7 +340,9 @@ struct LibraryView: View {
     private func publish(_ results: SourceCatalogResults) {
         guard !Task.isCancelled else { return }
         let built = results.groups, unreachable = results.unreachable, problems = results.problems
-        if built != groups { groups = built }
+        // Each server's group eases in as it answers, instead of snapping in
+        // and shoving the rest down.
+        if built != groups { withAnimation(Motion.standard(reduceMotion)) { groups = built } }
         if unreachable != unreachableSources { unreachableSources = unreachable }
         if problems != folderProblems { folderProblems = problems }
     }

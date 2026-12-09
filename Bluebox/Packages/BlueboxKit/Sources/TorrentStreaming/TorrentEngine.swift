@@ -56,6 +56,15 @@ final class TorrentEngine: @unchecked Sendable {
     private var totals = TorrentTransferTotals()
     private var lastCounters: (received: Int64, sent: Int64) = (0, 0)
     private var ticks = 0
+    /// Ticks in a row the session has held no torrents. After
+    /// `idleShutdownTicks` the session is stopped, so a Mac left running with
+    /// no stream or torrent download doesn't keep libtorrent, the network
+    /// monitor and this timer going; the next stream or download starts it again.
+    private var idleTicks = 0
+    private static let idleShutdownTicks = 90  // three minutes of 2 s ticks
+    /// `acquire` calls between taking the session and adding their torrent,
+    /// so an idle shutdown can't stop the session under them.
+    private var acquiring = 0
     private let queue = DispatchQueue(label: "app.bluebox.torrent.engine")
 
     struct NetworkSnapshot: Sendable, Equatable {
@@ -79,9 +88,10 @@ final class TorrentEngine: @unchecked Sendable {
     static var stateFile: URL { stateDirectory.appending(path: "session.state") }
 
     /// The running session, started on first use. Nil once the app is terminating.
-    var session: BBTorrentSession? {
-        lock.lock()
-        defer { lock.unlock() }
+    var session: BBTorrentSession? { lock.withLock { runningSession() } }
+
+    /// Call under the lock: the running session, starting one if needed.
+    private func runningSession() -> BBTorrentSession? {
         if let current, !current.isShutDown { return current }
         guard !terminating else { return nil }
         let state = try? Data(contentsOf: Self.stateFile)
@@ -185,7 +195,13 @@ final class TorrentEngine: @unchecked Sendable {
     /// share it). Resume data saved in `savePath` is used when present.
     func acquire(_ magnet: MagnetLink, user: String, savePath: URL, extraTrackers: [String] = [],
                  priorities: [Int: Int]? = nil) throws -> BBTorrentHandle {
-        guard let session else { throw TorrentStreamError.unavailableOnThisPlatform }
+        let taken: BBTorrentSession? = lock.withLock {
+            let session = runningSession()
+            if session != nil { acquiring += 1; idleTicks = 0 }
+            return session
+        }
+        guard let session = taken else { throw TorrentStreamError.unavailableOnThisPlatform }
+        defer { lock.withLock { acquiring -= 1; idleTicks = 0 } }
         try FileManager.default.createDirectory(at: savePath, withIntermediateDirectories: true)
         let resume = try? Data(contentsOf: Self.resumeFile(key: magnet.key, savePath: savePath))
         let trackers = DefaultTrackers.merged(magnet.trackers.map(\.absoluteString) + extraTrackers)
@@ -367,6 +383,44 @@ final class TorrentEngine: @unchecked Sendable {
         // Every minute: resume data. Every five: the DHT table.
         if n % 30 == 0 { saveAllResumeData(timeout: 5) }
         if n % 150 == 0 { saveSessionState() }
+        let idle = lock.withLock { () -> Bool in
+            guard let current, !current.isShutDown, acquiring == 0, current.torrents().isEmpty else {
+                idleTicks = 0
+                return false
+            }
+            idleTicks += 1
+            return idleTicks >= Self.idleShutdownTicks
+        }
+        if idle { shutdownIfIdle() }
+    }
+
+    /// Stops a session that holds no torrents. Everything happens under the
+    /// lock, so an `acquire` (which takes the session under the lock) either
+    /// lands before this and keeps the session, or waits and starts a fresh
+    /// one. With no torrents there's no resume data to save and nothing for
+    /// trackers to hear, so only the DHT table is written and it's quick.
+    private func shutdownIfIdle() {
+        let began = Date()
+        let stopped: Bool = lock.withLock {
+            guard !terminating, let session = current, !session.isShutDown, acquiring == 0,
+                  session.torrents().isEmpty else { return false }
+            if let state = session.sessionState() {
+                try? FileManager.default.createDirectory(at: Self.stateDirectory, withIntermediateDirectories: true)
+                try? state.write(to: Self.stateFile, options: .atomic)
+            }
+            session.shutdown(withTimeout: 2)
+            current = nil
+            timer?.cancel()
+            timer = nil
+            monitor?.cancel()
+            monitor = nil
+            pathSignature = nil
+            lastCounters = (0, 0)
+            idleTicks = 0
+            return true
+        }
+        guard stopped else { return }
+        torrentLog.notice("engine: idle, shut down in \(String(format: "%.2f", Date().timeIntervalSince(began)), privacy: .public)s")
     }
 }
 #endif

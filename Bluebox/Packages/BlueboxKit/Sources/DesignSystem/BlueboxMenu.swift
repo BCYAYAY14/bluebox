@@ -260,7 +260,12 @@ extension EnvironmentValues {
 }
 
 /// Not observable on purpose: writing it never re-renders anything.
-final class AnchorBox { var frame: CGRect = .zero }
+final class AnchorBox {
+    /// Where the anchor is, measured only while its menu is open.
+    var frame: CGRect?
+    /// Asked to open and waiting for the first measurement to place it.
+    var opening = false
+}
 
 private struct BlueboxMenuAnchor: ViewModifier {
     @Environment(\.blueboxMenuPresenter) private var presenter
@@ -268,22 +273,34 @@ private struct BlueboxMenuAnchor: ViewModifier {
     let title: String
     let content: @MainActor () -> [BlueboxMenuEntry]
     @State private var id = UUID()
-    /// Where the anchor is, in a plain box: it changes on every frame of a
-    /// scroll, and keeping it in `@State` invalidated every card each frame.
+    /// Where the anchor is, in a plain box, so measuring it never re-renders the card.
     @State private var box = AnchorBox()
 
     func body(content view: Content) -> some View {
         if let presenter {
             view
-                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { new in
-                    box.frame = new
-                    if presenter.active?.id == id { presenter.move(id, to: new) }
+                // Measured only while the menu is open: one or two anchors sit on
+                // every poster, and following them all cost work on every frame
+                // of a scroll. A background, so adding it leaves the view as it is;
+                // its first measurement places the menu, later ones move it along.
+                .background {
+                    if isPresented {
+                        Color.clear
+                            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { new in
+                                box.frame = new
+                                if presenter.active?.id == id { presenter.move(id, to: new) } else { openIfReady(presenter) }
+                            }
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                    }
                 }
                 .onChange(of: isPresented) { _, open in
                     if open {
-                        presenter.present(.init(id: id, anchor: box.frame, title: title, content: content,
-                                                onDismiss: { isPresented = false }))
+                        box.opening = true
+                        openIfReady(presenter)
                     } else {
+                        box.opening = false
+                        box.frame = nil
                         presenter.dismiss(id)
                     }
                 }
@@ -294,6 +311,15 @@ private struct BlueboxMenuAnchor: ViewModifier {
                     .presentationCompactAdaptation(.popover)
             }
         }
+    }
+
+    /// Opens the menu once it's been asked for and the anchor has been
+    /// measured, whichever of the two comes second.
+    private func openIfReady(_ presenter: BlueboxMenuPresenter) {
+        guard box.opening, let frame = box.frame else { return }
+        box.opening = false
+        presenter.present(.init(id: id, anchor: frame, title: title, content: content,
+                                onDismiss: { isPresented = false }))
     }
 }
 
@@ -762,7 +788,7 @@ private struct MenuRowStyle: ButtonStyle {
                 RoundedRectangle(cornerRadius: BlueboxMenuPanel.radius - BlueboxMenuPanel.inset, style: .continuous)
                     .fill(configuration.isPressed ? Palette.brand.opacity(0.32) : highlighted ? Palette.wash : .clear)
             }
-            .animation(.easeOut(duration: 0.1), value: highlighted)
+            .animation(Motion.hover, value: highlighted)
     }
 }
 
@@ -827,7 +853,7 @@ private struct MenuAvatarButton: View {
         }
         .buttonStyle(PressableStyle())
         .onHover { hovering = $0 }
-        .animation(.easeOut(duration: 0.12), value: hovering)
+        .animation(Motion.hover, value: hovering)
         .help(avatar.shortcut.map { "\(avatar.title) (\($0))" } ?? avatar.title)
         .accessibilityLabel(avatar.isLocked ? "\(avatar.title), locked" : avatar.title)
         .accessibilityAddTraits(avatar.isCurrent ? .isSelected : [])

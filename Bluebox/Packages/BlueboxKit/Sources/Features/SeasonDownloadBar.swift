@@ -25,6 +25,7 @@ struct SeasonDownloadButton: View {
     let editRules: () -> Void
     @State private var open = false
     @State private var offer: SeasonPackOffer?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         Button { open.toggle() } label: {
@@ -34,6 +35,8 @@ struct SeasonDownloadButton: View {
                 .background(Palette.elevated, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
                 .frame(minWidth: 44, minHeight: 44)
                 .contentShape(Rectangle())
+                // ↓ becomes the ring when the season starts and the check when it's in, in place.
+                .animation(Motion.snappy(reduceMotion), value: iconState)
         }
         .buttonStyle(PressableStyle())
         .blueboxMenu(isPresented: $open, title: "Download \(seasonName)") { entries }
@@ -58,14 +61,25 @@ struct SeasonDownloadButton: View {
         }
     }
 
+    private enum IconState { case ring, done, download }
+
+    private var iconState: IconState {
+        status.inProgress ? .ring : status.isComplete && all == nil ? .done : .download
+    }
+
     @ViewBuilder private var icon: some View {
-        if status.inProgress {
+        switch iconState {
+        case .ring:
             ProgressRing(fraction: status.preparing == status.total ? 0 : status.fraction, tint: Palette.brand)
                 .frame(width: 18, height: 18)
-        } else if status.isComplete && all == nil {
+                .animation(Motion.progress, value: status.fraction)
+                .transition(Motion.pop(reduceMotion, scale: 0.6))
+        case .done:
             Image(systemName: "checkmark").font(.system(size: 15, weight: .bold)).foregroundStyle(Palette.brandBright)
-        } else {
+                .transition(Motion.pop(reduceMotion, scale: 0.6))
+        case .download:
             Image(systemName: "arrow.down").font(.system(size: 15, weight: .bold))
+                .transition(Motion.pop(reduceMotion, scale: 0.6))
         }
     }
 
@@ -154,6 +168,8 @@ struct SeasonDownloadBar: View {
                         .font(.footnote.monospacedDigit())
                         .foregroundStyle(Palette.textSecondary)
                         .contentTransition(.numericText())
+                        // Ticks carry no animation of their own: this rolls "3 of 8 · 41%".
+                        .animation(Motion.progress, value: status.detail)
                 }
                 .lineLimit(1)
                 GeometryReader { geo in
@@ -161,17 +177,19 @@ struct SeasonDownloadBar: View {
                         Capsule().fill(Palette.elevated)
                         Capsule().fill(status.inProgress ? Palette.brand : Palette.textTertiary)
                             .frame(width: max(geo.size.width * status.fraction, status.fraction > 0 ? 3 : 0))
-                            .animation(.easeOut(duration: 0.4), value: status.fraction)
+                            .animation(Motion.progress, value: status.fraction)
                     }
                 }
                 .frame(height: 3)
             }
-            if status.inProgress {
-                iconButton("pause.fill", label: "Pause \(seasonName) downloads", id: "pauseSeason", action: pause)
-                    .disabled(status.downloading + status.queued == 0)
-            } else {
-                iconButton("arrow.down", label: "Resume \(seasonName) downloads", id: "resumeSeason", action: resume)
-            }
+            // One button that turns between Pause and Resume, so its symbol
+            // swaps in place instead of one button replacing the other.
+            iconButton(status.inProgress ? "pause.fill" : "arrow.down",
+                       label: status.inProgress ? "Pause \(seasonName) downloads" : "Resume \(seasonName) downloads",
+                       id: status.inProgress ? "pauseSeason" : "resumeSeason",
+                       action: status.inProgress ? pause : resume)
+                .disabled(status.inProgress && status.downloading + status.queued == 0)
+                .animation(Motion.snappy(reduceMotion), value: status.inProgress)
             iconButton("xmark", label: "Cancel \(seasonName) downloads", id: "cancelSeason", action: cancel)
         }
         .accessibilityElement(children: .contain)

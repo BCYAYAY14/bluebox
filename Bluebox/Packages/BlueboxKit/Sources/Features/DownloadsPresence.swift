@@ -35,6 +35,17 @@ final class DownloadsPresence {
         #endif
     }
 
+    /// The same, from the records AppModel has just read, so a progress tick
+    /// doesn't read and sort them all again. The activity's state is only
+    /// worked out when the Live Activity wants it.
+    func downloadsChanged(_ records: [DownloadRecord], live: @escaping (String) -> DownloadLiveStats?) {
+        #if os(iOS)
+        liveActivity.refresh(self, state: { DownloadsActivityState.summary(records, live: live) })
+        #elseif os(macOS)
+        mac.update(activeCount: records.reduce(0) { $0 + ($1.isActive ? 1 : 0) })
+        #endif
+    }
+
     #if os(iOS)
     private let liveActivity = LiveActivityDriver()
     #elseif os(macOS)
@@ -116,8 +127,9 @@ private final class LiveActivityDriver {
         }
     }
 
-    func refresh(_ owner: DownloadsPresence, leaving: Bool = false) {
-        guard owner.liveActivityEnabled(), let state = owner.currentState() else { end(); return }
+    /// - Parameter state: what the activity shows now, when the caller has it at hand; `owner.currentState` otherwise.
+    func refresh(_ owner: DownloadsPresence, leaving: Bool = false, state current: (() -> DownloadsActivityState?)? = nil) {
+        guard owner.liveActivityEnabled(), let state = (current ?? owner.currentState)() else { end(); return }
         guard let activity else {
             guard leaving, ActivityAuthorizationInfo().areActivitiesEnabled else { return }
             request(state)
