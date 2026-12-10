@@ -11,6 +11,7 @@ public enum PlaybackEngines {
     /// the URL's extension when the container is unknown.
     public static func kind(for resource: PlaybackResource) -> PlaybackEngineKind {
         PlaybackEngineRouting.choose(container: resource.variant.container, url: resource.url,
+                                     codecHint: resource.variant.displayName,
                                      av: AVPlayerEngine.supportedContainers, vlc: VLCEngine.supportedContainers)
     }
 

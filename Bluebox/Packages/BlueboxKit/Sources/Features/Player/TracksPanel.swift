@@ -13,10 +13,12 @@ enum TracksPage: String, CaseIterable { case timing, secondLine, lines, generate
 struct TracksPanel: View {
     @Environment(AppModel.self) private var app
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    #if !os(tvOS)  // no generated subtitles on tvOS
     /// The player's, so writing carries on when the card closes.
     @Environment(SubtitleGenerator.self) private var sharedGenerator: SubtitleGenerator?
     @State private var ownGenerator = SubtitleGenerator()
     private var generator: SubtitleGenerator { sharedGenerator ?? ownGenerator }
+    #endif
     let session: PlayerSession
     /// The card's content width: two columns from 300 pt.
     let width: CGFloat
@@ -57,8 +59,12 @@ struct TracksPanel: View {
                 SubtitleLinesPage(session: session, onBack: { page = nil })
                     .transition(pageTransition)
             case .generate:
+                #if os(tvOS)
+                main
+                #else
                 GenerateSubtitlesPage(session: session, onBack: { page = nil })
                     .transition(pageTransition)
+                #endif
             case nil:
                 main.transition(reduceMotion ? .opacity : .push(from: .leading))
             }
@@ -66,7 +72,9 @@ struct TracksPanel: View {
         }
         .animation(Motion.snappy(reduceMotion), value: page)
         .animation(Motion.snappy(reduceMotion), value: language)
+        #if !os(tvOS)
         .animation(Motion.snappy(reduceMotion), value: generator.isRunning)
+        #endif
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Audio and Subtitles")
         .accessibilityIdentifier("tracksPicker")
@@ -143,14 +151,21 @@ struct TracksPanel: View {
                     .font(.caption).foregroundStyle(Palette.textTertiary)
                     .padding(.horizontal, 6).padding(.vertical, 2)
             }
+            #if !os(tvOS)
             if generator.isRunning { generatingRow }
+            #endif
+            #if !os(tvOS)  // no files to add from on a TV
             linkRow("Add File…", symbol: "plus", action: onAddFile)
+            #endif
             if canSearch { linkRow("Search Online…", symbol: "magnifyingglass", action: onSearch) }
+            #if !os(tvOS)
             linkRow("Generate Subtitles…", symbol: "sparkles", highlighted: rows.isEmpty && !generator.isRunning) { page = .generate }
                 .accessibilityIdentifier("tracks.generate")
+            #endif
         }
     }
 
+    #if !os(tvOS)
     /// While generated subtitles are being written: how far they go, and Stop.
     private var generatingRow: some View {
         VStack(alignment: .leading, spacing: 3) {
@@ -173,6 +188,7 @@ struct TracksPanel: View {
         .padding(.horizontal, 6).padding(.vertical, 4)
         .accessibilityElement(children: .combine)
     }
+    #endif
 
     private func column<Content: View>(_ title: String, shortcut: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 1) {

@@ -104,6 +104,21 @@ enum SmartDownloads {
         return nil
     }
 
+    /// Watched downloads to delete when actual device disk space is short of
+    /// `neededBytes + reserveBytes`: oldest watched first, never unwatched.
+    static func makeDiskRoom(neededBytes: Int64, freeBytes: Int64, reserveBytes: Int64 = DownloadManager.reserveBytes,
+                             watched: [(record: DownloadRecord, watchedAt: Date)]) -> [DownloadRecord]? {
+        var short = neededBytes - max(0, freeBytes - reserveBytes)
+        guard short > 0 else { return [] }
+        var out: [DownloadRecord] = []
+        for item in watched.sorted(by: { $0.watchedAt < $1.watchedAt }) where item.record.state == .completed {
+            out.append(item.record)
+            short -= size(item.record)
+            if short <= 0 { return out }
+        }
+        return nil
+    }
+
     /// Bytes a download takes (or will once finished).
     static func size(_ r: DownloadRecord) -> Int64 { r.expectedBytes ?? r.receivedBytes }
 

@@ -8,6 +8,8 @@
 #   ios-arm64                    iPhone and iPad
 #   ios-arm64_x86_64-simulator   iOS Simulator
 #   macos-arm64                  Mac (Apple silicon)
+#   tvos-arm64                   Apple TV
+#   tvos-arm64_x86_64-simulator  Apple TV Simulator
 #
 # No OpenSSL: hashing uses Apple's CommonCrypto, and protocol encryption uses
 # libtorrent's built-in RC4 and Diffie-Hellman. Without a TLS library,
@@ -24,6 +26,7 @@ LIBTORRENT_SHA256="3362546d9cd71b9e49ee6cac7d3f1f914ce9cdb217c86b63d5b22cbed0334
 LIBTORRENT_URL="https://github.com/arvidn/libtorrent/releases/download/v${LIBTORRENT_VERSION}/libtorrent-rasterbar-${LIBTORRENT_VERSION}.tar.gz"
 IOS_MIN="18.0"
 MACOS_MIN="15.0"
+TVOS_MIN="18.0"
 
 JOBS=3
 while getopts "j:" opt; do
@@ -81,8 +84,8 @@ build_slice() {
   echo "==> Building $name ($archs)"
 
   local system_args=()
-  if [ "$system" = "iOS" ]; then
-    system_args=(-DCMAKE_SYSTEM_NAME=iOS)
+  if [ "$system" = "iOS" ] || [ "$system" = "tvOS" ]; then
+    system_args=(-DCMAKE_SYSTEM_NAME="$system")
   fi
 
   cmake -S "$ENGINE" -B "$dir" -G Ninja \
@@ -127,16 +130,19 @@ build_slice() {
 
 # BLUEBOX_LIBTORRENT_SLICES="macos" rebuilds just some slices (the others are
 # reused from an earlier run in $WORK).
-SLICES="${BLUEBOX_LIBTORRENT_SLICES:-ios simulator macos}"
+ALL_SLICES="ios simulator macos tvos tvsimulator"
+SLICES="${BLUEBOX_LIBTORRENT_SLICES:-$ALL_SLICES}"
 for slice in $SLICES; do
   case "$slice" in
-    ios)       build_slice ios       iOS    iphoneos        "arm64"        "$IOS_MIN" ;;
-    simulator) build_slice simulator iOS    iphonesimulator "arm64;x86_64" "$IOS_MIN" ;;
-    macos)     build_slice macos     Darwin macosx          "arm64"        "$MACOS_MIN" ;;
+    ios)         build_slice ios         iOS    iphoneos         "arm64"        "$IOS_MIN" ;;
+    simulator)   build_slice simulator   iOS    iphonesimulator  "arm64;x86_64" "$IOS_MIN" ;;
+    macos)       build_slice macos       Darwin macosx           "arm64"        "$MACOS_MIN" ;;
+    tvos)        build_slice tvos        tvOS   appletvos        "arm64"        "$TVOS_MIN" ;;
+    tvsimulator) build_slice tvsimulator tvOS   appletvsimulator "arm64;x86_64" "$TVOS_MIN" ;;
     *) echo "error: unknown slice $slice" >&2; exit 2 ;;
   esac
 done
-for slice in ios simulator macos; do
+for slice in $ALL_SLICES; do
   [ -f "$WORK/lib/$slice/libTorrentEngine.a" ] || { echo "error: slice $slice hasn't been built" >&2; exit 1; }
 done
 
@@ -153,6 +159,8 @@ xcodebuild -create-xcframework \
   -library "$WORK/lib/ios/libTorrentEngine.a" -headers "$HEADERS" \
   -library "$WORK/lib/simulator/libTorrentEngine.a" -headers "$HEADERS" \
   -library "$WORK/lib/macos/libTorrentEngine.a" -headers "$HEADERS" \
+  -library "$WORK/lib/tvos/libTorrentEngine.a" -headers "$HEADERS" \
+  -library "$WORK/lib/tvsimulator/libTorrentEngine.a" -headers "$HEADERS" \
   -output "$OUTPUT" >/dev/null
 
 echo "==> Done (libtorrent ${LIBTORRENT_VERSION})"

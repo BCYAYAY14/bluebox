@@ -1,3 +1,5 @@
+// Not on tvOS: it has no Speech framework.
+#if !os(tvOS)
 import AVFoundation
 import Domain
 import Foundation
@@ -341,3 +343,4 @@ struct AppleListening: SpeechListening {
         try await TranscriberListening.heard(wav, locale: locale, offset: offset)
     }
 }
+#endif

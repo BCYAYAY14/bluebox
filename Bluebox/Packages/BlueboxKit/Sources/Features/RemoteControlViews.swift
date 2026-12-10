@@ -25,7 +25,7 @@ struct RemoteControlHost: ViewModifier {
     }
 
     private var want: Want {
-        #if os(macOS)
+        #if os(macOS) || os(tvOS)
         // Joined whenever it may be controlled, so the remote can open things, not only steer the player.
         let allowed = app.featureSwitches.allowRemoteControl && app.account.isSignedIn
         return Want(wanted: allowed, controllable: allowed, player: app.activePlayer.map(ObjectIdentifier.init))
@@ -54,8 +54,15 @@ struct RemoteControlHost: ViewModifier {
             .task(id: want) {
                 #if os(macOS)
                 app.remote.handler = app
-                app.remoteFocus.onChange = { [weak app] in app?.remote.screenChanged() }
+                let model = app
+                app.remoteFocus.onChange = { [weak model] in model?.remote.screenChanged() }
                 if app.remoteFocus.platform == nil { app.remoteFocus.platform = RemoteWindow(main: nil) }
+                app.remote.update(wanted: want.wanted, controllable: want.controllable, account: app.account, player: app.activePlayer)
+                #elseif os(tvOS)
+                // Apple TV: controlled like the Mac (the Apple TV page, part 2, question 6):
+                // Play on, going to a page or title, and the player. Not its focus: tvOS
+                // lets no app move that, so menus are Apple's remote's (`AppModel.remoteMove`).
+                app.remote.handler = app
                 app.remote.update(wanted: want.wanted, controllable: want.controllable, account: app.account, player: app.activePlayer)
                 #else
                 app.remote.update(wanted: want.wanted, away: want.away, controllable: false, account: app.account, player: nil)
@@ -136,9 +143,9 @@ struct PlayOnButton: View {
                 .foregroundStyle(chosen == nil ? Palette.textPrimary : Palette.brandBright)
                 .padding(.horizontal, chosen == nil ? 7 : 10)
                 .frame(minWidth: 32, minHeight: 32)
-                .background(chosen == nil ? Palette.elevated : Palette.wash, in: Capsule())
-                .overlay(Capsule().strokeBorder(chosen == nil ? Palette.edge : Palette.brand.opacity(0.5)))
-                .contentShape(Capsule())
+                .background(chosen == nil ? Palette.elevated : Palette.wash, in: RoundedRectangle(cornerRadius: Radius.chip, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: Radius.chip, style: .continuous).strokeBorder(chosen == nil ? Palette.edge : Palette.brand.opacity(0.5)))
+                .contentShape(RoundedRectangle(cornerRadius: Radius.chip, style: .continuous))
             }
             .accessibilityLabel(chosen.map { "Playing on \($0.name)" } ?? String(localized: "Play On"))
         }
@@ -193,8 +200,8 @@ struct RemoteDevicePill: View {
                 }
                 .foregroundStyle(Palette.textPrimary)
                 .padding(.horizontal, 10).frame(height: 30)
-                .background(Palette.elevated, in: Capsule())
-                .overlay(Capsule().strokeBorder(Palette.edge))
+                .background(Palette.elevated, in: RoundedRectangle(cornerRadius: Radius.chip, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: Radius.chip, style: .continuous).strokeBorder(Palette.edge))
             }
             .disabled(remote.devices.count < 2)
             if remote.connection == .notAnswering {
@@ -329,12 +336,12 @@ struct RemoteControlScreen: View {
                     // Back from the background, or just joined: its Mac hasn't answered yet.
                     Spacer()
                     ContentUnavailableView("Reconnecting…", systemImage: "laptopcomputer",
-                                           description: Text("Finding your Mac."))
+                                           description: Text("Finding your Mac or Apple TV."))
                     Spacer()
                 } else {
                     Spacer()
-                    ContentUnavailableView("No Mac to Control", systemImage: "laptopcomputer",
-                                           description: Text("Open Bluebox on your Mac, with Allow Remote Control on in Settings › Privacy & Features."))
+                    ContentUnavailableView("No Mac or Apple TV to Control", systemImage: "laptopcomputer",
+                                           description: Text("Open Bluebox on your Mac or Apple TV, with Allow Remote Control on in Settings › Privacy & Features."))
                     Spacer()
                 }
             }
@@ -610,8 +617,8 @@ private struct RemoteHighlightStrip: View {
                 .padding(.horizontal, Spacing.m).frame(height: on ? 40 : 34)
                 .frame(maxWidth: on ? 150 : 90)
                 .foregroundStyle(Palette.textPrimary)
-                .background(on ? Palette.wash : Palette.elevated, in: Capsule())
-                .overlay(Capsule().strokeBorder(on ? Palette.brand : Palette.edge, lineWidth: on ? 2 : 1))
+                .background(on ? Palette.wash : Palette.elevated, in: RoundedRectangle(cornerRadius: Radius.chip, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: Radius.chip, style: .continuous).strokeBorder(on ? Palette.brand : Palette.edge, lineWidth: on ? 2 : 1))
                 .opacity(on ? 1 : 0.45)
         }
     }
@@ -760,7 +767,7 @@ private struct PlayingRemote: View {
             RemotePad(mode: .playing, hint: "Swipe to scrub · Circle the edge for fine steps\nTap to pause · Hold for Audio & Subtitles",
                       actions: RemotePad.Actions(
                         tap: { app.remote.send(.setPaused(!s.paused)) },
-                        hold: { if !(s.audioTracks.isEmpty && s.subtitleTracks.isEmpty) { showsTracks = true } },
+                        hold: { if !(s.audioTracks.isEmpty && s.subtitleTracks.isEmpty && (s.chapters ?? []).isEmpty) { showsTracks = true } },
                         scrub: { fraction, ended in scrub(by: fraction, ended: ended) },
                         ring: { radians, ended in fine(by: radians, ended: ended) }))
                 .overlay {
@@ -787,7 +794,7 @@ private struct PlayingRemote: View {
                 }
                 Spacer()
                 RoundRemoteButton("Tracks", systemImage: "captions.bubble") { showsTracks = true }
-                    .disabled(s.audioTracks.isEmpty && s.subtitleTracks.isEmpty)
+                    .disabled(s.audioTracks.isEmpty && s.subtitleTracks.isEmpty && (s.chapters ?? []).isEmpty)
             }
             .padding(.horizontal, Spacing.xl + Spacing.s).padding(.top, Spacing.l)
 
@@ -1367,6 +1374,18 @@ private struct RemoteTracksSheet: View {
                     row(String(localized: "Off"), selected: s.subtitleID == nil, waiting: awaiting.contains(4)) { app.remote.send(.subtitle(nil)) }
                     ForEach(s.subtitleTracks) { t in
                         row(t.label, selected: s.subtitleID == t.id, waiting: awaiting.contains(4)) { app.remote.send(.subtitle(t.id)) }
+                    }
+                }
+                if let starts = s.chapters, !starts.isEmpty {
+                    let titles = s.chapterTitles ?? []
+                    let currentIdx = starts.lastIndex { $0 <= s.position + 1 }
+                    Section("Chapters") {
+                        ForEach(Array(starts.enumerated()), id: \.offset) { i, start in
+                            let name = i < titles.count && !titles[i].isEmpty ? titles[i] : "Chapter \(i + 1)"
+                            row("\(name) · \(Formatters.duration(start))", selected: currentIdx == i, waiting: false) {
+                                app.remote.send(.seek(start))
+                            }
+                        }
                     }
                 }
             }

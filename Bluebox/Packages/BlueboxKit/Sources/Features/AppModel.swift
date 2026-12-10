@@ -34,6 +34,12 @@ public final class AppModel {
     var searchHistoryRevision = 0
     /// Bumped when sources are added, removed, enabled, or rescanned.
     public internal(set) var sourcesRevision = 0
+    /// The library store was gone at launch while sync remembered it (an
+    /// Apple TV cleared its cache): `restoringLibrary` shows while it comes back.
+    @ObservationIgnored var libraryWasLost = false
+    /// True while a lost library is pulled back from the account or Trakt
+    /// (the Apple TV's "Getting your library back" screen).
+    public private(set) var restoringLibrary = false
     public private(set) var sourceConfigurations: [SourceConfiguration] = []
     /// Fix Match choices for local and debrid files (`AppModel+FixMatch`).
     @ObservationIgnored let matchOverrides: MatchOverrides
@@ -258,9 +264,11 @@ public final class AppModel {
         let resolver = TitleResolver()
         trakt = TraktModel(config: traktConfig, http: http, secrets: secrets, store: store, prefs: prefs,
                            resolveTitle: { key in await resolver.title(for: key) })
+        let metadataDiskDir: URL? = libraryDirectory == nil ? nil : CachedMetadataProvider.defaultDiskCacheDirectory
         let credential = forceSample ? nil : (try? secrets.read(SecretAccount.tmdb)).flatMap { $0.flatMap(TMDBCredential.init) }
         if let credential {
-            metadata = CachedMetadataProvider(TMDBService(credential: credential, http: http))
+            metadata = CachedMetadataProvider(TMDBService(credential: credential, http: http),
+                                              diskCacheDirectory: metadataDiskDir)
             catalogMode = .live
         } else if forceSample {
             // Cached like the others, so the profile's maturity filter applies to it too.
@@ -268,7 +276,8 @@ public final class AppModel {
             catalogMode = .sample
         } else {
             // No TMDB key: browse Stremio's public Cinemeta catalogue instead.
-            metadata = CachedMetadataProvider(CinemetaMetadataProvider(http: http))
+            metadata = CachedMetadataProvider(CinemetaMetadataProvider(http: http),
+                                              diskCacheDirectory: metadataDiskDir)
             catalogMode = .cinemeta
         }
         if !forceSample, let key = (try? secrets.read(SecretAccount.omdb)).flatMap({ $0 }), !key.isEmpty {
@@ -442,12 +451,22 @@ public final class AppModel {
         startDownloadQueue()
         startFeatureServices()
         sourcesRevision += 1
+        if libraryWasLost, account.isSignedIn || trakt.isConnected {
+            // Nothing on screen to wait for: bring the library back now.
+            libraryWasLost = false
+            restoringLibrary = true  // at once, so Home's empty rows never show
+            Task { await self.restoreLostLibrary() }
+            return
+        }
         // A few seconds on, so the first screen's own reads and requests go first.
         Task { [weak self] in
             try? await Task.sleep(for: .seconds(3))
             guard let self else { return }
             Task { await self.account.syncNow() }
             Task { await self.trakt.syncNow() }
+            if !self.settings.isOffline, self.addonSettings.isEnabled {
+                Task(priority: .utility) { await self.addons.prewarmConnections() }
+            }
             self.checkReleaseAlertsIfDue()
         }
     }
@@ -486,6 +505,20 @@ public final class AppModel {
         await Task.detached { TorrentStreamer.shutdownEngine() }.value
     }
 
+    /// Pulls back a library the system cleared, with the restore screen up.
+    /// Gives up showing it after 20 s (offline, a slow account): the sync carries
+    /// on behind and the rows fill in as it lands.
+    private func restoreLostLibrary() async {
+        restoringLibrary = true
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(20))
+            self?.restoringLibrary = false
+        }
+        await syncAll()
+        restoringLibrary = false
+        libraryRevision += 1
+    }
+
     /// Syncs everything connected (launch, foreground).
     public func syncAll() async {
         checkReleaseAlertsIfDue()  // throttled to every 12 hours
@@ -499,23 +532,55 @@ public final class AppModel {
     /// waits on the Keychain on the main thread.
     public static func live(secrets: any SecretStore) throws -> AppModel {
         let dir = try appFolder()
-        return live(secrets: secrets, store: try LibraryStore.make(url: dir.appending(path: "Library.store")), dir: dir)
+        let lost = libraryWasLost(dir)
+        return live(secrets: secrets, store: try LibraryStore.make(url: dir.appending(path: "Library.store")), dir: dir, lost: lost)
     }
 
-    /// Application Support/Bluebox, made if it isn't there.
+    /// Whether the library store is missing while sync still remembers how far
+    /// it got: an Apple TV clears its cache (where the store lives there) but
+    /// keeps preferences. A first launch has nothing to forget, so it's false.
+    /// Call before the store is opened, which makes the file.
+    private nonisolated static func libraryWasLost(_ dir: URL) -> Bool {
+        guard !FileManager.default.fileExists(atPath: dir.appending(path: "Library.store").path) else { return false }
+        let prefs = PreferencesStore()
+        return SyncEngine.previousAccount(prefs) != nil || !prefs.keys(withPrefix: "bluebox.trakt.").isEmpty
+    }
+
+    /// Application Support/Bluebox (Caches on an Apple TV), made if it isn't there.
     private nonisolated static func appFolder() throws -> URL {
-        let dir = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+        let dir = AppFolders.support
             .appending(path: "Bluebox", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir
     }
 
-    private static func live(secrets: any SecretStore, store: LibraryStore, dir: URL) -> AppModel {
-        AppModel(store: store, secrets: secrets, prefs: PreferencesStore(),
+    private static func live(secrets: any SecretStore, store: LibraryStore, dir: URL, lost: Bool) -> AppModel {
+        let prefs = PreferencesStore()
+        #if DEBUG
+        // Checking the lost-library path on a simulator: `-plant-sync-state` stores
+        // the sync positions a synced device would have; delete Caches and relaunch.
+        if ProcessInfo.processInfo.arguments.contains("-plant-sync-state") {
+            prefs.set("x", for: "bluebox.sync.cursor.u1.progress")
+            prefs.set("x", for: "bluebox.trakt.watchlistBase")
+            prefs.set("x", for: "bluebox.trakt.outbox")
+            prefs.set("u1", for: "bluebox.sync.lastAccountID")
+        }
+        #endif
+        if lost {
+            // Pull the whole library again, and don't let Trakt read the empty
+            // store as everything removed.
+            let cursors = prefs.keys(withPrefix: "bluebox.sync.cursor.").count
+            SyncEngine.forgetCursors(prefs)
+            TraktSync.forgetLibraryState(prefs)
+            Log.persistence.notice("The library store is gone (tvOS cleared its cache?); forgot \(cursors) sync positions and syncing it back")
+        }
+        let model = AppModel(store: store, secrets: secrets, prefs: prefs,
                  supabase: SupabaseConfig(bundle: .main), trakt: TraktConfig(bundle: .main),
                  torrentDirectory: dir.appending(path: "Torrents", directoryHint: .isDirectory),
                  downloadsDirectory: dir.appending(path: "Downloads", directoryHint: .isDirectory),
                  libraryDirectory: dir)
+        model.libraryWasLost = lost
+        return model
     }
 
     /// The live app, with the Keychain read off the main thread first. Use at
@@ -524,11 +589,12 @@ public final class AppModel {
     /// made on the main thread can run its fetches there on some OS versions.
     public static func liveReadingSecrets() async throws -> AppModel {
         let secrets = await KeychainStore().cachedBundle()
-        let (store, dir) = try await Task.detached(priority: .userInitiated) {
+        let (store, dir, lost) = try await Task.detached(priority: .userInitiated) {
             let dir = try appFolder()
-            return (try LibraryStore.make(url: dir.appending(path: "Library.store")), dir)
+            let lost = libraryWasLost(dir)
+            return (try LibraryStore.make(url: dir.appending(path: "Library.store")), dir, lost)
         }.value
-        return live(secrets: secrets, store: store, dir: dir)
+        return live(secrets: secrets, store: store, dir: dir, lost: lost)
     }
 
     /// Deterministic in-memory app for previews and UI tests: sample catalog,
@@ -573,14 +639,15 @@ public final class AppModel {
         _ = try await service.genres()
         let stored: String = switch credential { case .apiKey(let k): k; case .readAccessToken(let t): t }
         try secrets.write(stored, for: SecretAccount.tmdb)
-        metadata = CachedMetadataProvider(service)
+        metadata = CachedMetadataProvider(service, diskCacheDirectory: libraryDirectory == nil ? nil : CachedMetadataProvider.defaultDiskCacheDirectory)
         catalogMode = .live
         applyContentFilter()
     }
 
     public func removeTMDBCredential() {
         try? secrets.write(nil, for: SecretAccount.tmdb)
-        metadata = CachedMetadataProvider(CinemetaMetadataProvider(http: http))
+        metadata = CachedMetadataProvider(CinemetaMetadataProvider(http: http),
+                                          diskCacheDirectory: libraryDirectory == nil ? nil : CachedMetadataProvider.defaultDiskCacheDirectory)
         catalogMode = .cinemeta
         applyContentFilter()
     }
@@ -1054,6 +1121,34 @@ public final class AppModel {
         libraryRevision += 1
     }
 
+    /// Whether a server at the same address (and user) is already a source here.
+    func hasServer(_ config: SourceConfiguration) -> Bool {
+        sourceConfigurations.contains {
+            $0.kind == config.kind && $0.settings["server"] == config.settings["server"]
+                && $0.settings["userID"] == config.settings["userID"] && $0.settings["username"] == config.settings["username"]
+        }
+    }
+
+    /// Adds a server sent from the iPhone (`KeyBundle.servers`) under a new ID
+    /// here, with its sign-in in this device's Keychain.
+    func addSentServer(_ sent: KeyBundle.SentServer) async throws {
+        let prefix = sent.config.id.rawValue.split(separator: "-").first.map(String.init) ?? sent.config.kind.rawValue
+        let id = SourceID("\(prefix)-\(UUID().uuidString.prefix(8))")
+        try secrets.write(sent.secret, for: SecretAccount.source(id.rawValue))
+        let config = SourceConfiguration(id: id, kind: sent.config.kind, name: sent.config.name, settings: sent.config.settings)
+        switch config.kind {
+        case .jellyfin, .emby:
+            sourceConfigurations.append(config)
+            persistSources()
+            if let source = jellyfinSource(config) { await register(source) }
+            sourcesRevision += 1
+            libraryRevision += 1
+        case .plex: await addNetworkSource(config, plexSource(config))
+        case .webdav: await addNetworkSource(config, webDAVSource(config))
+        default: break
+        }
+    }
+
     /// Adds a signed-in network source (WebDAV, Plex: `AppModel+NetworkSources`).
     func addNetworkSource(_ config: SourceConfiguration, _ source: (any MediaSource)?) async {
         sourceConfigurations.append(config)
@@ -1264,8 +1359,26 @@ public final class AppModel {
         resolvedNext = nil
         pickedNext = nil
         await holdTorrentDownloads(before: variant, key: item.key)
+        downloads.setStreaming(variant.location == .remote)
+        // Only an opened player lifts the pause (in `closePlayer`): a Play that fails,
+        // is cancelled or opens in another app lifts it here, unless a newer Play owns it.
+        var playerOpened = false
+        defer { if !playerOpened, request == playRequest { downloads.setStreaming(false) } }
+        let resumeFraction: Double? = await {
+            guard variant.sourceID == addons.id else { return nil }
+            if let startAt, startAt > 30,
+               let saved = try? await store.progress(for: item.key), let d = saved.duration, d > 0 {
+                return startAt / d
+            }
+            guard resume, startAt == nil, settings.resumeBehavior == .always,
+                  let saved = try? await store.progress(for: item.key), !saved.isCompleted,
+                  saved.position > 30, let d = saved.duration, d > 0 else { return nil }
+            return saved.position / d
+        }()
         do {
-            let resource = try await resolveCancellably(variant)
+            let resource = try await TorrentStreamer.$resumeFraction.withValue(resumeFraction) {
+                try await resolveCancellably(variant)
+            }
             // Cancelled, or another Play came after this one: it opens nothing.
             guard request == playRequest else { return }
             await holdTorrentDownloads(streaming: resource.variant)
@@ -1290,6 +1403,7 @@ public final class AppModel {
                 // Open Videos In, but that app isn't here: it plays in Bluebox.
             }
             activeVariant = variant
+            playerOpened = true
             let session = makeSession(for: resource)
             // From the preparing overlay (black, like the player), the player
             // takes its place at once rather than sliding up as a second step.
@@ -1411,6 +1525,7 @@ public final class AppModel {
             Task { await plex.reportProgress(ratingKey: v.id, position: position, duration: duration, isPaused: true, stopped: true) }
         }
         let wasStreaming = activeVariant?.sourceID == addons.id || resolvedNext?.resource.variant.sourceID == addons.id
+        downloads.setStreaming(false)
         let watched = session.item?.key
         activeVariant = nil
         resolvedNext = nil
@@ -1452,6 +1567,25 @@ public final class AppModel {
             Task { await self.reportServerPlayback(session, stopped: false) }
         }
         session.onNearEnd = { [weak self] key in self?.prepareNextEpisode(after: key) }
+        session.onSeekHint = { url, fraction, committed in
+            TorrentStreamer.hintSeek(for: url, fraction: fraction, committed: committed)
+        }
+        session.onRecoverStream = { [weak self, weak session] item, failed, _ in
+            guard let self, !self.settings.isOffline, failed.variant.sourceID == self.addons.id else { return nil }
+            if failed.variant.id.hasPrefix("link:") {
+                return await self.addons.refreshDebridLink(for: failed.variant, key: item.key)
+            }
+            if let hash = DownloadRecord.infoHash(fromVariantID: failed.variant.id) {
+                let frac: Double? = {
+                    guard let s = session, let d = s.slowSnapshot.duration, d > 0, s.position > 30 else { return nil }
+                    return s.position / d
+                }()
+                return await TorrentStreamer.$resumeFraction.withValue(frac) {
+                    await self.addons.fallbackRelease(for: item.key, excludingHashes: [hash])
+                }
+            }
+            return nil
+        }
         keepShowTracks(on: session)
         session.subtitleStyle = subtitleStyle
         session.defaultSubtitleDelay = settings.defaultSubtitleDelay
@@ -1484,7 +1618,12 @@ public final class AppModel {
     /// to start it. Nothing is resolved yet, so what's playing is untouched.
     func prepareNextEpisode(after key: MediaKey) {
         guard key.seriesKey != nil, key.episodeNumbers != nil else { return }
-        Task { _ = await pickNextEpisode(after: key) }
+        Task {
+            guard let picked = await pickNextEpisode(after: key) else { return }
+            if picked.variant.sourceID == addons.id {
+                await addons.prewarmNext(picked.variant)
+            }
+        }
     }
 
     /// The episode after `key` with its release chosen, from `pickedNext` while it's fresh.
@@ -1987,7 +2126,7 @@ extension NSApplication {
     /// AppKit's wait can't reach while the calling task still holds it. So it's
     /// run from the run loop instead, once the task has let go.
     func quitFromTask() {
-        RunLoop.main.perform { NSApp.terminate(nil) }
+        RunLoop.main.perform { MainActor.assumeIsolated { NSApp.terminate(nil) } }
     }
 }
 #endif

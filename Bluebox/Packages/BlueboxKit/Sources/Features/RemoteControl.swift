@@ -7,7 +7,7 @@ import Sync
 #if os(macOS)
 import AppKit
 import SystemConfiguration
-#elseif os(iOS)
+#elseif os(iOS) || os(tvOS)
 import UIKit
 #endif
 
@@ -910,7 +910,9 @@ public final class RemoteControl {
         // A number JSON can't hold (a stream's unknown length read as NaN or infinity) would
         // stop the whole state from being encoded, and the phone would never see the player.
         let duration = s.snapshot.duration.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
-        let chapters = s.snapshot.chapters.map(\.start).filter(\.isFinite)
+        let validChapters = s.snapshot.chapters.filter { $0.start.isFinite }
+        let chapters = validChapters.map(\.start)
+        let chapterTitles = validChapters.map(\.title)
         return RemoteNowPlaying(deviceID: deviceID, deviceName: Self.deviceName, title: item.title, subtitle: item.subtitle,
                                 position: s.displayPosition.isFinite ? max(s.displayPosition, 0) : 0, duration: duration,
                                 paused: !s.appearsPlaying,
@@ -919,7 +921,8 @@ public final class RemoteControl {
                                 audioID: s.snapshot.selectedAudioID, subtitleID: subtitleID,
                                 volume: s.isMuted || !s.volume.isFinite ? 0 : s.volume, hasNext: item.key.episodeNumbers != nil,
                                 skipOffer: handler?.remoteSkipOffer(),
-                                chapters: chapters.isEmpty ? nil : chapters)
+                                chapters: chapters.isEmpty ? nil : chapters,
+                                chapterTitles: chapterTitles.isEmpty ? nil : chapterTitles)
     }
 
     /// The bridge to the player: only `PlayerSession`'s public controls.
@@ -988,6 +991,8 @@ public final class RemoteControl {
     static let deviceName: String = {
         #if os(macOS)
         (SCDynamicStoreCopyComputerName(nil, nil) as String?) ?? "Mac"
+        #elseif os(tvOS)
+        "Apple TV"
         #elseif os(iOS)
         UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone"
         #else
@@ -1000,7 +1005,7 @@ public final class RemoteControl {
         .mac
         #elseif os(tvOS)
         .appleTV
-        #elseif os(iOS)
+        #elseif os(iOS) || os(tvOS)
         UIDevice.current.userInterfaceIdiom == .pad ? .iPad : .iPhone
         #else
         .iPhone

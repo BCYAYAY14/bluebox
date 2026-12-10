@@ -17,6 +17,9 @@ public struct LibrarySnapshot: Codable, Equatable, Sendable {
         public var minutesLeft: Int?
         /// A poster file in the snapshot's folder (`LibrarySnapshotStore.thumbnailURL`).
         public var thumbnail: String?
+        /// The poster on the web, for the Apple TV's Top Shelf: it draws in a
+        /// system process that can't open `thumbnail`'s file. Nil from older builds.
+        public var posterURL: URL?
         public var isNew: Bool
         /// Opens it: a `SystemLink`.
         public var link: URL
@@ -24,9 +27,10 @@ public struct LibrarySnapshot: Codable, Equatable, Sendable {
         public var id: String { key }
 
         public init(key: String, titleKey: String, title: String, subtitle: String? = nil, progress: Double? = nil,
-                    minutesLeft: Int? = nil, thumbnail: String? = nil, isNew: Bool = false, link: URL) {
+                    minutesLeft: Int? = nil, thumbnail: String? = nil, posterURL: URL? = nil, isNew: Bool = false, link: URL) {
             self.key = key; self.titleKey = titleKey; self.title = title; self.subtitle = subtitle
             self.progress = progress; self.minutesLeft = minutesLeft; self.thumbnail = thumbnail
+            self.posterURL = posterURL
             self.isNew = isNew; self.link = link
         }
     }
@@ -127,8 +131,13 @@ public struct LibrarySnapshotStore: Sendable {
         guard let container = groups.lazy.compactMap({
             FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: $0)
         }).first else { return nil }
-        return LibrarySnapshotStore(folder: container.appending(path: "Library/Application Support/SystemSnapshot", directoryHint: .isDirectory),
-                                    isShared: true)
+        #if os(tvOS)
+        // Apple TV: only Caches can be written, in the group's container too.
+        let path = "Library/Caches/SystemSnapshot"
+        #else
+        let path = "Library/Application Support/SystemSnapshot"
+        #endif
+        return LibrarySnapshotStore(folder: container.appending(path: path, directoryHint: .isDirectory), isShared: true)
         #endif
     }
 
@@ -146,7 +155,13 @@ public struct LibrarySnapshotStore: Sendable {
     /// The App Group when there is one, else the app's own folder.
     public static var `default`: LibrarySnapshotStore {
         if let shared { return shared }
+        #if os(tvOS)
+        // Apple TV: only Caches can be written (see Domain's AppFolders; this
+        // target has no dependencies, so it keeps its own copy of the rule).
+        let support = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appending(path: "Support", directoryHint: .isDirectory)
+        #else
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        #endif
         return LibrarySnapshotStore(folder: support.appending(path: "Bluebox/SystemSnapshot", directoryHint: .isDirectory), isShared: false)
     }
 

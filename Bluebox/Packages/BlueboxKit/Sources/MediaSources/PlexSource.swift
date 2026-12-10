@@ -244,7 +244,7 @@ public actor PlexSource: MediaSource {
         return c.url ?? credentials.server
     }
 
-    private func get<T: Decodable>(_ path: String, _ query: [String: String]) async throws -> T {
+    private func get<T: Decodable & Sendable>(_ path: String, _ query: [String: String]) async throws -> T {
         try await Self.send(Self.request(credentials.server, path, clientID: clientID, token: credentials.token, query: query), http: http)
     }
 
@@ -300,12 +300,12 @@ public actor PlexSource: MediaSource {
         let accessToken: String?
         let connections: [Connection]?
     }
-    struct Container<T: Decodable>: Decodable {
-        struct Inner: Decodable { let Directory: [T]?; let Metadata: [T]? }
+    struct Container<T: Decodable & Sendable>: Decodable, Sendable {
+        struct Inner: Decodable, Sendable { let Directory: [T]?; let Metadata: [T]? }
         let MediaContainer: Inner
     }
-    struct Directory: Decodable { let key: String; let type: String; let title: String? }
-    struct Metadata: Decodable {
+    struct Directory: Decodable, Sendable { let key: String; let type: String; let title: String? }
+    struct Metadata: Decodable, Sendable {
         let ratingKey: String
         let title: String
         let year: Int?
@@ -316,7 +316,7 @@ public actor PlexSource: MediaSource {
         let grandparentRatingKey: String?
         let Guid: [GuidRef]?
         let Media: [Media]?
-        struct GuidRef: Decodable { let id: String }
+        struct GuidRef: Decodable, Sendable { let id: String }
 
         func guid(_ scheme: String) -> String? {
             Guid?.first { $0.id.hasPrefix(scheme + "://") }.map { String($0.id.dropFirst(scheme.count + 3)) }
@@ -330,20 +330,20 @@ public actor PlexSource: MediaSource {
             return guid("imdb").map { .episode(imdbSeriesID: $0, season: season, episode: episode) }
         }
     }
-    struct Media: Decodable {
+    struct Media: Decodable, Sendable {
         let container: String?
         let videoResolution: String?
         let duration: Int?
         let Part: [Part]?
     }
-    struct Part: Decodable {
+    struct Part: Decodable, Sendable {
         let key: String?
         let container: String?
         let size: Int64?
         let duration: Int?
         let Stream: [Stream]?
     }
-    struct Stream: Decodable {
+    struct Stream: Decodable, Sendable {
         let streamType: Int?
         let key: String?
         let codec: String?

@@ -274,6 +274,21 @@ struct TorrentEngineSettingsPage: View {
         let settings = app.addonSettings
         SettingsForm(.torrents, subpage: Self.title) {
             Section {
+                #if os(tvOS)
+                // tvOS has no stepper: sliders the remote moves a step at a time.
+                VStack(alignment: .leading) {
+                    LabeledContent("Maximum Peers", value: "\(settings.maxPeers)")
+                    BlueboxSlider(value: Binding(get: { Double(settings.maxPeers) }, set: { setting(\.maxPeers).wrappedValue = Int($0) }),
+                                  in: 20...200, step: 10)
+                }
+                .settingsRow("Maximum Peers")
+                VStack(alignment: .leading) {
+                    LabeledContent("Torrents Tried at Once", value: "\(settings.raceWidth)")
+                    BlueboxSlider(value: Binding(get: { Double(settings.raceWidth) }, set: { setting(\.raceWidth).wrappedValue = Int($0) }),
+                                  in: 1...5, step: 1)
+                }
+                .settingsRow("Torrents Tried at Once")
+                #else
                 Stepper(value: setting(\.maxPeers), in: 20...200, step: 10) {
                     LabeledContent("Maximum Peers", value: "\(settings.maxPeers)")
                 }
@@ -282,6 +297,7 @@ struct TorrentEngineSettingsPage: View {
                     LabeledContent("Torrents Tried at Once", value: "\(settings.raceWidth)")
                 }
                 .settingsRow("Torrents Tried at Once")
+                #endif
                 SettingsPicker("Start Playing After", selection: setting(\.minimumPrebufferMB),
                                options: [1, 3, 5, 8].map { .init("\($0) MB", value: $0) })
                     .settingsRow("Start Playing After")
@@ -426,6 +442,12 @@ private struct TrackersPage: View {
     var body: some View {
         SettingsForm(title: "Extra Trackers") {
             Section {
+                #if os(tvOS)
+                // tvOS has no text editor: a field that grows a line at a time.
+                TextField("Trackers", text: $text, axis: .vertical)
+                    .font(.system(.footnote, design: .monospaced))
+                    .autocorrectionDisabled()
+                #else
                 TextEditor(text: $text)
                     .font(.system(.footnote, design: .monospaced))
                     .frame(minHeight: 180)
@@ -434,6 +456,7 @@ private struct TrackersPage: View {
                     .textInputAutocapitalization(.never)
                     #endif
                     .scrollContentBackground(.hidden)
+                #endif
             } footer: {
                 Text("One tracker URL per line, such as udp://tracker.example.org:1337/announce. They're added to every torrent alongside the built-in list, which can help find peers for a quiet torrent.")
             }

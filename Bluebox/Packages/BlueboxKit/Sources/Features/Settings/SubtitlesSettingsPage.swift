@@ -76,12 +76,23 @@ struct SubtitlesSettingsPage: View {
             }
 
             Section {
+                #if os(tvOS)
+                // tvOS has no stepper: the slider moves a tenth at a time with the remote.
+                VStack(alignment: .leading) {
+                    LabeledContent("Default Delay", value: delayLabel(settings.defaultSubtitleDelay))
+                    BlueboxSlider(value: Binding(get: { settings.defaultSubtitleDelay },
+                                                 set: { settings.defaultSubtitleDelay = ($0 * 10).rounded() / 10 }),
+                                  in: -10...10, step: 0.1, defaultValue: 0)
+                }
+                .settingsRow("Default Delay")
+                #else
                 Stepper(value: Binding(get: { settings.defaultSubtitleDelay },
                                        set: { settings.defaultSubtitleDelay = ($0 * 10).rounded() / 10 }),
                         in: -10...10, step: 0.1) {
                     LabeledContent("Default Delay", value: delayLabel(settings.defaultSubtitleDelay))
                 }
                 .settingsRow("Default Delay")
+                #endif
                 if settings.defaultSubtitleDelay != 0 {
                     Button("Reset Delay") { settings.defaultSubtitleDelay = 0 }
                 }

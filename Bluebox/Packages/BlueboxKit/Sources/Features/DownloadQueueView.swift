@@ -16,6 +16,7 @@ import SwiftUI
 struct DownloadQueueView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.usesTopNav) private var usesTopNav
     @State private var ids: [String] = []
     @State private var anyActive = false
     @State private var anyStopped = false
@@ -23,6 +24,20 @@ struct DownloadQueueView: View {
 
     var body: some View {
         List {
+            if usesTopNav {
+                // Under the top bar (Mac, iPad) the buttons sit beside the title, as
+                // on Downloads: a window-toolbar item lands over the profile button.
+                HStack(alignment: .center) {
+                    Text("Queue").font(Typography.pageTitle).accessibilityAddTraits(.isHeader)
+                    Spacer()
+                    allButton
+                }
+                .padding(.top, Spacing.s)
+                .listRowInsets(EdgeInsets(top: 0, leading: Spacing.l, bottom: Spacing.s, trailing: Spacing.l))
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+                .moveDisabled(true)
+            }
             if ids.isEmpty {
                 StateMessage(systemImage: "checkmark.circle", title: "Nothing downloading",
                              message: "Downloads you start, and the next episodes Smart Downloads fetches, line up here.")
@@ -58,10 +73,12 @@ struct DownloadQueueView: View {
         .navigationTitle("Queue")
         .toolbar {
             // Flat text, no system glass (UI review: toolbar buttons).
-            if #available(iOS 26.0, macOS 26.0, *) {
-                ToolbarItem(placement: .primaryAction) { allButton }.sharedBackgroundVisibility(.hidden)
-            } else {
-                ToolbarItem(placement: .primaryAction) { allButton }
+            if !usesTopNav {
+                if #available(iOS 26.0, macOS 26.0, *) {
+                    ToolbarItem(placement: .primaryAction) { allButton }.sharedBackgroundVisibility(.hidden)
+                } else {
+                    ToolbarItem(placement: .primaryAction) { allButton }
+                }
             }
         }
     }

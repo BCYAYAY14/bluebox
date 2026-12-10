@@ -503,12 +503,22 @@ public final class AccountModel {
         Task { await listener.stop() }
     }
 
+    @ObservationIgnored private var syncingNow = false
+    @ObservationIgnored private var syncAgain = false
+
     private func run() async {
         guard let engine, let auth, let config, await auth.currentSession != nil else { return }
-        echoFilter.passStarted()
-        let report = await pass(engine: engine, auth: auth, config: config)
-        // A change signalled during a pass that pushed nothing wasn't our echo: follow it.
-        if echoFilter.passFinished(at: now(), pushed: report.map { $0.uploaded > 0 }) { scheduleSync(after: .seconds(1)) }
+        // Coalesce overlapping triggers (e.g. rapid list/progress edits) into one follow-up pass.
+        if syncingNow { syncAgain = true; return }
+        syncingNow = true
+        defer { syncingNow = false }
+        repeat {
+            syncAgain = false
+            echoFilter.passStarted()
+            let report = await pass(engine: engine, auth: auth, config: config)
+            // A change signalled during a pass that pushed nothing wasn't our echo: follow it.
+            if echoFilter.passFinished(at: now(), pushed: report.map { $0.uploaded > 0 }) { scheduleSync(after: .seconds(1)) }
+        } while syncAgain && self.auth === auth
     }
 
     /// One sync pass and its status; the report, or nil if it failed.

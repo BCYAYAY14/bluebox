@@ -321,5 +321,6 @@ struct OutlinedButtonStyle: ButtonStyle {
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
             .animation(Motion.press, value: configuration.isPressed)
             .contentShape(Rectangle())
+            .tvFocus()
     }
 }

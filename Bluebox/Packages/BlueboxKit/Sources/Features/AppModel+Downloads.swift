@@ -367,7 +367,6 @@ extension AppModel {
         let outOfSight = DownloadLifecycle.isOutOfSight
         var failures: [(record: DownloadRecord, message: String)] = []
         for (record, news) in DownloadNews.changes(from: before, to: all) {
-            let id = record.id
             let name = record.subtitle.map { "\(record.title) · \($0)" } ?? record.title
             switch news {
             case .finished:
@@ -387,7 +386,33 @@ extension AppModel {
                 if outOfSight && record.isAutomatic != true { DownloadLifecycle.notifyFailed(record, message: message) }
             }
         }
+        let spaceFailed = failures.filter { $0.record.failedForSpace == true }.map(\.record)
+        if !spaceFailed.isEmpty, downloadSettings.deleteAfterWatching {
+            Task { await self.recoverFromLowDiskSpace(failed: spaceFailed) }
+        }
         announceFailures(failures)
+    }
+
+    /// Prunes the oldest watched downloads when a transfer fails for disk space
+    /// and retries the failed download(s) if enough room was freed.
+    private func recoverFromLowDiskSpace(failed: [DownloadRecord]) async {
+        let storage = await Task.detached { [downloads] in downloads.storage() }.value
+        guard let free = storage.freeBytes else { return }
+        let needed = failed.reduce(Int64(0)) { $0 + max(0, SmartDownloads.size($1) - $1.receivedBytes) }
+        guard needed > 0 else { return }
+        let all = downloads.all()
+        let recent = (try? await store.recent(limit: 1000)) ?? []
+        let finishedAt = Dictionary(recent.filter(\.isCompleted).map { ($0.key, $0.updatedAt) }, uniquingKeysWith: { max($0, $1) })
+        let watched: [(record: DownloadRecord, watchedAt: Date)] = all.compactMap { r in
+            guard r.state == .completed, let key = r.mediaKey, let at = finishedAt[key] else { return nil }
+            return (r, at)
+        }
+        guard let toRemove = SmartDownloads.makeDiskRoom(neededBytes: needed, freeBytes: free, watched: watched),
+              !toRemove.isEmpty else { return }
+        downloads.delete(toRemove.map(\.id))
+        downloads.resume(failed.map(\.id))
+        showToast(AppToast("Freed space for downloads",
+                           message: "Removed \(toRemove.count) watched download\(toRemove.count == 1 ? "" : "s") and resumed."))
     }
 
     /// One notice for what failed together (a season short of space), not one per episode.
@@ -543,7 +568,7 @@ extension AppModel {
 
     /// A torrent download is queued or running (iOS, where they need the app running).
     public var torrentDownloadsActive: Bool {
-        #if os(iOS)
+        #if os(iOS) || os(tvOS)
         _ = downloadsRevision
         return downloads.hasActiveTorrents
         #else

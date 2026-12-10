@@ -286,6 +286,96 @@ public actor StremioSource: MediaSource {
         prefetch(key)
     }
 
+    /// Re-fetches a fresh debrid/direct link for `variant` (e.g. after a long
+    /// pause expired the previous URL). Returns nil when no matching link exists.
+    public func refreshDebridLink(for variant: MediaVariant, key: MediaKey) async -> PlaybackResource? {
+        guard settings.isEnabled, variant.sourceID == id, variant.id.hasPrefix("link:") else { return nil }
+        cache[key] = nil
+        guard let fresh = try? await rankedReleases(for: key) else { return nil }
+        let picked = fresh.first { $0.isDebrid && $0.fileName == variant.displayName }
+            ?? fresh.first(where: \.isDebrid)
+        guard let picked else { return nil }
+        return try? await play([picked], key: key).resource
+    }
+
+    /// Picks and starts the next ranked release for `key`, skipping `excludingHashes`
+    /// (used when a torrent swarm dies mid-playback).
+    public func fallbackRelease(for key: MediaKey, excludingHashes: Set<String>) async -> PlaybackResource? {
+        guard settings.isEnabled else { return nil }
+        guard let ranked = try? await rankedReleases(for: key) else { return nil }
+        let remaining = ranked.filter { r in
+            guard let hash = r.contentHash else { return true }
+            return !excludingHashes.contains(hash)
+        }
+        guard !remaining.isEmpty else { return nil }
+        let candidates = Array(remaining.prefix(Self.maxAttempts))
+        if let first = candidates.first(where: \.isDebrid) {
+            if let played = try? await play([first], key: key) {
+                remember(played.release, for: key)
+                return played.resource
+            }
+        }
+        let torrents = candidates.filter { !$0.isDebrid && $0.magnet != nil }
+        guard !torrents.isEmpty else { return nil }
+        let width = max(1, settings.streamSettings.raceWidth)
+        if let played = try? await play(Array(torrents.prefix(width)), key: key) {
+            remember(played.release, for: key)
+            return played.resource
+        }
+        return nil
+    }
+
+    /// Pre-warms DNS and TLS connections to enabled add-ons and the active debrid
+    /// API host after launch so the first Play tap saves a full handshake.
+    public func prewarmConnections() async {
+        guard settings.isEnabled else { return }
+        var hosts = Set<URL>()
+        for addon in settings.resolvedAddons(debridKey: debridKey) {
+            if let comps = URLComponents(url: addon.base, resolvingAgainstBaseURL: false),
+               let scheme = comps.scheme, let host = comps.host,
+               let origin = URL(string: "\(scheme)://\(host)") {
+                hosts.insert(origin)
+            }
+        }
+        if !debridKey.isEmpty {
+            let debridOrigin: String? = switch settings.debrid {
+            case .realDebrid: "https://api.real-debrid.com"
+            case .torBox: "https://api.torbox.app"
+            case .premiumize: "https://www.premiumize.me"
+            case .allDebrid: "https://api.alldebrid.com"
+            case .debridLink: "https://debrid-link.com"
+            case .none: nil
+            }
+            if let origin = debridOrigin.flatMap(URL.init(string:)) { hosts.insert(origin) }
+        }
+        guard !hosts.isEmpty else { return }
+        let transport = client.transport
+        await withTaskGroup(of: Void.self) { group in
+            for url in hosts {
+                group.addTask {
+                    var req = URLRequest(url: url, timeoutInterval: 3)
+                    req.httpMethod = "HEAD"
+                    _ = try? await transport.data(for: req)
+                }
+            }
+        }
+    }
+
+    /// Pre-warms the next episode's torrent metadata and opening pieces in the
+    /// background during the final minutes of the current episode.
+    public func prewarmNext(_ variant: MediaVariant) async {
+        guard canStreamTorrents, variant.sourceID == id, let key = variant.mediaKey else { return }
+        let release: AddonRelease?
+        if variant.id != Self.bestReleaseID {
+            release = known[variant.id] ?? Self.release(fromVariant: variant)
+        } else {
+            release = (try? await rankedReleases(for: key))?.first
+        }
+        guard let release, let magnet = release.magnet, !release.isDebrid else { return }
+        let episode = key.episodeNumbers.map { EpisodeNumber(season: $0.season, episode: $0.episode) }
+        await streamer.prewarm(magnet: magnet, fileIndex: release.fileIndex, episode: episode)
+    }
+
     /// The release group and resolution last played for this show, if remembered.
     public func showChoice(for key: MediaKey) -> ShowChoice? {
         guard settings.rememberShowChoices, let series = key.seriesKey else { return nil }

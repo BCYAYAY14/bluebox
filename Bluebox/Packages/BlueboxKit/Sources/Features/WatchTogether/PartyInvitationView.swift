@@ -13,7 +13,7 @@ import Sync
 struct PartyJoinScreen: View {
     @Environment(AppModel.self) private var app
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    #if os(iOS)
+    #if os(iOS) || os(tvOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
     #endif
     let request: PartyJoinRequest
@@ -41,7 +41,7 @@ struct PartyJoinScreen: View {
     @State private var retryCount = 0
 
     private var wide: Bool {
-        #if os(iOS)
+        #if os(iOS) || os(tvOS)
         sizeClass == .regular
         #else
         true
@@ -730,10 +730,18 @@ struct PartyCodeBoxes: View {
     @FocusState private var focused: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    @ViewBuilder private var codeField: some View {
+        #if os(tvOS)
+        TextField("Party code", text: $raw)  // tvOS fields have no selection to follow
+        #else
+        TextField("Party code", text: $raw, selection: $selection)
+        #endif
+    }
+
     var body: some View {
         ZStack {
             // The field takes the typing and pasting; the boxes draw it.
-            TextField("Party code", text: $raw, selection: $selection)
+            codeField
                 .focused($focused)
                 .autocorrectionDisabled()
                 #if os(iOS)

@@ -1,5 +1,6 @@
 import Addons
 import DesignSystem
+import Domain
 import Downloads
 import Foundation
 import Subtitles
@@ -75,7 +76,11 @@ struct StorageSettingsPage: View {
         }
         .task {
             await refresh()
+            #if os(tvOS)
+            generatedBytes = GeneratedSubtitleStore.shared.usage().bytes  // no Whisper on tvOS
+            #else
             generatedBytes = GeneratedSubtitleStore.shared.usage().bytes + WhisperModel.shared.bytesOnDisk
+            #endif
         }
         .confirmationDialog(title(for: confirm), isPresented: Binding(get: { confirm != nil }, set: { if !$0 { confirm = nil } }),
                             titleVisibility: .visible, presenting: confirm) { c in
@@ -187,7 +192,7 @@ struct StorageUsage: Sendable {
 
     /// Where `TorrentDiagnostics` writes its metrics (Documents/diagnostics).
     static var diagnosticsDirectory: URL {
-        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appending(path: "diagnostics", directoryHint: .isDirectory)
+        AppFolders.documents.appending(path: "diagnostics", directoryHint: .isDirectory)
     }
 
     static func measure(downloads: DownloadManager) async -> StorageUsage {

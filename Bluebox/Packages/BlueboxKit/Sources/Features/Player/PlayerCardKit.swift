@@ -9,13 +9,24 @@ enum PlayerPanelKind: String, CaseIterable, Identifiable {
 
     /// The card's width before it's fitted to the stage.
     func width(compact: Bool) -> CGFloat {
+        #if os(tvOS)
+        // Read from across the room: TV text is about twice the size.
         switch self {
+        case .tracks: return 760
+        case .episodes: return 980
+        case .speed: return 620
+        case .tools: return 680
+        case .chapters: return 620
+        }
+        #else
+        return switch self {
         case .tracks: compact ? 400 : 360
         case .episodes: 520
         case .speed: compact ? 320 : 300
         case .tools: compact ? 360 : 320
         case .chapters: 300
         }
+        #endif
     }
 }
 
@@ -116,9 +127,9 @@ struct PlayerPageChip: View {
             .lineLimit(1)
             .padding(.horizontal, 11)
             .frame(minHeight: PanelMetrics.control)
-            .background(Color.white.opacity(hovering ? 0.1 : 0), in: Capsule())
-            .overlay(Capsule().strokeBorder(.white.opacity(0.22)))
-            .contentShape(Capsule())
+            .background(Color.white.opacity(hovering ? 0.1 : 0), in: RoundedRectangle(cornerRadius: Radius.chip, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: Radius.chip, style: .continuous).strokeBorder(.white.opacity(0.22)))
+            .contentShape(RoundedRectangle(cornerRadius: Radius.chip, style: .continuous))
         }
         .buttonStyle(PanelPressStyle())
         .onHover { hovering = $0 }
@@ -138,6 +149,7 @@ struct PlayerQuietButtonStyle: ButtonStyle {
                 .opacity(configuration.isPressed ? 0.5 : hovering ? 1 : 0.9)
                 .onHover { hovering = $0 }
                 .animation(Motion.press, value: configuration.isPressed)
+                .tvFocus(.row)
         }
     }
 }

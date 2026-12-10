@@ -7,9 +7,9 @@ import Foundation
 /// when it was last watched), not a log of every sitting, so the numbers are
 /// honest approximations: a record's time counts on the day it was last
 /// watched, and a finished one counts its full length.
-public struct WatchStatistics: Sendable, Equatable {
+public struct WatchStatistics: Codable, Sendable, Equatable {
     /// A show, film or genre with how long was spent on it.
-    public struct Ranked: Sendable, Hashable, Identifiable {
+    public struct Ranked: Codable, Sendable, Hashable, Identifiable {
         /// The media key (shows and films) or "genre:<id>".
         public let id: String
         public let name: String
@@ -22,7 +22,7 @@ public struct WatchStatistics: Sendable, Equatable {
     }
 
     /// The most episodes of one show watched on one day.
-    public struct Binge: Sendable, Equatable {
+    public struct Binge: Codable, Sendable, Equatable {
         public let show: MediaKey
         public let name: String
         public let episodes: Int
@@ -34,7 +34,7 @@ public struct WatchStatistics: Sendable, Equatable {
     }
 
     /// The "Year in Bluebox" card.
-    public struct Year: Sendable, Equatable {
+    public struct Year: Codable, Sendable, Equatable {
         public let year: Int
         public let seconds: TimeInterval
         public let filmsFinished: Int

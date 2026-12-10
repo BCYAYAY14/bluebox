@@ -14,6 +14,8 @@ struct SourcesSettingsPage: View {
     @State private var addingServer: JellyfinSource.Flavour?
     @State private var addingWebDAV = false
     @State private var addingPlex = false
+    /// Apple TV: Send Sources from iPhone's pairing sheet.
+    @State private var receivingSources = false
     @State private var confirmRemoveServer: SourceRow?
 
     struct SourceRow: Identifiable {
@@ -27,28 +29,24 @@ struct SourcesSettingsPage: View {
         var merged: [SourceID] = []
     }
 
-    /// "Touch and hold" on iPhone and iPad, "Control-click" on Mac.
-    static var holdGesture: String {
-        #if os(iOS)
-        "Touch and hold"
-        #else
-        "Control-click"
-        #endif
-    }
-
     var body: some View {
         SettingsForm(.sources) {
             Section {
                 ForEach($sources) { $row in
                     VStack(alignment: .leading, spacing: 4) {
-                        Toggle(isOn: Binding(get: { row.enabled }, set: { on in
-                            row.enabled = on
-                            Task { for id in [row.id] + row.merged { await app.setSourceEnabled(id, on) } }
-                        })) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(row.name)
-                                Text(capabilitySummary(row)).font(.caption).foregroundStyle(Palette.textSecondary)
+                        HStack(spacing: Spacing.s) {
+                            Toggle(isOn: Binding(get: { row.enabled }, set: { on in
+                                row.enabled = on
+                                Task { for id in [row.id] + row.merged { await app.setSourceEnabled(id, on) } }
+                            })) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(row.name)
+                                    Text(capabilitySummary(row)).font(.caption).foregroundStyle(Palette.textSecondary)
+                                }
                             }
+                            // Test and Remove in sight, not only behind a Control-click or a hold.
+                            // After the switch, outside the row's toggle.
+                            rowMenu(row.name) { sourceActions(row) }
                         }
                         if let h = row.health {
                             Label(h.message, systemImage: h.ok ? "checkmark.circle" : "exclamationmark.triangle")
@@ -66,46 +64,67 @@ struct SourcesSettingsPage: View {
                         }
                     }
                 }
-                Button("Add Folder…") { importingFolder = true }
-                    .settingsRow("Add Folder")
-                Button("Add Jellyfin Server…") { addingServer = .jellyfin }
-                    .accessibilityIdentifier("addJellyfinButton")
-                    .settingsRow("Add Jellyfin Server")
-                Button("Add Emby Server…") { addingServer = .emby }
-                    .accessibilityIdentifier("addEmbyButton")
-                    .settingsRow("Add Emby Server")
-                Button("Add Plex Server…") { addingPlex = true }
-                    .accessibilityIdentifier("addPlexButton")
-                    .settingsRow("Add Plex Server")
-                Button("Add WebDAV Folder…") { addingWebDAV = true }
-                    .accessibilityIdentifier("addWebDAVButton")
-                    .settingsRow("Add WebDAV Folder")
+                #if os(tvOS)
+                // Apple TV: no folders to pick; servers and add-ons come from the iPhone.
+                Button("Send Sources from iPhone…") { receivingSources = true }
+                    .accessibilityIdentifier("sendSourcesFromIPhone")
+                    .settingsRow("Send Sources from iPhone")
+                #endif
+                // One row for every kind of source (five rows of "Add …" crowded the page).
+                BlueboxMenu("Add Source") {
+                    #if !os(tvOS)
+                    BlueboxMenuButton("Folder…", systemImage: "folder") { importingFolder = true }
+                    #endif
+                    BlueboxMenuButton("Jellyfin Server…", systemImage: "server.rack") { addingServer = .jellyfin }
+                    BlueboxMenuButton("Emby Server…", systemImage: "server.rack") { addingServer = .emby }
+                    BlueboxMenuButton("Plex Server…", systemImage: "server.rack") { addingPlex = true }
+                    BlueboxMenuButton("WebDAV Folder…", systemImage: "externaldrive.connected.to.line.below") { addingWebDAV = true }
+                } label: {
+                    Text("Add Source…")
+                        .foregroundStyle(.tint)
+                        .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityIdentifier("addSourceButton")
+                .settingsRow("Add Source")
                 // VLC could play smb:// but not list a share, and downloads and subtitles can't read it, so
                 // SMB isn't a source; this says what works instead.
+                #if os(tvOS)
+                Text("Folders and .torrent files stay on your iPhone and Mac: an Apple TV has no files to open.")
+                    .font(.caption).foregroundStyle(Palette.textSecondary)
+                    .settingsRow("Folders on Apple TV")
+                #else
                 VStack(alignment: .leading, spacing: 2) {
                     Text("SMB Shares")
                     #if os(macOS)
-                    Text("Bluebox can't open SMB (Windows) shares by itself. Connect to the share in Finder with Go › Connect to Server, then add it with Add Folder. Or turn on WebDAV on the NAS and add that.")
+                    Text("Bluebox can't open SMB (Windows) shares by itself. Connect to the share in Finder with Go › Connect to Server, then add it with Add Source › Folder. Or turn on WebDAV on the NAS and add that.")
                         .font(.caption).foregroundStyle(Palette.textSecondary)
                     #else
-                    Text("Bluebox can't open SMB (Windows) shares by itself. Turn on WebDAV on the NAS or computer sharing them, then add it with Add WebDAV Folder.")
+                    Text("Bluebox can't open SMB (Windows) shares by itself. Turn on WebDAV on the NAS or computer sharing them, then add it with Add Source › WebDAV Folder.")
                         .font(.caption).foregroundStyle(Palette.textSecondary)
                     #endif
                 }
                 .settingsRow("SMB Shares")
+                #endif
                 Button("Test All Sources") { Task { for s in sources { await test(s.id) } } }
                     .settingsRow("Test All Sources")
             } header: {
                 Text("Sources")
             } footer: {
-                Text("Bluebox plays from sources you're allowed to use. Add-ons and debrid are in Torrents & Debrid. \(Self.holdGesture) a source to test or remove it.")
+                Text("Bluebox plays from sources you're allowed to use. Add-ons and debrid are in Torrents & Debrid.")
             }
 
             Section {
                 ForEach(links, id: \.url) { item in
-                    VStack(alignment: .leading) {
-                        Text(item.title)
-                        Text(Redactor.redact(item.url)).font(.caption).foregroundStyle(Palette.textSecondary).lineLimit(1)
+                    HStack(spacing: Spacing.s) {
+                        VStack(alignment: .leading) {
+                            Text(item.title)
+                            Text(Redactor.redact(item.url)).font(.caption).foregroundStyle(Palette.textSecondary).lineLimit(1)
+                        }
+                        Spacer(minLength: 0)
+                        rowMenu(item.title) {
+                            BlueboxMenuButton("Remove", systemImage: "trash", role: .destructive) { removeLink(item) }
+                        }
                     }
                     .contextMenu { Button("Remove", role: .destructive) { removeLink(item) } }
                 }
@@ -114,7 +133,7 @@ struct SourcesSettingsPage: View {
             } header: {
                 Text("Direct Links")
             } footer: {
-                Text("Video files or HLS streams you're allowed to watch. \(Self.holdGesture) a link to remove it.")
+                Text("Video files or HLS streams you're allowed to watch.")
             }
 
             Section {
@@ -137,16 +156,23 @@ struct SourcesSettingsPage: View {
             TorrentsSection()
         }
         .task(id: app.sourcesRevision) { await loadSources() }
+        #if !os(tvOS)  // tvOS has no files to pick
         .fileImporter(isPresented: $importingFolder, allowedContentTypes: [.folder]) { result in
             switch result {
             case .success(let url): Task { await app.addFolderReporting(url) }
             case .failure(let error): app.alert = AppAlert(title: "Couldn't add folder", message: UserFacingError.message(for: error))
             }
         }
+        #endif
         .sheet(isPresented: $addingLink) { AddLinkSheet { await loadSources() } }
         .sheet(item: $addingServer) { AddMediaServerSheet(flavour: $0) }
         .sheet(isPresented: $addingWebDAV) { AddWebDAVSheet() }
         .sheet(isPresented: $addingPlex) { AddPlexSheet() }
+        #if os(tvOS)
+        .sheet(isPresented: $receivingSources) {
+            ScrollView { KeyHandoffReceiveCard().padding(Spacing.xxl) }
+        }
+        #endif
         .confirmationDialog("Remove \(confirmRemoveServer?.name ?? "this server")?",
                             isPresented: Binding(get: { confirmRemoveServer != nil }, set: { if !$0 { confirmRemoveServer = nil } }),
                             titleVisibility: .visible, presenting: confirmRemoveServer) { row in
@@ -155,6 +181,30 @@ struct SourcesSettingsPage: View {
             Text(ui: row.kind == .plex ? "Bluebox forgets its sign-in. To add it again, you'll need to sign in to Plex."
                  : "Bluebox forgets its sign-in. To add it again, you'll need your username and password.")
         }
+    }
+
+    /// The ⋯ menu's entries, the same as the row's context menu. A folder comes
+    /// back with Undo; a server needs signing in again, so it asks first.
+    @BlueboxMenuBuilder private func sourceActions(_ row: SourceRow) -> [BlueboxMenuEntry] {
+        BlueboxMenuButton("Test Connection", systemImage: "checkmark.circle") { Task { await test(row.id) } }
+        if row.kind == .localFolder {
+            BlueboxMenuButton("Remove", systemImage: "trash", role: .destructive) { removeFolder(row) }
+        } else if [.jellyfin, .emby, .webdav, .plex].contains(row.kind) {
+            BlueboxMenuButton("Remove…", systemImage: "trash", role: .destructive) { confirmRemoveServer = row }
+        }
+    }
+
+    /// ⋯ at the end of a row: its actions where they can be seen and tapped.
+    private func rowMenu(_ name: String, @BlueboxMenuBuilder _ entries: @escaping @MainActor () -> [BlueboxMenuEntry]) -> some View {
+        BlueboxMenu(name, content: entries) {
+            Image(systemName: "ellipsis.circle")
+                .font(.body)
+                .foregroundStyle(Palette.textSecondary)
+                .frame(width: 32, height: 32)
+                .contentShape(Rectangle())
+        }
+        .fixedSize()
+        .accessibilityLabel("Actions for \(name)")
     }
 
     /// Removes a folder at once, with Undo: the folder itself isn't touched.
@@ -337,7 +387,9 @@ struct AddTorrentSheet: View {
                     #endif
                     .autocorrectionDisabled()
                     .accessibilityIdentifier("magnetField")
+                #if !os(tvOS)  // an Apple TV has no files to pick
                 Button { picking = true } label: { Label("Choose a .torrent File…", systemImage: "doc") }
+                #endif
                 if working {
                     HStack { ProgressView().controlSize(.small); Text("Getting the file list…").font(.footnote) }
                 }
@@ -354,10 +406,12 @@ struct AddTorrentSheet: View {
                         .disabled(magnet.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || working)
                 }
             }
+            #if !os(tvOS)
             .fileImporter(isPresented: $picking, allowedContentTypes: [UTType(filenameExtension: "torrent") ?? .data]) { result in
                 guard case .success(let url) = result else { return }
                 Task { await run { try await app.addTorrent(file: url) } }
             }
+            #endif
         }
         .frame(minWidth: 420, minHeight: 320)
         .preferredColorScheme(.dark)

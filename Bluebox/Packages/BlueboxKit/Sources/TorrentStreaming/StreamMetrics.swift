@@ -16,13 +16,14 @@
 //  The file starts over at about 10 MB. Written for Bluebox.
 //
 
+import Domain
 import Foundation
 
 final class StreamMetrics: @unchecked Sendable {
     static let shared = StreamMetrics()
 
     static var directory: URL {
-        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        AppFolders.documents
             .appending(path: "diagnostics", directoryHint: .isDirectory)
     }
 

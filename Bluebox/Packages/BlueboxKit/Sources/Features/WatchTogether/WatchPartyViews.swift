@@ -305,7 +305,7 @@ private struct PartyMessageRow: View {
                             Button { party.react(c.emoji, to: message) } label: {
                                 Text("\(c.emoji) \(c.count)").font(.caption2.weight(.semibold))
                                     .padding(.horizontal, 6).padding(.vertical, 2)
-                                    .background(Palette.elevated, in: Capsule())
+                                    .background(Palette.elevated, in: RoundedRectangle(cornerRadius: Radius.tag, style: .continuous))
                             }
                             .buttonStyle(PressableStyle())
                         }
@@ -399,6 +399,7 @@ struct PartyInviteCard: View {
             Text("The link opens a page that lets friends join in Bluebox, or get it first. Friends on your server can type the code in Join a Party.")
                 .font(.caption).foregroundStyle(Palette.textSecondary).fixedSize(horizontal: false, vertical: true)
             #endif
+            #if !os(tvOS)  // no share sheet or clipboard on a TV
             HStack(spacing: Spacing.s) {
                 // A web link every chat app makes tappable (TogetherInvite.webURL), not the bluebox:// one.
                 ShareLink(item: link, subject: Text("Join my Watch Party"),
@@ -425,6 +426,7 @@ struct PartyInviteCard: View {
                     withAnimation(Motion.snappy(reduceMotion)) { copied = false }
                 }
             }
+            #endif
             if party.room.settings?.locked == true {
                 Label("The party is locked: nobody new can join.", systemImage: "lock.fill")
                     .font(.caption).foregroundStyle(Palette.textSecondary)

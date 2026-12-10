@@ -83,8 +83,10 @@ struct SubtitleOverlay: View {
                     .contentShape(Rectangle().inset(by: -8))
                     // A moved line: a tap brings Reset Position back after its flash has gone.
                     .gesture(TapGesture().onEnded { flashReset() }, isEnabled: editable && !style.isDefaultPosition)
+                    #if !os(tvOS)
                     .gesture(dragGesture(w: w, h: h), including: editable ? .all : .subviews)
                     .simultaneousGesture(pinchGesture, including: editable ? .all : .subviews)
+                    #endif
                     #if os(macOS)
                     .pointerStyle(editable ? (dragging ? .grabActive : .grabIdle) : nil)
                     #endif
@@ -179,6 +181,7 @@ struct SubtitleOverlay: View {
 
     // MARK: Gestures
 
+    #if !os(tvOS)
     private func dragGesture(w: Double, h: Double) -> some Gesture {
         // Global space: the block moves under the finger, so a local translation
         // would shrink as it moves and the text would trail at half speed.
@@ -198,6 +201,7 @@ struct SubtitleOverlay: View {
             }
             .onEnded { _ in endDrag() }
     }
+    #endif
 
     /// Drops the text where the drag left it. Called by `onEnded`, and when
     /// the gesture is cancelled instead (`dragLive` resets); once either way.
@@ -215,6 +219,7 @@ struct SubtitleOverlay: View {
         flashReset()
     }
 
+    #if !os(tvOS)
     private var pinchGesture: some Gesture {
         MagnifyGesture()
             .updating($pinchLive) { _, live, _ in live = true }
@@ -224,6 +229,7 @@ struct SubtitleOverlay: View {
             }
             .onEnded { _ in endPinch() }
     }
+    #endif
 
     private func endPinch() {
         guard pinching else { return }

@@ -3,7 +3,7 @@ import DesignSystem
 import Domain
 import Playback
 import SwiftUI
-#if os(iOS)
+#if os(iOS) || os(tvOS)
 import UIKit
 #else
 import AppKit
@@ -31,7 +31,7 @@ struct ReleasePickerSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openSettingsPage) private var openSettingsPage
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    #if os(iOS)
+    #if os(iOS) || os(tvOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
     #endif
     @State private var releases: [AddonRelease] = []
@@ -183,7 +183,7 @@ struct ReleasePickerSheet: View {
             .foregroundStyle(Palette.textPrimary)
             .padding(.horizontal, 12)
             .frame(minHeight: 30)
-            .background(Palette.elevated, in: Capsule())
+            .background(Palette.elevated, in: RoundedRectangle(cornerRadius: Radius.chip, style: .continuous))
             .frame(minHeight: 44)
             .contentShape(Rectangle())
         }
@@ -315,7 +315,7 @@ struct ReleasePickerSheet: View {
     /// "4K · 12": a quality group's header, quieter than the eyebrows above.
     private func groupHeader(_ section: ReleaseSection) -> some View {
         HStack(spacing: 6) {
-            Text(section.tier.title).font(.subheadline.weight(.bold)).foregroundStyle(Palette.textSecondary)
+            Text(section.title).font(.subheadline.weight(.bold)).foregroundStyle(Palette.textSecondary)
             Text("\(section.count)").font(.footnote.monospacedDigit()).foregroundStyle(Palette.textTertiary)
         }
         .padding(.top, Spacing.s)
@@ -411,7 +411,7 @@ struct ReleasePickerSheet: View {
         .overlay { shape.strokeBorder(isBest ? Palette.brand : Palette.edge, lineWidth: 1) }
         .padding(.leading, nested ? Spacing.l : 0)
         // Touch and hold (iOS) or right-click (Mac): the solid Bluebox panel (decision 5), not the system menu.
-        #if os(iOS)
+        #if os(iOS) || os(tvOS)
         .simultaneousGesture(LongPressGesture(minimumDuration: 0.4).onEnded { _ in
             longPressAt = Date()
             menuRelease = r.id
@@ -448,7 +448,7 @@ struct ReleasePickerSheet: View {
         facts(r, marks: marks).map { BlueboxMenuEntry.note($0) }
         BlueboxMenuSection {
             BlueboxMenuButton("Play", systemImage: "play.fill") { choose(r) }
-            if r.isDebrid || app.addonsCanStreamTorrents {
+            if DeviceAbilities.downloads && (r.isDebrid || app.addonsCanStreamTorrents) {
                 BlueboxMenuButton("Download", systemImage: "arrow.down.circle") {
                     Task { await app.downloadPicked(r, for: downloadItem) }
                 }
@@ -474,7 +474,7 @@ struct ReleasePickerSheet: View {
     private func copy(_ text: String) {
         #if os(iOS)
         UIPasteboard.general.string = text
-        #else
+        #elseif os(macOS)
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
         #endif
@@ -787,11 +787,14 @@ private struct ReleaseRow: View {
             badge
             VStack(alignment: .leading, spacing: 3) {
                 firstLine
+                if let specs {
+                    Text(specs).font(.caption).foregroundStyle(Palette.textTertiary).lineLimit(1)
+                }
                 if !tags.isEmpty { ReleaseTagLine(tags: tags, highlighted: highlighted) }
             }
         }
         .padding(.leading, Spacing.m)
-        .padding(.vertical, tags.isEmpty ? 0 : 6)
+        .padding(.vertical, tags.isEmpty && specs == nil ? 0 : 6)
         .frame(minHeight: 44)
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
@@ -833,7 +836,7 @@ private struct ReleaseRow: View {
                     .foregroundStyle(Palette.brandBright)
                     .padding(.horizontal, 6)
                     .padding(.vertical, 2)
-                    .background(Capsule().strokeBorder(Palette.brand.opacity(0.7), lineWidth: 1))
+                    .background(RoundedRectangle(cornerRadius: Radius.tag, style: .continuous).strokeBorder(Palette.brand.opacity(0.7), lineWidth: 1))
                     .lineLimit(1)
                     .fixedSize()
             }
@@ -868,9 +871,19 @@ private struct ReleaseRow: View {
         }
     }
 
+    /// "WEB-DL · x265 · HDR10 · 5.1": source, codec, HDR and channels, so rows
+    /// of one quality and size can be told apart without opening ⓘ.
+    private var specs: String? {
+        let info = release.info
+        let parts = [info.source?.title, info.videoCodec?.title].compactMap { $0 } + info.hdr.map(\.title)
+            + [info.channels].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
     private var accessibilityText: String {
         var parts = [ReleaseFacts.quality(release.resolution)]
         if let s = release.sizeText { parts.append(s) }
+        if let specs { parts.append(specs) }
         if marks.cellular { parts.append("large on mobile data") }
         if marks.aboveCap { parts.append("above your mobile data quality") }
         if marks.sameGroup { parts.append("same group as last time") }
@@ -899,7 +912,7 @@ private struct ReleaseTagLine: View {
                 .foregroundStyle(tag == .cached && highlighted ? Palette.brandBright : Palette.textSecondary)
                 .padding(.horizontal, 6)
                 .padding(.vertical, 2)
-                .background(Palette.elevated, in: Capsule())
+                .background(Palette.elevated, in: RoundedRectangle(cornerRadius: Radius.tag, style: .continuous))
                 .lineLimit(1)
                 .fixedSize()
             }
@@ -932,6 +945,7 @@ private struct ReleaseRowStyle: ButtonStyle {
                 .opacity(configuration.isPressed ? 0.7 : 1)
                 .onHover { hovering = $0 }
                 .animation(Motion.hover, value: hovering)
+                .tvFocus(.row)
         }
     }
 }

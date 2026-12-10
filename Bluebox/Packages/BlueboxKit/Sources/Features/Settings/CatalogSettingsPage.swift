@@ -110,6 +110,7 @@ struct SettingsKeyField: View {
                 if working {
                     ProgressView().controlSize(.small)
                 } else {
+                    #if !os(tvOS)  // no clipboard on tvOS
                     PasteButton(payloadType: String.self) { strings in
                         let pasted = strings.first?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
                         Task { @MainActor in
@@ -122,6 +123,7 @@ struct SettingsKeyField: View {
                     .tint(Color.white.opacity(0.14))
                     .controlSize(.small)
                     .fixedSize()
+                    #endif
                 }
             }
         .disabled(working)

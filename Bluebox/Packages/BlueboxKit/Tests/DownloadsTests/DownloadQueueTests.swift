@@ -80,7 +80,12 @@ final class FakeRunner: @unchecked Sendable {
 
         plan = DownloadScheduler.plan(records: records, running: running, settings: DownloadSettings(wifiOnly: false),
                                       conditions: DownloadConditions(isExpensive: true))
-        #expect(plan.stop.isEmpty)
+        // Mobile data caps concurrency to 1 slot so cellular bandwidth isn't split across files.
+        #expect(plan.stop == [id(Self.hashB)] && plan.waits[id(Self.hashB)] == .queued(position: 1))
+
+        plan = DownloadScheduler.plan(records: records, running: running, settings: DownloadSettings(),
+                                      conditions: DownloadConditions(isStreaming: true))
+        #expect(Set(plan.stop) == running && plan.waits[id(Self.hashA)] == .held("Paused while streaming"))
 
         plan = DownloadScheduler.plan(records: records, running: running, settings: DownloadSettings(),
                                       conditions: DownloadConditions(torrentsSuspended: true))

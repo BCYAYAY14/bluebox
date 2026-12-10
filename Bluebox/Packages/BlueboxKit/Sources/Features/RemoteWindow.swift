@@ -434,21 +434,21 @@ import SwiftUI
     }
 
     static func frame(_ o: AnyObject) -> CGRect? {
-        let sel = Selector(("accessibilityFrame"))
+        let sel = NSSelectorFromString("accessibilityFrame")
         guard let cls = object_getClass(o), class_respondsToSelector(cls, sel), let imp = class_getMethodImplementation(cls, sel) else { return nil }
         typealias F = @convention(c) (AnyObject, Selector) -> CGRect
         return unsafeBitCast(imp, to: F.self)(o, sel)
     }
 
     static func press(_ o: AnyObject) -> Bool {
-        let sel = Selector(("accessibilityPerformPress"))
+        let sel = NSSelectorFromString("accessibilityPerformPress")
         guard let cls = object_getClass(o), class_respondsToSelector(cls, sel), let imp = class_getMethodImplementation(cls, sel) else { return false }
         typealias F = @convention(c) (AnyObject, Selector) -> Bool
         return unsafeBitCast(imp, to: F.self)(o, sel)
     }
 
     static func hitTest(_ o: AnyObject, _ p: NSPoint) -> AnyObject? {
-        let sel = Selector(("accessibilityHitTest:"))
+        let sel = NSSelectorFromString("accessibilityHitTest:")
         guard let cls = object_getClass(o), class_respondsToSelector(cls, sel), let imp = class_getMethodImplementation(cls, sel) else { return nil }
         typealias F = @convention(c) (AnyObject, Selector, NSPoint) -> AnyObject?
         return unsafeBitCast(imp, to: F.self)(o, sel, p)

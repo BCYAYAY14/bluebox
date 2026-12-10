@@ -61,13 +61,20 @@ extension AppModel: RemoteAppHandler {
             return
         }
         guard preparingItem == nil else { return }
+        #if os(tvOS)
+        // tvOS gives apps no way to move its focus or press what has it, so
+        // away from the player, moving is Apple's remote's job (Control Center).
+        #else
         remoteFocus.move(direction, driver: driver)
+        #endif
     }
 
     public func remoteSelect(driver: String) {
         if let player = activePlayer { player.togglePlayPause(); return }
         guard preparingItem == nil else { return }
+        #if !os(tvOS)  // as for moves: the TV's focus is the Siri Remote's
         remoteFocus.select(driver: driver)
+        #endif
     }
 
     public func remote4(_ action: RemoteCommand.Action, driver: String) {
@@ -88,6 +95,11 @@ extension AppModel: RemoteAppHandler {
             return
         }
         guard preparingItem == nil else { return }
+        #if os(tvOS)
+        // No highlight to move on the TV (see `remoteMove`); the skip button still works.
+        if case .acceptSkip = action { remoteSkip?.accept() }
+        return
+        #endif
         switch action {
         case .jump(let j): remoteFocus.jump(j.direction, count: j.count, driver: driver)
         case .scroll(let s): remoteFocus.scroll(s, driver: driver)
@@ -119,7 +131,12 @@ extension AppModel: RemoteAppHandler {
             s.menu = remoteFocus.menuSnapshot()
             return s
         }
+        #if os(tvOS)
+        // Where the TV is; it has no highlight of Bluebox's to report.
+        return RemoteScreen(deviceID: "", title: remoteFocus.screenTitle)
+        #else
         return remoteFocus.screen()
+        #endif
     }
 
     public func remoteSkipOffer() -> String? { activePlayer == nil ? nil : remoteSkip?.title }

@@ -243,6 +243,7 @@ struct SubtitleTimingPage: View {
     @State private var subtitleFPS = 25.0
     @State private var videoFPS = 24000.0 / 1001
     @State private var showsDrift = false
+    #if !os(tvOS)  // Sync to the Audio needs the Speech framework
     /// The player's, so a sync carries on when this page or the card closes.
     @Environment(SubtitleAudioSync.self) private var sharedSync: SubtitleAudioSync?
     @State private var ownSync = SubtitleAudioSync()
@@ -251,6 +252,7 @@ struct SubtitleTimingPage: View {
     @Environment(AppModel.self) private var app: AppModel?
     /// Off in Settings › Privacy & Features hides it, unless one is still running.
     private var showsAudioSync: Bool { app?.settings.offersAudioSync ?? true || audioSync.isRunning }
+    #endif
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -267,7 +269,9 @@ struct SubtitleTimingPage: View {
                     .font(.footnote).foregroundStyle(Palette.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
+                #if !os(tvOS)
                 if showsAudioSync && (session.canRetimeSubtitleLines || !session.subtitleCues.isEmpty) { syncToAudio }
+                #endif
                 // Only Bluebox's own lines can be shown here (VLC draws the video's in the picture).
                 if session.canRetimeSubtitleLines { nowShowing }
                 ValueDial(title: "Subtitle delay", value: session.subtitleOffset.seconds, range: Self.delayRange(session.subtitleOffset.seconds),
@@ -288,6 +292,7 @@ struct SubtitleTimingPage: View {
         }
     }
 
+    #if !os(tvOS)
     /// Sync to the Audio: Bluebox listens and sets the timing; says what it did, with Undo.
     @ViewBuilder private var syncToAudio: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -326,6 +331,7 @@ struct SubtitleTimingPage: View {
         default: "Sync to the Audio"
         }
     }
+    #endif
 
     /// The slider's reach: ±10 s, or out to the next 10 s past a bigger delay
     /// (Sync to the Audio sets tens of seconds), so the thumb isn't pinned at an end.
@@ -375,7 +381,7 @@ struct SubtitleTimingPage: View {
     }
 
     @ViewBuilder private var drift: some View {
-        DisclosureGroup(isExpanded: $showsDrift) {
+        ExpandableSection(isExpanded: $showsDrift) {
             VStack(alignment: .leading, spacing: Spacing.s) {
                 Text("For subtitles that start in sync and slowly slip: they were made for another frame rate.")
                     .font(.caption).foregroundStyle(Palette.textSecondary)
@@ -753,7 +759,7 @@ struct ColorSwatches: View {
                         .padding(3)
                         .overlay(Circle().strokeBorder(Palette.brandBright, lineWidth: selected ? 2 : 0))
                         .frame(minWidth: 28, idealWidth: 34, maxWidth: 40, minHeight: 34)
-                        #if os(iOS)
+                        #if os(iOS) || os(tvOS)
                         .contentShape(MinimumHitArea())
                         #else
                         .contentShape(Circle())
@@ -763,6 +769,7 @@ struct ColorSwatches: View {
                 .accessibilityAddTraits(selected ? .isSelected : [])
             }
             // Any other colour: the system picker, in a dot like the rest.
+            #if !os(tvOS)  // tvOS has no colour picker: the set colours only
             let custom = !choices.contains { abs($0.r - color.r) + abs($0.g - color.g) + abs($0.b - color.b) < 0.02 }
             ColorPicker(title, selection: Binding(get: { color.color }, set: { color = RGBA($0) }), supportsOpacity: true)
                 .labelsHidden()
@@ -782,6 +789,7 @@ struct ColorSwatches: View {
                 #endif
                 .help("Custom Colour")
                 .accessibilityLabel("Custom \(title)")
+            #endif
         }
     }
 }

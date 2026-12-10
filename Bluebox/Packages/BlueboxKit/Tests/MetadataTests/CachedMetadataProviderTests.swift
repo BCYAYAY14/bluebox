@@ -120,6 +120,22 @@ private final class Clock: @unchecked Sendable {
         #expect(await cached.cachedSearch("Dune ")?.items.first?.name == "dune")
         #expect(await cached.cachedSearch("dune", page: 2) == nil)
     }
+
+    @Test func diskCacheSurvivesNewProviderInstance() async throws {
+        let dir = FileManager.default.temporaryDirectory.appending(path: "bluebox-meta-cache-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let base1 = Flaky()
+        let first = CachedMetadataProvider(base1, diskCacheDirectory: dir)
+        let d1 = try await first.detail(for: key)
+        // Give the utility disk write a moment to land.
+        try await Task.sleep(for: .milliseconds(100))
+
+        let base2 = Flaky()
+        let second = CachedMetadataProvider(base2, diskCacheDirectory: dir)
+        let d2 = try await second.detail(for: key)
+        #expect(d1 == d2)
+        #expect(base2.calls == 0)
+    }
 }
 
 /// A search that takes `delay` seconds and notes whether it was cancelled.

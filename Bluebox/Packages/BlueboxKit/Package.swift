@@ -10,7 +10,7 @@ import PackageDescription
 //   TestingSupport provides fixtures + mocks for tests (never linked into the apps).
 let package = Package(
     name: "BlueboxKit",
-    platforms: [.iOS(.v18), .macOS(.v15)],
+    platforms: [.iOS(.v18), .macOS(.v15), .tvOS(.v18)],
     products: [
         .library(name: "BlueboxKit", targets: ["Features"]),
         .library(name: "Domain", targets: ["Domain"]),
@@ -77,7 +77,8 @@ let package = Package(
                 "Subtitles", "Persistence", "Playback", "Sync", "Torrent", "Downloads",
                 "TorrentStreaming", "VLCPlayback", "Addons", "SkipSegments", "DownloadsActivity",
                 "UpdateVerification", "SystemSnapshot",
-                .product(name: "WhisperKit", package: "WhisperKit"),
+                // WhisperKit doesn't support tvOS, so the Apple TV has no generated subtitles.
+                .product(name: "WhisperKit", package: "WhisperKit", condition: .when(platforms: [.iOS, .macOS])),
             ]
         ),
         .testTarget(name: "DomainTests", dependencies: ["Domain", "TestingSupport"]),

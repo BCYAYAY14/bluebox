@@ -38,4 +38,16 @@ import Testing
         #expect(PlaybackEngineRouting.canAttempt(container: nil, av: av, vlc: vlc))
         #expect(!PlaybackEngineRouting.canAttempt(container: "xyz", av: av, vlc: vlc))
     }
+
+    @Test func vlcOnlyCodecHintsRouteDirectlyToVLC() {
+        #expect(PlaybackEngineRouting.choose(container: "mp4", url: URL(string: "https://example.com/a.mp4"),
+                                             codecHint: "Movie.2024.2160p.BluRay.DTS-HD.MA.mp4",
+                                             av: av, vlc: vlc) == .vlc)
+        #expect(PlaybackEngineRouting.choose(container: "mp4", url: URL(string: "https://example.com/a.mp4"),
+                                             codecHint: "Movie.2024.1080p.WEB-DL.DDP5.1.mp4",
+                                             av: av, vlc: vlc) == .avFoundation)
+        #expect(PlaybackEngineRouting.choose(container: "mp4", url: URL(string: "bluebox-torrent://abc"),
+                                             codecHint: "Movie.2024.TrueHD.mp4",
+                                             av: av, vlc: vlc) == .avFoundation)
+    }
 }

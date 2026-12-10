@@ -2,6 +2,27 @@
 
 What changed in each Bluebox release, newest first. Each version ships as one build for iPhone, iPad and Mac, on the [Releases](https://github.com/BCYAYAY14/bluebox/releases) page and through the AltStore source.
 
+## 1.3.1 (11 December 2026)
+
+### Apple TV (beta)
+- A first Apple TV app, to sideload with Sideloadly or atvloadly: it's a beta and hasn't been tried on a real Apple TV yet, only on Apple's tvOS simulator.
+- Tabs run along the top, title pages open on a full-screen picture with Resume ready, and Settings shows a large icon for the section you're on.
+- Media servers and add-ons come over from the iPhone with Send Sources from iPhone, since the TV has no files to open.
+- If tvOS clears the TV's storage, Bluebox gets your library back from your account or Trakt, without emptying your Trakt watchlist.
+- The Top Shelf shows Continue Watching and My List, and the iPhone remote can start things on the TV and drive its player.
+
+### Steadier playback
+- A debrid link that expires during a long pause is fetched again, and a torrent whose swarm dies moves to the next release, both from where you were.
+- Torrents put their bandwidth on the spot a seek lands on, and warm up the end of the intro and the next episode ahead of time.
+- Releases whose names show a codec AVPlayer can't play go straight to VLC, and add-on and debrid connections open after launch.
+- A subtitle loaded during playback offers Sync to Audio.
+
+### Everywhere else
+- Title details and seasons are kept between launches, and a show's next episode looks for releases as its page opens.
+- Sources gathers its add buttons into one Add Source menu, with a ⋯ menu on each source.
+- New & Hot and episode rows put their details beside the picture on wide windows, and the iPhone's Home card fits the screen.
+- Downloads clear watched episodes when the disk runs short, and Statistics opens on its last figures.
+
 ## 1.3.0 (10 December 2026)
 
 ### Faster everywhere

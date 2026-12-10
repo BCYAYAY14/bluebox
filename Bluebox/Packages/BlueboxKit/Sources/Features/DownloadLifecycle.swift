@@ -7,6 +7,8 @@ import TorrentStreaming
 import BackgroundTasks
 import UIKit
 import UserNotifications
+#elseif os(tvOS)
+import UIKit
 #elseif os(macOS)
 import AppKit
 #endif
@@ -109,7 +111,7 @@ final class DownloadLifecycle {
     /// or behind another app on the Mac. Finishes and failures then post a
     /// notification as well as the in-app notice.
     static var isOutOfSight: Bool {
-        #if os(iOS)
+        #if os(iOS) || os(tvOS)
         UIApplication.shared.applicationState != .active
         #elseif os(macOS)
         // No app object (tests): nobody to tell.

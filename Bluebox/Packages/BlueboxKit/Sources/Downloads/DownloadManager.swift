@@ -549,6 +549,17 @@ public final class DownloadManager: NSObject, @unchecked Sendable {
         if changed { refreshWindow() }
     }
 
+    /// Pauses active downloads while a remote stream is playing so downloads
+    /// don't starve playback for bandwidth, and resumes them when it stops.
+    public func setStreaming(_ streaming: Bool) {
+        let changed = lock.withLock { () -> Bool in
+            guard conditions.isStreaming != streaming else { return false }
+            conditions.isStreaming = streaming
+            return true
+        }
+        if changed { pump() }
+    }
+
     /// Re-checks the download window against the clock (overnight opens at
     /// 1 am); call every minute or so. Pumps only when it changed.
     public func refreshWindow(now: Date = Date()) {
@@ -1056,7 +1067,12 @@ public final class DownloadManager: NSObject, @unchecked Sendable {
     }
 
     static func freeSpace(at url: URL) -> Int64? {
+        #if os(tvOS)
+        // tvOS has no "important usage" figure (and no downloads to keep).
+        (try? url.resourceValues(forKeys: [.volumeAvailableCapacityKey]))?.volumeAvailableCapacity.map(Int64.init)
+        #else
         (try? url.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?.volumeAvailableCapacityForImportantUsage
+        #endif
     }
 
     /// After a relaunch: nothing is transferring yet, finished files must exist,

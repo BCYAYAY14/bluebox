@@ -106,9 +106,11 @@ struct RouteDestination: View {
     }
 }
 
-/// Everything the top bar (iPad, Mac) or tab bar (iPhone) can show.
+/// Everything the top bar (iPad, Mac) or tab bar (iPhone, Apple TV) can show.
 public enum AppTab: Hashable {
     case home, shows, movies, newHot, search, library, myList, watching, downloads
+    /// Apple TV only: Settings is a tab there, not a sheet.
+    case settings
     case source(SourceID)
 }
 
@@ -222,14 +224,16 @@ public struct RootView: View {
 
     public init() {}
 
-    #if os(iOS)
+    #if os(iOS) || os(tvOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
     #endif
 
     public var body: some View {
         @Bindable var app = app
         Group {
-            #if os(iOS)
+            #if os(tvOS)
+            tvTabs
+            #elseif os(iOS)
             if sizeClass == .compact { compactTabs } else { topNavLayout }
             #else
             topNavLayout
@@ -349,8 +353,10 @@ public struct RootView: View {
             app.account.openRequest = nil
             openSettings(.account)
         }
+        #if os(iOS) || os(tvOS)
         #if os(iOS)
         .sheet(isPresented: settingsPresented) { SettingsView(target: settingsTarget) }
+        #endif
         .fullScreenCover(isPresented: playerPresented) {
             if let session = app.activePlayer {
                 // Through the launch surface: the video fades in over its darkened art.
@@ -482,7 +488,7 @@ public struct RootView: View {
     /// iOS: alerts go on Settings while its sheet is up (a covered view can't
     /// present). Mac: each window shows them only while it's key (see `AppAlertPresenter`).
     private var alertsShowHere: Bool {
-        #if os(iOS)
+        #if os(iOS) || os(tvOS)
         settingsTarget == nil
         #else
         true
@@ -496,7 +502,7 @@ public struct RootView: View {
     /// iPhone and iPad: the picker's Add Profile pushes inside Settings, like
     /// every other profile edit. The Mac keeps its sheet over the picker.
     private var addProfileFromPicker: (() -> Void)? {
-        #if os(iOS)
+        #if os(iOS) || os(tvOS)
         { openSettings(route: .newProfile) }
         #else
         nil
@@ -511,6 +517,11 @@ public struct RootView: View {
         #if os(macOS)
         if let route { settingsPage = route.category }
         openSettingsWindow()
+        #elseif os(tvOS)
+        // The Settings tab, at the route (a fresh target rebuilds it there).
+        if tab == .settings, route == nil { return }
+        settingsTarget = SettingsTarget(route: route)
+        tab = .settings
         #else
         if settingsTarget != nil, route == nil { return }  // already open; stay where it is
         settingsTarget = SettingsTarget(route: route)
@@ -594,7 +605,9 @@ public struct RootView: View {
             Tab("Downloads", systemImage: "arrow.down.circle.fill", value: AppTab.downloads) {
                 stack(.downloads) { DownloadsView() }.modifier(TabBarScrim())
             }
+            #if !os(tvOS)  // tvOS tabs carry no badge
             .badge(activeDownloads)
+            #endif
             Tab("Search", systemImage: "magnifyingglass", value: AppTab.search, role: .search) {
                 stack(.search) { SearchView() }.modifier(TabBarScrim())
             }
@@ -616,6 +629,43 @@ public struct RootView: View {
         #endif
     }
 
+    #if os(tvOS)
+    /// Apple TV: the tvOS tab bar along the top (the Apple TV page, question 1),
+    /// which hides as a page scrolls. No Downloads: an Apple TV keeps no files.
+    private var tvTabs: some View {
+        TabView(selection: tabBarSelection) {
+            Tab("Home", systemImage: "house.fill", value: AppTab.home) {
+                stack(.home) { HomeView(category: homeCategory) }
+            }
+            Tab("New & Hot", systemImage: "play.rectangle.on.rectangle.fill", value: AppTab.newHot) {
+                stack(.newHot) { NewHotView() }
+            }
+            Tab("My Library", systemImage: "rectangle.stack.fill", value: AppTab.library) {
+                stack(.library) { LibraryView() }
+            }
+            Tab("Search", systemImage: "magnifyingglass", value: AppTab.search, role: .search) {
+                stack(.search) { SearchView() }
+            }
+            Tab("Settings", systemImage: "gearshape.fill", value: AppTab.settings) {
+                SettingsView(target: settingsTarget).id(settingsTarget?.id)
+            }
+        }
+        .overlay {
+            if app.restoringLibrary {
+                LibraryRestoreView(fromAccount: app.account.isSignedIn)
+                    .transition(.opacity)
+            }
+        }
+        .animation(reduceMotion ? nil : Motion.disappear, value: app.restoringLibrary)
+        .onAppear {
+            normalizeTab(compact: true)
+            #if DEBUG
+            TVFocusLog.startIfAsked()
+            #endif
+        }
+    }
+    #endif
+
     /// iPad and Mac: one page at a time under the top bar. Every tab opened
     /// so far stays alive underneath (its path, scroll position and loaded
     /// rows), as iPhone's tab bar keeps them, and switching is a 0.12 s fade.
@@ -623,7 +673,9 @@ public struct RootView: View {
     /// VoiceOver, and are told they're hidden (`isTabVisible`).
     private var topNavLayout: some View {
         ZStack {
-            ForEach(visitedTabs, id: \.self) { t in
+            // The current tab always draws, even before `onChange` has added it
+            // (a restored tab and a requested one landing together left none drawn).
+            ForEach(visitedTabs.contains(tab) ? visitedTabs : visitedTabs + [tab], id: \.self) { t in
                 let visible = t == tab
                 stack(t) { page(for: t) }
                     // Only the fade is animated, not whatever else the switch changes inside.
@@ -636,7 +688,10 @@ public struct RootView: View {
                     .transition(.opacity)
             }
         }
-        #if os(iOS)
+        // The full window, whatever is drawn: an empty stack sat in the middle
+        // and took the bar with it.
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        #if os(iOS) || os(tvOS)
         // iPad: a safe-area inset outside the NavigationStack doesn't reach
         // its pages reliably (they started under the bar, or 40 pt below
         // it), so the bar floats over the stack and each page reserves its
@@ -701,10 +756,17 @@ public struct RootView: View {
         if mapped.paths != paths { paths = mapped.paths }
         if mapped.tab != tab { tab = mapped.tab }
         if mapped.homeCategory != homeCategory { homeCategory = mapped.homeCategory }
+        #if os(tvOS)
+        if tab == .downloads { tab = .home }  // no downloads on an Apple TV
+        #else
+        if tab == .settings { tab = .home }  // a tab only on the Apple TV
+        #endif
     }
 
     private var isCompact: Bool {
-        #if os(iOS)
+        #if os(tvOS)
+        true  // the tab bar's set of tabs
+        #elseif os(iOS)
         sizeClass == .compact
         #else
         false
@@ -745,7 +807,8 @@ public struct RootView: View {
     /// Returns each profile to the tab it was last on.
     private func restoreTab() {
         guard let saved = ViewMemory.string("tab", profile: app.currentProfileID),
-              let restored = AppTab(memoryValue: saved), restored != tab else { return }
+              let restored = AppTab(memoryValue: saved), restored != tab,
+              restored != .settings else { return }  // Apple TV: open on the library, not back in Settings
         tab = restored
         normalizeTab(compact: isCompact)
     }
@@ -760,6 +823,7 @@ public struct RootView: View {
         case .library, .myList: LibraryView(section: .myList, fixed: false)
         case .watching: LibraryView(section: .watching, fixed: true)
         case .downloads: DownloadsView()
+        case .settings: SettingsView()
         case .source(let id): LibraryView(source: id, sourceName: sources.first { $0.id == id }?.name)
         }
     }
@@ -869,7 +933,11 @@ private struct PageChrome: ViewModifier {
     }
 
     @ViewBuilder private func chrome(_ content: Content) -> some View {
-        #if os(iOS)
+        #if os(tvOS)
+        // The tab bar is the chrome; Menu on the remote goes back. A visible
+        // navigation bar drew the page's title over Home's hero.
+        content.toolbar(.hidden, for: .navigationBar)
+        #elseif os(iOS)
         if usesTopNav {
             // Room for the floating top bar (see `RootView.topNavLayout`). Pages
             // that ignore the top safe area (Home, title pages) still run under it.
@@ -922,7 +990,7 @@ private struct PushTransition: ViewModifier {
     #endif
 
     func body(content: Content) -> some View {
-        #if os(iOS)
+        #if os(iOS) || os(tvOS)
         if let sourceID {
             content.navigationTransition(.zoom(sourceID: sourceID, in: namespace))
         } else {
@@ -1147,12 +1215,12 @@ private struct CompactProfileButton: ViewModifier {
     /// Off for Home, whose header has its own profile button.
     let enabled: Bool
     let openSettings: (SettingsPage?) -> Void
-    #if os(iOS)
+    #if os(iOS) || os(tvOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
     #endif
 
     func body(content: Content) -> some View {
-        #if os(iOS)
+        #if os(iOS) || os(tvOS)
         if sizeClass == .compact && enabled {
             content.toolbar {
                 // Its own item, not merged into one glass capsule with the
@@ -1401,6 +1469,30 @@ private struct TabBarLongPress: UIViewRepresentable {
             }
             return nil
         }
+    }
+}
+#endif
+
+#if os(tvOS)
+/// Apple TV: the library is coming back after tvOS cleared Bluebox's cache
+/// (the Apple TV page, part 2, question 1). Covers Home's empty rows until the
+/// first sync lands, or for 20 s at most (`AppModel.restoreLostLibrary`).
+private struct LibraryRestoreView: View {
+    var fromAccount: Bool
+
+    var body: some View {
+        VStack(spacing: 28) {
+            Text(verbatim: "Bluebox").font(.system(size: 72, weight: .heavy))
+            Text(fromAccount ? "Getting your library back from your account" : "Getting your library back from Trakt")
+                .font(.title3).foregroundStyle(Palette.textSecondary)
+            ProgressView().tint(Palette.brand)
+            Text("Your profiles, lists and progress")
+                .font(.callout).foregroundStyle(Palette.textTertiary)
+        }
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Palette.background.ignoresSafeArea())
+        .accessibilityElement(children: .combine)
     }
 }
 #endif

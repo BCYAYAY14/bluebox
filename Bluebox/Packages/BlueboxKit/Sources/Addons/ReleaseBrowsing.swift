@@ -101,6 +101,10 @@ public struct ReleaseSection: Identifiable, Hashable, Sendable {
     public var id: QualityTier { tier }
     /// Releases, counting the folded ones.
     public var count: Int { clusters.reduce(0) { $0 + 1 + $1.similar.count } }
+    /// The header: "1080p & 1440p" when 1440p releases share the group, so their badge doesn't look misfiled.
+    public var title: String {
+        tier == .fullHD && clusters.contains(where: { $0.all.contains { $0.resolution == "1440p" } }) ? "1080p & 1440p" : tier.title
+    }
 }
 
 /// Folds near-duplicates and groups by quality.

@@ -321,6 +321,9 @@ struct OpenFilesImporter: ViewModifier {
     }
 
     func body(content: Content) -> some View {
+        #if os(tvOS)
+        content  // tvOS has no files to pick
+        #else
         content.fileImporter(isPresented: $isPresented, allowedContentTypes: Self.contentTypes, allowsMultipleSelection: true) { result in
             switch result {
             case .success(let urls):
@@ -330,6 +333,7 @@ struct OpenFilesImporter: ViewModifier {
                 app.alert = AppAlert(title: "Couldn't open it", message: UserFacingError.message(for: error))
             }
         }
+        #endif
     }
 
     /// Picked URLs are security-scoped: telling a folder from a file needs access first.
@@ -359,6 +363,9 @@ struct ExternalDropTarget: ViewModifier {
     @State private var targeted = false
 
     func body(content: Content) -> some View {
+        #if os(tvOS)
+        content  // nothing can be dropped on a TV
+        #else
         content
             .onDrop(of: [.fileURL, .url, .plainText], isTargeted: $targeted) { providers in
                 Self.items(from: providers) { items, ignored in
@@ -390,6 +397,7 @@ struct ExternalDropTarget: ViewModifier {
                 }
             }
             .animation(Motion.hover, value: targeted)
+        #endif
     }
 
     /// Reads file URLs, links and text from a drop, keeping what Bluebox can open.

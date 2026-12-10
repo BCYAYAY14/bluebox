@@ -47,6 +47,12 @@ extension AppModel {
         insights.isComputing = true
         defer { insights.isComputing = false }
         let profile = currentProfileID
+        // Show the last saved snapshot for this profile at once on cold open while recomputing.
+        if insights.statistics == nil,
+           let cached = await Task.detached(priority: .userInitiated, operation: { Self.loadCachedStatistics(profileID: profile) }).value,
+           profile == currentProfileID {
+            insights.statistics = cached
+        }
         let store = self.store
         let records = (try? await store.recent(limit: 20_000)) ?? []
         // Names and genres from the cached title data: nothing is fetched for this.
@@ -66,10 +72,30 @@ extension AppModel {
         }
         insights.statistics = stats
         insights.statisticsRevision = revision
+        Task.detached(priority: .utility) { Self.saveCachedStatistics(stats, profileID: profile) }
         // The library changed meanwhile (a sync, the player closing): count again.
         if libraryRevision != revision {
             insights.isComputing = false
             await refreshStatistics(now: now)
+        }
+    }
+
+    private nonisolated static func statisticsCacheURL(profileID: String) -> URL {
+        let safe = profileID.map { ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") ? $0 : "_" }
+        return FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appending(path: "Bluebox/Statistics-\(String(safe)).json")
+    }
+
+    private nonisolated static func loadCachedStatistics(profileID: String) -> WatchStatistics? {
+        guard let data = try? Data(contentsOf: statisticsCacheURL(profileID: profileID)) else { return nil }
+        return try? JSONDecoder().decode(WatchStatistics.self, from: data)
+    }
+
+    private nonisolated static func saveCachedStatistics(_ stats: WatchStatistics, profileID: String) {
+        let url = statisticsCacheURL(profileID: profileID)
+        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        if let data = try? JSONEncoder().encode(stats) {
+            try? data.write(to: url, options: .atomic)
         }
     }
 

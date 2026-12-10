@@ -1,3 +1,5 @@
+// Not on tvOS: it has neither WhisperKit nor the Speech framework.
+#if !os(tvOS)
 import DesignSystem
 import Playback
 import Speech
@@ -220,3 +222,4 @@ struct GenerateSubtitlesPage: View {
         languageChoices = first + translatable.subtracting(first).sorted(by: byName)
     }
 }
+#endif

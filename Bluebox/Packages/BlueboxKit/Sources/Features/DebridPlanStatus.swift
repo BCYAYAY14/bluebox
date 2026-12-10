@@ -95,12 +95,14 @@ enum DebridPlanReminder {
         guard canNotify else { return }
         await cancel()
         guard enabled, let date = fireDate(for: account, now: now), await EpisodeNotifications.isAuthorized() else { return }
+        #if !os(tvOS)
         let content = UNMutableNotificationContent()
         content.title = "\(service) plan ends in \(leadDays) days"
         content.body = "Renew it to keep streaming. After it ends, debrid releases won't play."
         content.sound = .default
         let trigger = UNTimeIntervalNotificationTrigger(timeInterval: date.timeIntervalSince(now), repeats: false)
         try? await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
+        #endif
     }
 
     static func cancel() async {
@@ -109,7 +111,13 @@ enum DebridPlanReminder {
     }
 
     /// The notification center needs an app bundle; `swift test` has none and would crash.
-    static var canNotify: Bool { Bundle.main.bundleURL.pathExtension == "app" }
+    static var canNotify: Bool {
+        #if os(tvOS)
+        false  // tvOS shows no alerts
+        #else
+        Bundle.main.bundleURL.pathExtension == "app"
+        #endif
+    }
 }
 
 /// What the service said about a debrid key as it was saved.

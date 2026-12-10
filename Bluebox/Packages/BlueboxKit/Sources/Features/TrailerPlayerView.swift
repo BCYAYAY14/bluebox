@@ -1,7 +1,9 @@
 import DesignSystem
 import Domain
 import SwiftUI
+#if !os(tvOS)
 import WebKit
+#endif
 
 /// Plays a YouTube video inline through the IFrame player API in a web view
 /// (AVPlayer can't play YouTube). Related videos, annotations and the
@@ -150,6 +152,20 @@ enum YouTubeEmbed {
     }
 }
 
+#if os(tvOS)
+/// tvOS has no web view, so YouTube can't play inside Bluebox: the trailer
+/// reports that it failed at once (the hero moves on, Extras offers YouTube).
+private struct YouTubeWebView: View {
+    let youtubeKey: String
+    let muted: Bool
+    let showsControls: Bool
+    let onEvent: (YouTubeEvent) -> Void
+
+    var body: some View {
+        Color.black.onAppear { onEvent(.failed) }
+    }
+}
+#else
 #if os(iOS)
 private typealias PlatformViewRepresentable = UIViewRepresentable
 #else
@@ -175,7 +191,7 @@ private struct YouTubeWebView: PlatformViewRepresentable {
         config.userContentController.add(WeakMessageHandler(coordinator), name: "bluebox")
         let web = WKWebView(frame: .zero, configuration: config)
         web.navigationDelegate = coordinator
-        #if os(iOS)
+        #if os(iOS) || os(tvOS)
         web.isOpaque = false
         web.backgroundColor = .black
         web.scrollView.isScrollEnabled = false
@@ -197,7 +213,7 @@ private struct YouTubeWebView: PlatformViewRepresentable {
         }
     }
 
-    #if os(iOS)
+    #if os(iOS) || os(tvOS)
     func makeUIView(context: Context) -> WKWebView { makeWebView(context.coordinator) }
     func updateUIView(_ web: WKWebView, context: Context) { update(web, context.coordinator) }
     static func dismantleUIView(_ web: WKWebView, coordinator: Coordinator) { coordinator.tearDown(web) }
@@ -240,7 +256,7 @@ private struct YouTubeWebView: PlatformViewRepresentable {
         /// Only the player page and YouTube load here; links (the YouTube logo) open in the browser.
         func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction) async -> WKNavigationActionPolicy {
             guard navigationAction.navigationType == .linkActivated, let url = navigationAction.request.url else { return .allow }
-            #if os(iOS)
+            #if os(iOS) || os(tvOS)
             await UIApplication.shared.open(url)
             #else
             NSWorkspace.shared.open(url)
@@ -271,3 +287,4 @@ private final class WeakMessageHandler: NSObject, WKScriptMessageHandler {
         MainActor.assumeIsolated { deliver(body) }
     }
 }
+#endif

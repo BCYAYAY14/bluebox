@@ -256,12 +256,14 @@ struct CollectionView: View {
                 .buttonStyle(PlayButtonStyle(fullWidth: true))
                 .disabled(released.isEmpty)
                 .accessibilityIdentifier("collection.playAll")
-                Button { askDownload() } label: {
-                    Label("Download All", systemImage: "arrow.down.circle").frame(maxWidth: .infinity)
+                if DeviceAbilities.downloads {
+                    Button { askDownload() } label: {
+                        Label("Download All", systemImage: "arrow.down.circle").frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(SecondaryButtonStyle(fullWidth: true))
+                    .disabled(released.isEmpty || downloadCount == 0)
+                    .accessibilityIdentifier("collection.downloadAll")
                 }
-                .buttonStyle(SecondaryButtonStyle(fullWidth: true))
-                .disabled(released.isEmpty || downloadCount == 0)
-                .accessibilityIdentifier("collection.downloadAll")
                 Button { Task { if let collection { await app.addCollectionToMyList(collection) } } } label: {
                     Label("Add All to My List", systemImage: "plus").frame(maxWidth: .infinity)
                 }

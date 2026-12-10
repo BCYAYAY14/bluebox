@@ -11,7 +11,7 @@ import Subtitles
 struct GeneratedSubtitleStore: Sendable {
     let folder: URL
 
-    static let shared = GeneratedSubtitleStore(folder: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+    static let shared = GeneratedSubtitleStore(folder: AppFolders.support
         .appending(path: "Bluebox/Generated Subtitles", directoryHint: .isDirectory))
 
     /// What a saved track holds, beside its lines.

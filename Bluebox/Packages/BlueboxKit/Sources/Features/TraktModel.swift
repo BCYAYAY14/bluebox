@@ -25,6 +25,9 @@ public final class TraktModel {
     @ObservationIgnored private let engine: TraktSync?
     @ObservationIgnored private var connecting: Task<Void, Never>?
     @ObservationIgnored private var pending: Task<Void, Never>?
+    @ObservationIgnored private var syncing = false
+    @ObservationIgnored private var syncAgain = false
+    @ObservationIgnored private var syncAgainForce = false
     @ObservationIgnored var onRemoteChanges: @MainActor () -> Void = {}
     /// Your ratings (1–10). Kept on this device with or without Trakt; synced when connected.
     @ObservationIgnored private let ratings: TraktRatingsStore
@@ -148,17 +151,32 @@ public final class TraktModel {
 
     private func run(force: Bool = false) async {
         guard let engine, isConnected else { return }
-        status = .syncing
-        do {
-            let report = try await engine.sync(force: force)
-            status = .synced(.now)
-            if report.applied > 0 { onRemoteChanges(); ratingsRevision += 1 }
-        } catch TraktError.notConnected {
-            phase = .disconnected
-            status = .failed(TraktError.notConnected.localizedDescription)
-        } catch {
-            status = .failed(Self.describe(error))
+        if syncing {
+            syncAgain = true
+            if force { syncAgainForce = true }
+            return
         }
+        syncing = true
+        defer { syncing = false }
+        var nextForce = force
+        repeat {
+            syncAgain = false
+            syncAgainForce = false
+            status = .syncing
+            do {
+                let report = try await engine.sync(force: nextForce)
+                status = .synced(.now)
+                if report.applied > 0 { onRemoteChanges(); ratingsRevision += 1 }
+            } catch TraktError.notConnected {
+                phase = .disconnected
+                status = .failed(TraktError.notConnected.localizedDescription)
+                break
+            } catch {
+                status = .failed(Self.describe(error))
+                break
+            }
+            nextForce = syncAgainForce
+        } while syncAgain && isConnected
     }
 
     static func describe(_ error: Error) -> String {

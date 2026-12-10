@@ -110,13 +110,15 @@ struct UpdateCard: View {
                 } else {
                     button("Open GitHub", prominent: true) { openURL(update.page) }
                 }
-                #else
+                #elseif os(iOS)
                 button(copied ? "Copied" : "Copy Source Link") {
                     UIPasteboard.general.url = AppUpdater.ipaSource
                     copied = true
                     try? await Task.sleep(for: .seconds(2))
                     copied = false
                 }
+                #else
+                EmptyView()  // no clipboard on tvOS
                 #endif
             case .downloading, .verifying:
                 button("Cancel") { updater.cancel() }
@@ -165,7 +167,7 @@ struct UpdateCard: View {
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(i == current ? Palette.textPrimary : i < current ? Palette.textSecondary : Palette.textTertiary)
                     .padding(.horizontal, 7).padding(.vertical, 2)
-                    .background(Capsule().fill(i == current ? Palette.wash : Palette.elevated))
+                    .background(RoundedRectangle(cornerRadius: Radius.tag, style: .continuous).fill(i == current ? Palette.wash : Palette.elevated))
                 }
             }
             .accessibilityHidden(true)  // the title says the step

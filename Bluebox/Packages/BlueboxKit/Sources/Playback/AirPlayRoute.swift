@@ -18,7 +18,7 @@ public final class AirPlayRoute {
 
     public func start() {
         isActive = Self.readActive()
-        #if os(iOS)
+        #if os(iOS) || os(tvOS)
         observer = NotificationCenter.default.addObserver(forName: AVAudioSession.routeChangeNotification,
                                                           object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.refresh() }
@@ -39,7 +39,7 @@ public final class AirPlayRoute {
     }
 
     private static func readActive() -> Bool {
-        #if os(iOS)
+        #if os(iOS) || os(tvOS)
         return AVAudioSession.sharedInstance().currentRoute.outputs.contains { $0.portType == .airPlay }
         #else
         var address = defaultOutputAddress

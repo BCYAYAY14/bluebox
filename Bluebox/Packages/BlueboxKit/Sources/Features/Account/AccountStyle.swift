@@ -1,6 +1,6 @@
 import DesignSystem
 import SwiftUI
-#if os(iOS)
+#if os(iOS) || os(tvOS)
 import UIKit
 #else
 import AppKit
@@ -20,8 +20,14 @@ enum AccountTheme {
     static let fieldRadius: CGFloat = 6
     static let fieldHeight: CGFloat = 56
     static let buttonHeight: CGFloat = 50
+    #if os(tvOS)
+    // Read from across the room: TV text is about twice the size.
+    static let cardMaxWidth: CGFloat = 820
+    static let listMaxWidth: CGFloat = 1000
+    #else
     static let cardMaxWidth: CGFloat = 440
     static let listMaxWidth: CGFloat = 680
+    #endif
 }
 
 // MARK: - Page chrome
@@ -41,7 +47,7 @@ struct AccountScreen<Content: View>: View {
     @State private var rowFrames = SettingsRowFrames()
 
     private var compact: Bool {
-        #if os(iOS)
+        #if os(iOS) || os(tvOS)
         sizeClass == .compact
         #else
         false
@@ -342,6 +348,10 @@ struct FieldPasteButton: View {
     let set: @MainActor (String) -> Void
 
     var body: some View {
+        #if os(tvOS)
+        // No clipboard on tvOS.
+        EmptyView()
+        #else
         PasteButton(payloadType: String.self) { strings in
             let text = strings.first?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             Task { @MainActor in set(text) }
@@ -351,6 +361,7 @@ struct FieldPasteButton: View {
         .tint(Color.white.opacity(0.14))
         .controlSize(.small)
         .fixedSize()
+        #endif
     }
 }
 
@@ -401,6 +412,7 @@ struct AccountPrimaryButtonStyle: ButtonStyle {
                 .foregroundStyle(isEnabled ? Color.black : Palette.textTertiary)
                 .contentShape(RoundedRectangle(cornerRadius: AccountTheme.fieldRadius, style: .continuous))
                 .animation(Motion.press, value: configuration.isPressed)
+                .tvFocus()
         }
     }
 }
@@ -597,7 +609,7 @@ enum Clipboard {
     @MainActor static func copy(_ text: String) {
         #if os(iOS)
         UIPasteboard.general.string = text
-        #else
+        #elseif os(macOS)
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
         #endif

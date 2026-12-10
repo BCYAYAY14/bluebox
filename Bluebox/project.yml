@@ -101,7 +101,9 @@ targets:
         TraktClientID: $(TRAKT_CLIENT_ID)
         TraktClientSecret: $(TRAKT_CLIENT_SECRET)
         AppleSignInEnabled: $(ENABLE_APPLE_SIGN_IN)
-        NSLocalNetworkUsageDescription: Bluebox connects to media servers on your local network that you add in Settings.
+        NSLocalNetworkUsageDescription: Bluebox connects to media servers on your local network that you add in Settings, and sends your keys between your iPhone and Apple TV.
+        # Send to Apple TV (Features/KeyHandoff.swift).
+        NSBonjourServices: [_bluebox-keys._tcp]
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
         # Open In… lists the players that are installed (Features/ExternalPlayer.swift).
@@ -225,6 +227,90 @@ targets:
               public.filename-extension: [mkv]
               public.mime-type: [video/x-matroska]
 
+  # The Apple TV app. Its layered icon and Top Shelf images are in
+  # Apps/tvOS/TVAssets.xcassets, made by scripts/make-tv-icon.py.
+  Bluebox-tvOS:
+    type: application
+    configFiles:
+      Debug: Config/Bluebox.xcconfig
+      Release: Config/Bluebox.xcconfig
+    platform: tvOS
+    deploymentTarget: "18.0"
+    sources:
+      - Apps/Shared
+      - Apps/tvOS/TVAssets.xcassets
+    dependencies:
+      - package: BlueboxKit
+      # Continue Watching and My List on the Top Shelf (Apps/tvOSTopShelf).
+      - target: Bluebox-tvOS-TopShelf
+    settings:
+      base:
+        PRODUCT_NAME: Bluebox
+        PRODUCT_BUNDLE_IDENTIFIER: app.bluebox.Bluebox.tv
+        # The App Group the Top Shelf reads the library snapshot from.
+        CODE_SIGN_ENTITLEMENTS: Apps/tvOS/Bluebox-tvOS.entitlements
+        TARGETED_DEVICE_FAMILY: "3"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Bluebox
+        INFOPLIST_KEY_UIUserInterfaceStyle: Dark
+        ASSETCATALOG_COMPILER_APPICON_NAME: "App Icon & Top Shelf Image"
+    info:
+      path: Apps/tvOS/Info.plist
+      properties:
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleLocalizations: [en, es, fr, de, it, pt-BR, ja, ko, zh-Hans]
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        SupabaseURL: $(SUPABASE_URL)
+        SupabasePublishableKey: $(SUPABASE_PUBLISHABLE_KEY)
+        TraktClientID: $(TRAKT_CLIENT_ID)
+        TraktClientSecret: $(TRAKT_CLIENT_SECRET)
+        AppleSignInEnabled: NO
+        NSLocalNetworkUsageDescription: Bluebox connects to media servers on your local network that you add in Settings, and sends your keys between your iPhone and Apple TV.
+        # Send to Apple TV (Features/KeyHandoff.swift).
+        NSBonjourServices: [_bluebox-keys._tcp]
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        CFBundleURLTypes:
+          - CFBundleURLName: app.bluebox.auth
+            CFBundleTypeRole: Viewer
+            CFBundleURLSchemes: [bluebox]
+
+  # The Apple TV's Top Shelf: Continue Watching and My List from the library
+  # snapshot the app writes to the App Group (SystemSnapshot), as the iPhone's
+  # widgets read it. The App Group is its one capability.
+  Bluebox-tvOS-TopShelf:
+    type: app-extension
+    platform: tvOS
+    deploymentTarget: "18.0"
+    sources:
+      - Apps/tvOSTopShelf
+      # Its two row titles, translated with the app's strings.
+      - Apps/Shared/Localizable.xcstrings
+    dependencies:
+      - package: BlueboxKit
+        product: SystemSnapshot
+      - sdk: TVServices.framework
+    settings:
+      base:
+        PRODUCT_NAME: BlueboxTopShelf
+        PRODUCT_BUNDLE_IDENTIFIER: app.bluebox.Bluebox.tv.topshelf
+        CODE_SIGN_ENTITLEMENTS: Apps/tvOSTopShelf/BlueboxTopShelf.entitlements
+        TARGETED_DEVICE_FAMILY: "3"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Bluebox
+        SKIP_INSTALL: YES
+    info:
+      path: Apps/tvOSTopShelf/Info.plist
+      properties:
+        CFBundleDisplayName: Bluebox
+        # Must match the app's.
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.tv-top-shelf
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ContentProvider
+
   # The Mac app's update installer: an XPC service outside the app's sandbox,
   # so it can swap in a new Bluebox.app (Features/UpdateInstaller.swift).
   BlueboxUpdater:
@@ -265,6 +351,21 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: app.bluebox.Bluebox.uitests
         TEST_TARGET_NAME: Bluebox-iOS
 
+  # Remote-driven screenshots of the Apple TV app (Tests/TVUITests).
+  Bluebox-tvOS-UITests:
+    type: bundle.ui-testing
+    platform: tvOS
+    deploymentTarget: "18.0"
+    sources:
+      - Tests/TVUITests
+    dependencies:
+      - target: Bluebox-tvOS
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: app.bluebox.Bluebox.tv.uitests
+        TEST_TARGET_NAME: Bluebox-tvOS
+
   Bluebox-macOS-UITests:
     type: bundle.ui-testing
     platform: macOS
@@ -287,6 +388,14 @@ schemes:
     test:
       targets:
         - Bluebox-iOS-UITests
+  Bluebox-tvOS:
+    build:
+      targets:
+        Bluebox-tvOS: all
+        Bluebox-tvOS-UITests: [test]
+    test:
+      targets:
+        - Bluebox-tvOS-UITests
   Bluebox-macOS:
     build:
       targets:

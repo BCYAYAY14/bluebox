@@ -77,9 +77,9 @@ private struct PartChip: View {
             .foregroundStyle(isOn ? Palette.textPrimary : Palette.textSecondary)
             .padding(.horizontal, 10)
             .frame(minHeight: 28)
-            .background(isOn ? Palette.elevated : .clear, in: Capsule())
-            .overlay(Capsule().strokeBorder(isOn ? Palette.brand.opacity(0.7) : Palette.edge))
-            .contentShape(Capsule())
+            .background(isOn ? Palette.elevated : .clear, in: RoundedRectangle(cornerRadius: Radius.chip, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: Radius.chip, style: .continuous).strokeBorder(isOn ? Palette.brand.opacity(0.7) : Palette.edge))
+            .contentShape(RoundedRectangle(cornerRadius: Radius.chip, style: .continuous))
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label)

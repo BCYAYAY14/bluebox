@@ -40,6 +40,7 @@ extension AppTab {
         case .myList: "myList"
         case .watching: "watching"
         case .downloads: "downloads"
+        case .settings: "settings"
         case .source(let id): "source:" + id.rawValue
         }
     }
@@ -55,6 +56,7 @@ extension AppTab {
         case "myList": self = .myList
         case "watching": self = .watching
         case "downloads": self = .downloads
+        case "settings": self = .settings
         default:
             guard v.hasPrefix("source:") else { return nil }
             self = .source(SourceID(String(v.dropFirst("source:".count))))

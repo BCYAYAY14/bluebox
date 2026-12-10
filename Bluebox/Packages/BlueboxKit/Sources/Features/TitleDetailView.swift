@@ -1,3 +1,4 @@
+import Addons
 import DesignSystem
 import Domain
 import Observation
@@ -257,7 +258,17 @@ final class TitleDetailModel {
             // No episode yet because the season list isn't in: still unknown, not unavailable.
             if next == nil, detail == nil { return }
             var availability = Availability.none
-            if let t = next { availability = await app.availability(for: t.key) }
+            if let t = next {
+                availability = await app.availability(for: t.key)
+                // Movies prefetch releases inside `variants(for:)`; do the same for the show's
+                // single next-up episode so tapping Play on a show is just as instant.
+                if availability.isPlayable, !app.settings.isOffline, app.addonSettings.isEnabled,
+                   app.addonSettings.prefetchReleases,
+                   availability.variants.contains(where: { $0.sourceID == app.addons.id && $0.id == StremioSource.bestReleaseID }) {
+                    let addons = app.addons, key = t.key
+                    Task { await addons.prefetch(key) }
+                }
+            }
             if availability != targetAvailability { targetAvailability = availability }
         }
     }
@@ -425,7 +436,14 @@ struct TitleDetailView: View {
     @Environment(\.notePlayOrigin) private var notePlayOrigin
     /// Where the header's artwork is: Play's launch surface grows from it.
     @State private var artworkAnchor = PlayOriginAnchor()
+    /// The bottom of the row `scrollToNextEpisode` would bring into view, in
+    /// the page's coordinates: an episode already on screen leaves the page be.
+    @State private var nextRowBottom: CGFloat?
     @Namespace private var tabIndicator
+    #if os(tvOS)
+    /// Apple TV: focus starts on Play (or Resume), not on the first thing laid out.
+    @Namespace private var tvFocusScope
+    #endif
 
     struct ReleaseRequest: Identifiable {
         let item: NowPlayingItem
@@ -447,11 +465,16 @@ struct TitleDetailView: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(alignment: .leading, spacing: Spacing.xl) {
+                        #if os(tvOS)
+                        tvHeader(width: width, height: geo.size.height + geo.safeAreaInsets.top, inset: inset,
+                                 sides: (geo.safeAreaInsets.leading, geo.safeAreaInsets.trailing))
+                        #else
                         if compact {
                             compactHeader(width: width, inset: inset, topInset: geo.safeAreaInsets.top)
                         } else {
                             wideHeader(width: width, inset: inset)
                         }
+                        #endif
                         if let error = model.error, model.detail == nil {
                             // The title, art and Play stay above; what needed the catalog says why it's missing.
                             detailFailure(error)
@@ -475,11 +498,16 @@ struct TitleDetailView: View {
                 // Pull to refresh keeps the page as it is while it reloads.
                 .refreshable { await model.load(app) }
                 .refreshShortcut { await model.load(app) }
-                .onChange(of: model.season?.number) { scrollToNextEpisode(proxy) }
+                #if os(tvOS)
+                // Apple TV: the page opens on its picture and Play; the episodes wait below.
+                .focusScope(tvFocusScope)
+                #else
+                .onChange(of: model.season?.number) { scrollToNextEpisode(proxy, pageHeight: geo.size.height) }
+                #endif
             }
         }
         .blueboxScreen()
-        #if os(iOS)
+        #if os(iOS) || os(tvOS)
         // "Play on" a Mac: the page opens there too, so the room sees what you're looking at.
         .onAppear { app.remote.follow(.title(model.title.key)) }
         .fullScreenCover(isPresented: $showingSeasons) {
@@ -585,6 +613,55 @@ struct TitleDetailView: View {
             .padding(.top, -Spacing.xxl)
         }
     }
+
+    #if os(tvOS)
+    /// Apple TV: the backdrop fills the screen, with the title, a short summary
+    /// and the buttons on the left; the episodes and other tabs wait below and
+    /// slide up as focus moves down (the Apple TV page, part 2, question 2).
+    /// - Parameter sides: the TV's overscan margins, which the picture runs under
+    ///   (the text and buttons stay inside them).
+    private func tvHeader(width: CGFloat, height: CGFloat, inset: CGFloat, sides: (leading: CGFloat, trailing: CGFloat)) -> some View {
+        let t = model.display
+        let full = width + sides.leading + sides.trailing
+        return ZStack(alignment: .bottomLeading) {
+            ZStack {
+                ArtworkView(url: app.imageURL(t.backdrop ?? t.poster, width: full), fallbackTitle: t.name, kind: .backdrop,
+                            pixelWidth: Int(full * 2), showsFallbackTitle: false)
+                    .frame(width: full, height: height)
+                    .modifier(PlayOriginReporter(anchor: artworkAnchor))
+                LinearGradient(stops: [.init(color: .clear, location: 0.45), .init(color: Palette.background.opacity(0.8), location: 0.82),
+                                       .init(color: Palette.background, location: 1)], startPoint: .top, endPoint: .bottom)
+                LinearGradient(colors: [Palette.background.opacity(0.9), Palette.background.opacity(0.4), .clear],
+                               startPoint: .leading, endPoint: UnitPoint(x: 0.7, y: 0.5))
+            }
+            .frame(width: full, height: height)
+            .clipped()  // the picture fills its frame and stops at the fade
+            .offset(x: -sides.leading)
+            VStack(alignment: .leading, spacing: Spacing.l) {
+                titleBlock(width: width, compact: false)
+                if !t.overview.isEmpty {
+                    Text(t.overview)
+                        .font(.body).foregroundStyle(Palette.textSecondary)
+                        .lineLimit(3)
+                        .frame(maxWidth: 1000, alignment: .leading)
+                }
+                creditsSummary
+                HStack(alignment: .center, spacing: Spacing.xl) {
+                    playButton(fullWidth: false)
+                        .prefersDefaultFocus(true, in: tvFocusScope)
+                    if resumeKey != nil { startOverButton.buttonStyle(SecondaryButtonStyle()).fixedSize() }
+                    actionTiles(columns: 5)
+                }
+                .padding(.top, Spacing.s)
+                progressAndHint
+            }
+            .padding(.horizontal, inset)
+            // Room under the buttons for the tabs' first line to show.
+            .padding(.bottom, height * 0.12)
+        }
+        .frame(width: width, height: height, alignment: .bottomLeading)
+    }
+    #endif
 
     /// iPad and Mac: full-bleed backdrop with the title and buttons over it,
     /// then the overview beside the credits.
@@ -698,7 +775,9 @@ struct TitleDetailView: View {
     // MARK: Actions
 
     @ViewBuilder private func downloadButton(fullWidth: Bool) -> some View {
-        if model.title.kind == .movie {
+        if !DeviceAbilities.downloads {
+            EmptyView()
+        } else if model.title.kind == .movie {
             DownloadButton(key: model.title.key, title: model.display.name, fullWidth: fullWidth)
         } else if let target = model.target {
             DownloadButton(key: target.key, title: model.display.name, subtitle: "S\(target.season)·E\(target.episode)",
@@ -742,13 +821,17 @@ struct TitleDetailView: View {
                 actionTile(tile).frame(maxWidth: .infinity)
             }
             if !folded.isEmpty { moreTile(folded).frame(maxWidth: .infinity) }
-            // Fewer tiles than columns: each column keeps its width, from the leading edge.
-            ForEach(0..<max(0, columns - used), id: \.self) { _ in
-                Color.clear.frame(maxWidth: .infinity, maxHeight: 1)
+            // Fewer tiles than columns on a wide page: each column keeps its width,
+            // from the leading edge. On iPhone they share the row instead (three
+            // tiles in four columns left a hole at the end).
+            if columns >= 5 {
+                ForEach(0..<max(0, columns - used), id: \.self) { _ in
+                    Color.clear.frame(maxWidth: .infinity, maxHeight: 1)
+                }
             }
         }
         // Wide screens: five even columns, not spread across the page.
-        .frame(maxWidth: columns >= 5 ? 480 : .infinity, alignment: .leading)
+        .frame(maxWidth: columns >= 5 ? TileMetrics.rowWidth : .infinity, alignment: .leading)
         .buttonStyle(ActionTileStyle())
     }
 
@@ -762,9 +845,11 @@ struct TitleDetailView: View {
                     .accessibilityIdentifier("trailerButton")
             }
         case .share:
+            #if !os(tvOS)  // nothing to share to from a TV
             if let url = shareURL {
                 ShareLink(item: url, subject: Text(model.display.name)) { Label("Share", systemImage: "square.and.arrow.up") }
             }
+            #endif
         case .remind: RemindMeButton(title: model.display, tile: true).modifier(TileFrame())
         case .watched: watchedTile
         case .releases: releasesTile
@@ -1286,6 +1371,14 @@ struct TitleDetailView: View {
                           alignment: .leading, spacing: width < 600 ? Spacing.s : Spacing.xs) {
                     ForEach(season.episodes) { ep in
                         ObservationScope { episodeRow(ep, thumbnailWidth: thumb) }.id(ep.key)
+                            .background {
+                                // Only the row the page might scroll to measures itself.
+                                if ep.key == nextEpisodeKey {
+                                    Color.clear.onGeometryChange(for: CGFloat.self) { $0.frame(in: .scrollView).maxY } action: {
+                                        nextRowBottom = $0
+                                    }
+                                }
+                            }
                     }
                 }
                 // The row's inner padding lines thumbnails up with the page's edge.
@@ -1340,7 +1433,7 @@ struct TitleDetailView: View {
                                    enabled: seasons.count > 1) { openSeasons() }
             }
             if let season = model.season {
-                if !model.downloadableEpisodes.isEmpty { ObservationScope { seasonDownloadButton(season) } }
+                if DeviceAbilities.downloads, !model.downloadableEpisodes.isEmpty { ObservationScope { seasonDownloadButton(season) } }
                 seasonMenu(season)
             }
             Spacer(minLength: 0)
@@ -1353,7 +1446,7 @@ struct TitleDetailView: View {
     }
 
     private func openSeasons() {
-        #if os(iOS)
+        #if os(iOS) || os(tvOS)
         // The list fades itself in; the cover shouldn't slide up under it.
         var t = Transaction()
         t.disablesAnimations = true
@@ -1364,7 +1457,7 @@ struct TitleDetailView: View {
     }
 
     private func closeSeasons() {
-        #if os(iOS)
+        #if os(iOS) || os(tvOS)
         var t = Transaction()
         t.disablesAnimations = true
         withTransaction(t) { showingSeasons = false }
@@ -1452,7 +1545,7 @@ struct TitleDetailView: View {
         let series = model.title.key
         let status = seasonStatus(season)
         let name = seasonName(season)
-        if !status.isEmpty {
+        if DeviceAbilities.downloads, !status.isEmpty {
             SeasonDownloadBar(
                 seasonName: name, status: status, allSaved: seasonOffers(season).all == nil,
                 pause: { app.pauseSeasonDownload(series, season: season.number) },
@@ -1577,16 +1670,29 @@ struct TitleDetailView: View {
     /// Once a season has loaded, bring the episode you're up to into view,
     /// the first time only.
     /// An episode the page was opened on (a new-episode alert) wins over the one you're up to.
-    private func scrollToNextEpisode(_ proxy: ScrollViewProxy) {
-        let key = model.focus ?? (model.hasSeriesProgress ? model.target?.key : nil)
-        guard !model.didScrollToNext, let key,
-              model.season?.episodes.contains(where: { $0.key == key }) == true else { return }
+    private func scrollToNextEpisode(_ proxy: ScrollViewProxy, pageHeight: CGFloat) {
+        guard !model.didScrollToNext, let key = nextEpisodeKey,
+              let index = model.season?.episodes.firstIndex(where: { $0.key == key }) else { return }
         model.didScrollToNext = true
+        // One of the first few you're up to: Resume at the top already plays it, and
+        // scrolling the short way down only hid the title and Resume. An episode the
+        // page was opened on (an alert) is still brought into view.
+        if model.focus == nil, index < 4 { return }
         Task { @MainActor in
             // Let the rows lay out first.
             try? await Task.sleep(for: .milliseconds(150))
-            withAnimation(Motion.spatial(reduceMotion)) { proxy.scrollTo(key, anchor: .center) }
+            // Already on screen (an early episode on a tall window): the title,
+            // its artwork and Resume stay in view. The bottom fifth is the tab bar's.
+            if let bottom = nextRowBottom, bottom <= pageHeight * 0.8 { return }
+            // Low on the screen rather than centred, so as much of the page above stays.
+            withAnimation(Motion.spatial(reduceMotion)) { proxy.scrollTo(key, anchor: UnitPoint(x: 0.5, y: 0.8)) }
         }
+    }
+
+    /// The episode the page brings into view once: one it was opened on (a
+    /// new-episode alert), else the one you're up to.
+    private var nextEpisodeKey: MediaKey? {
+        model.focus ?? (model.hasSeriesProgress ? model.target?.key : nil)
     }
 
     private func related(inset: CGFloat, width: CGFloat) -> some View {
@@ -1657,12 +1763,12 @@ private struct TileLabel: View {
     var body: some View {
         VStack(spacing: 6) {
             Image(systemName: symbol)
-                .font(.title3.weight(.regular)).frame(height: 24)
+                .font(.title3.weight(.regular)).frame(height: TileMetrics.iconHeight)
                 .foregroundStyle(highlighted ? Palette.brandBright : Palette.textPrimary)
                 .contentTransition(.symbolEffect(.replace))
             Text(ui: title).font(.caption2.weight(.medium)).foregroundStyle(Palette.textSecondary).lineLimit(1)
         }
-        .frame(minWidth: 64, minHeight: 52)
+        .frame(minWidth: TileMetrics.minWidth, minHeight: TileMetrics.minHeight)
         .padding(.vertical, Spacing.xs)
         .contentShape(Rectangle())
     }
@@ -1671,7 +1777,7 @@ private struct TileLabel: View {
 /// Lines a self-styled tile (Remind Me) up with `ActionTileStyle` tiles.
 private struct TileFrame: ViewModifier {
     func body(content: Content) -> some View {
-        content.frame(minWidth: 64, minHeight: 52).padding(.vertical, Spacing.xs)
+        content.frame(minWidth: TileMetrics.minWidth, minHeight: TileMetrics.minHeight).padding(.vertical, Spacing.xs)
     }
 }
 
@@ -1714,8 +1820,8 @@ struct RatingsRow: View {
         }
         .font(.caption)
         .padding(.horizontal, 8).padding(.vertical, 4)
-        .background(Palette.surface, in: Capsule())
-        .overlay(Capsule().strokeBorder(Palette.brand.opacity(0.35), lineWidth: 1))
+        .background(Palette.surface, in: RoundedRectangle(cornerRadius: Radius.tag, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: Radius.tag, style: .continuous).strokeBorder(Palette.brand.opacity(0.35), lineWidth: 1))
         .accessibilityLabel(label)
     }
 }

@@ -92,8 +92,12 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_bluebox-keys._tcp</string>
+	</array>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Bluebox connects to media servers on your local network that you add in Settings.</string>
+	<string>Bluebox connects to media servers on your local network that you add in Settings, and sends your keys between your iPhone and Apple TV.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Bluebox saves video frames you capture with Snapshot to your photo library.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>

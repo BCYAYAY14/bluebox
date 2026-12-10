@@ -14,12 +14,17 @@ public struct DownloadConditions: Sendable, Equatable {
     /// Settings › Downloads › Download Window is open now, so automatic
     /// downloads may run. The manager works it out from the clock and `isCharging`.
     public var automaticWindowOpen: Bool
+    /// A remote video is currently streaming, so background downloads pause to
+    /// avoid starving playback for bandwidth.
+    public var isStreaming: Bool
 
     public init(isOnline: Bool = true, isExpensive: Bool = false, torrentsSuspended: Bool = false,
-                torrentsAllowedOnMobileData: Bool = true, isCharging: Bool = true, automaticWindowOpen: Bool = true) {
+                torrentsAllowedOnMobileData: Bool = true, isCharging: Bool = true, automaticWindowOpen: Bool = true,
+                isStreaming: Bool = false) {
         self.isOnline = isOnline; self.isExpensive = isExpensive; self.torrentsSuspended = torrentsSuspended
         self.torrentsAllowedOnMobileData = torrentsAllowedOnMobileData
         self.isCharging = isCharging; self.automaticWindowOpen = automaticWindowOpen
+        self.isStreaming = isStreaming
     }
 }
 
@@ -47,6 +52,8 @@ public enum DownloadScheduler {
         for r in candidates {
             if let reason = holds[r.id] {
                 plan.waits[r.id] = .held(reason)
+            } else if conditions.isStreaming {
+                plan.waits[r.id] = .held("Paused while streaming")
             } else if !conditions.isOnline {
                 plan.waits[r.id] = .offline
             } else if conditions.isExpensive
@@ -63,7 +70,8 @@ public enum DownloadScheduler {
                 allowed.append(r)
             }
         }
-        let limit = settings.concurrencyLimit
+        // On mobile data keep single-slot so cellular bandwidth isn't split across files.
+        let limit = conditions.isExpensive ? min(1, settings.concurrencyLimit) : settings.concurrencyLimit
         let chosen = allowed.prefix(limit).map(\.id)
         for (i, r) in allowed.dropFirst(limit).enumerated() { plan.waits[r.id] = .queued(position: i + 1) }
         plan.start = chosen.filter { !running.contains($0) }

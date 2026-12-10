@@ -211,6 +211,7 @@ private struct MenuTriggerStyle: ButtonStyle {
             .scaleEffect(configuration.isPressed ? 0.96 : 1)
             #endif
             .animation(Motion.press, value: configuration.isPressed)
+            .tvFocus()
     }
 }
 
@@ -789,6 +790,7 @@ private struct MenuRowStyle: ButtonStyle {
                     .fill(configuration.isPressed ? Palette.brand.opacity(0.32) : highlighted ? Palette.wash : .clear)
             }
             .animation(Motion.hover, value: highlighted)
+            .tvFocus(.row)
     }
 }
 

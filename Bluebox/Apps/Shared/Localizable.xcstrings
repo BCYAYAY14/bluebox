@@ -2015,59 +2015,6 @@
         }
       }
     },
-    "Add Emby Server…": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Emby-Server hinzufügen …"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Añadir servidor Emby…"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ajouter un serveur Emby…"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aggiungi server Emby…"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Embyサーバを追加…"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Emby 서버 추가…"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Adicionar servidor Emby…"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "添加 Emby 服务器…"
-          }
-        }
-      }
-    },
     "Add File…": {
       "extractionState": "manual",
       "localizations": {
@@ -2121,112 +2068,6 @@
         }
       }
     },
-    "Add Folder": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ordner hinzufügen"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Añadir carpeta"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ajouter un dossier"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aggiungi cartella"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "フォルダを追加"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "폴더 추가"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Adicionar Pasta"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "添加文件夹"
-          }
-        }
-      }
-    },
-    "Add Folder…": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ordner hinzufügen …"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Añadir carpeta…"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ajouter un dossier…"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aggiungi cartella…"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "フォルダを追加…"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "폴더 추가…"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Adicionar Pasta…"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "添加文件夹…"
-          }
-        }
-      }
-    },
     "Add Jellyfin Server": {
       "extractionState": "manual",
       "localizations": {
@@ -2276,59 +2117,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "添加 Jellyfin 服务器"
-          }
-        }
-      }
-    },
-    "Add Jellyfin Server…": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Jellyfin-Server hinzufügen …"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Añadir servidor de Jellyfin…"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ajouter un serveur Jellyfin…"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aggiungi server Jellyfin…"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Jellyfinサーバを追加…"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Jellyfin 서버 추가…"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Adicionar Servidor Jellyfin…"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "添加 Jellyfin 服务器…"
           }
         }
       }
@@ -2492,59 +2280,6 @@
         }
       }
     },
-    "Add Plex Server…": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Plex-Server hinzufügen …"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Añadir servidor Plex…"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ajouter un serveur Plex…"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aggiungi server Plex…"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Plexサーバを追加…"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Plex 서버 추가…"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Adicionar servidor Plex…"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "添加 Plex 服务器…"
-          }
-        }
-      }
-    },
     "Add Profile": {
       "extractionState": "manual",
       "localizations": {
@@ -2647,6 +2382,59 @@
           "stringUnit": {
             "state": "translated",
             "value": "添加个人资料…"
+          }
+        }
+      }
+    },
+    "Add Source": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quelle hinzufügen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Añadir fuente"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajouter une source"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aggiungi fonte"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ソースを追加"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "소스 추가"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adicionar Fonte"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加片源"
           }
         }
       }
@@ -2859,59 +2647,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "添加 WebDAV 文件夹"
-          }
-        }
-      }
-    },
-    "Add WebDAV Folder…": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "WebDAV-Ordner hinzufügen …"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Añadir carpeta WebDAV…"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ajouter un dossier WebDAV…"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aggiungi cartella WebDAV…"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "WebDAVフォルダを追加…"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "WebDAV 폴더 추가…"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Adicionar pasta WebDAV…"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "添加 WebDAV 文件夹…"
           }
         }
       }
@@ -6365,6 +6100,10 @@
         }
       }
     },
+    "Apple TV": {
+      "extractionState": "manual",
+      "localizations": {}
+    },
     "Apple didn't return a sign-in token.": {
       "extractionState": "manual",
       "localizations": {
@@ -9492,108 +9231,108 @@
         }
       }
     },
-    "Bluebox can't open SMB (Windows) shares by itself. Connect to the share in Finder with Go › Connect to Server, then add it with Add Folder. Or turn on WebDAV on the NAS and add that.": {
+    "Bluebox can't open SMB (Windows) shares by itself. Connect to the share in Finder with Go › Connect to Server, then add it with Add Source › Folder. Or turn on WebDAV on the NAS and add that.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bluebox kann SMB-Freigaben (Windows) nicht selbst öffnen. Verbinde dich im Finder über „Gehe zu › Mit Server verbinden“ mit der Freigabe und füge sie mit „Ordner hinzufügen“ hinzu. Oder schalte WebDAV auf dem NAS ein und füge das hinzu."
+            "value": "Bluebox kann SMB-Freigaben (Windows) nicht selbst öffnen. Verbinde dich im Finder über „Gehe zu › Mit Server verbinden“ mit der Freigabe und füge sie mit „Quelle hinzufügen › Ordner“ hinzu. Oder schalte WebDAV auf dem NAS ein und füge das hinzu."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bluebox no puede abrir recursos compartidos SMB (Windows) por sí solo. Conéctate al recurso en el Finder con Ir › Conectarse al servidor y añádelo con Añadir carpeta. O activa WebDAV en el NAS y añádelo."
+            "value": "Bluebox no puede abrir recursos compartidos SMB (Windows) por sí solo. Conéctate al recurso en el Finder con Ir › Conectarse al servidor y añádelo con Añadir fuente › Carpeta. O activa WebDAV en el NAS y añádelo."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bluebox ne peut pas ouvrir seul les partages SMB (Windows). Connectez-vous au partage dans le Finder avec Aller › Se connecter au serveur, puis ajoutez-le avec Ajouter un dossier. Ou activez WebDAV sur le NAS et ajoutez-le."
+            "value": "Bluebox ne peut pas ouvrir seul les partages SMB (Windows). Connectez-vous au partage dans le Finder avec Aller › Se connecter au serveur, puis ajoutez-le avec Ajouter une source › Dossier. Ou activez WebDAV sur le NAS et ajoutez-le."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bluebox non può aprire da solo le condivisioni SMB (Windows). Connettiti alla condivisione nel Finder con Vai › Connessione al server, poi aggiungila con Aggiungi cartella. Oppure attiva WebDAV sul NAS e aggiungi quello."
+            "value": "Bluebox non può aprire da solo le condivisioni SMB (Windows). Connettiti alla condivisione nel Finder con Vai › Connessione al server, poi aggiungila con Aggiungi fonte › Cartella. Oppure attiva WebDAV sul NAS e aggiungi quello."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "BlueboxだけではSMB（Windows）共有を開けません。Finderの「移動」›「サーバへ接続」で共有に接続し、「フォルダを追加」で追加してください。またはNASでWebDAVをオンにして追加してください。"
+            "value": "BlueboxだけではSMB（Windows）共有を開けません。Finderの「移動」›「サーバへ接続」で共有に接続し、「ソースを追加」›「フォルダ」で追加してください。またはNASでWebDAVをオンにして追加してください。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bluebox는 SMB(Windows) 공유를 직접 열 수 없습니다. Finder의 이동 › 서버에 연결로 공유에 연결한 다음 폴더 추가로 추가하세요. 또는 NAS에서 WebDAV를 켜고 그것을 추가하세요."
+            "value": "Bluebox는 SMB(Windows) 공유를 직접 열 수 없습니다. Finder의 이동 › 서버에 연결로 공유에 연결한 다음 소스 추가 › 폴더로 추가하세요. 또는 NAS에서 WebDAV를 켜고 그것을 추가하세요."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "O Bluebox não abre compartilhamentos SMB (Windows) sozinho. Conecte-se ao compartilhamento no Finder em Ir › Conectar ao Servidor e adicione-o com Adicionar pasta. Ou ative o WebDAV no NAS e adicione-o."
+            "value": "O Bluebox não abre compartilhamentos SMB (Windows) sozinho. Conecte-se ao compartilhamento no Finder em Ir › Conectar ao Servidor e adicione-o com Adicionar Fonte › Pasta. Ou ative o WebDAV no NAS e adicione-o."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bluebox 无法单独打开 SMB（Windows）共享。请在“访达”中通过“前往 › 连接服务器”连接共享，然后用“添加文件夹”添加。或在 NAS 上开启 WebDAV 并添加它。"
+            "value": "Bluebox 无法单独打开 SMB（Windows）共享。请在“访达”中通过“前往 › 连接服务器”连接共享，然后用“添加片源 › 文件夹”添加。或在 NAS 上开启 WebDAV 并添加它。"
           }
         }
       }
     },
-    "Bluebox can't open SMB (Windows) shares by itself. Turn on WebDAV on the NAS or computer sharing them, then add it with Add WebDAV Folder.": {
+    "Bluebox can't open SMB (Windows) shares by itself. Turn on WebDAV on the NAS or computer sharing them, then add it with Add Source › WebDAV Folder.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bluebox kann SMB-Freigaben (Windows) nicht selbst öffnen. Schalte WebDAV auf dem NAS oder Computer ein, der sie freigibt, und füge ihn mit „WebDAV-Ordner hinzufügen“ hinzu."
+            "value": "Bluebox kann SMB-Freigaben (Windows) nicht selbst öffnen. Schalte WebDAV auf dem NAS oder Computer ein, der sie freigibt, und füge ihn mit „Quelle hinzufügen › WebDAV-Ordner“ hinzu."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bluebox no puede abrir recursos compartidos SMB (Windows) por sí solo. Activa WebDAV en el NAS o el ordenador que los comparte y añádelo con Añadir carpeta WebDAV."
+            "value": "Bluebox no puede abrir recursos compartidos SMB (Windows) por sí solo. Activa WebDAV en el NAS o el ordenador que los comparte y añádelo con Añadir fuente › Carpeta WebDAV."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bluebox ne peut pas ouvrir seul les partages SMB (Windows). Activez WebDAV sur le NAS ou l’ordinateur qui les partage, puis ajoutez-le avec Ajouter un dossier WebDAV."
+            "value": "Bluebox ne peut pas ouvrir seul les partages SMB (Windows). Activez WebDAV sur le NAS ou l’ordinateur qui les partage, puis ajoutez-le avec Ajouter une source › Dossier WebDAV."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bluebox non può aprire da solo le condivisioni SMB (Windows). Attiva WebDAV sul NAS o sul computer che le condivide, poi aggiungilo con Aggiungi cartella WebDAV."
+            "value": "Bluebox non può aprire da solo le condivisioni SMB (Windows). Attiva WebDAV sul NAS o sul computer che le condivide, poi aggiungilo con Aggiungi fonte › Cartella WebDAV."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "BlueboxだけではSMB（Windows）共有を開けません。共有しているNASやコンピュータでWebDAVをオンにし、「WebDAVフォルダを追加」で追加してください。"
+            "value": "BlueboxだけではSMB（Windows）共有を開けません。共有しているNASやコンピュータでWebDAVをオンにし、「ソースを追加」›「WebDAVフォルダ」で追加してください。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bluebox는 SMB(Windows) 공유를 직접 열 수 없습니다. 공유하는 NAS나 컴퓨터에서 WebDAV를 켠 다음 WebDAV 폴더 추가로 추가하세요."
+            "value": "Bluebox는 SMB(Windows) 공유를 직접 열 수 없습니다. 공유하는 NAS나 컴퓨터에서 WebDAV를 켠 다음 소스 추가 › WebDAV 폴더로 추가하세요."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "O Bluebox não abre compartilhamentos SMB (Windows) sozinho. Ative o WebDAV no NAS ou computador que os compartilha e adicione-o com Adicionar pasta WebDAV."
+            "value": "O Bluebox não abre compartilhamentos SMB (Windows) sozinho. Ative o WebDAV no NAS ou computador que os compartilha e adicione-o com Adicionar Fonte › Pasta WebDAV."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bluebox 无法单独打开 SMB（Windows）共享。请在共享它们的 NAS 或电脑上开启 WebDAV，然后用“添加 WebDAV 文件夹”添加。"
+            "value": "Bluebox 无法单独打开 SMB（Windows）共享。请在共享它们的 NAS 或电脑上开启 WebDAV，然后用“添加片源 › WebDAV 文件夹”添加。"
           }
         }
       }
@@ -10605,6 +10344,59 @@
           "stringUnit": {
             "state": "translated",
             "value": "Bluebox 通过只有你能控制的免费 Supabase 服务器，使“我的列表”、观看进度和个人资料保持同步。只需约三分钟，仅需一次。"
+          }
+        }
+      }
+    },
+    "Bluebox plays from sources you're allowed to use. Add-ons and debrid are in Torrents & Debrid.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bluebox spielt aus Quellen ab, die du nutzen darfst. Add-ons und Debrid findest du unter Torrents & Debrid."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bluebox reproduce desde fuentes que puedes usar. Los complementos y el debrid están en Torrents y debrid."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bluebox lit depuis les sources que vous avez le droit d’utiliser. Les modules et le debrid se trouvent dans Torrents et debrid."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bluebox riproduce dalle fonti che hai il diritto di usare. Add-on e debrid si trovano in Torrent e debrid."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Blueboxは、利用が許可されているソースから再生します。アドオンとデブリッドは「トレントとデブリッド」にあります。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bluebox는 사용이 허용된 소스에서 재생합니다. 애드온과 디브리드는 토렌트 및 디브리드에 있습니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O Bluebox reproduz a partir de fontes que você tem permissão para usar. Complementos e debrid ficam em Torrents e Debrid."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bluebox 从你有权使用的片源播放。附加组件和 Debrid 位于“种子与 Debrid”中。"
           }
         }
       }
@@ -14429,6 +14221,59 @@
         }
       }
     },
+    "Check that your iPhone shows this number, then choose It Matches there.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prüfe, ob dein iPhone diese Zahl zeigt, und wähle dort „Stimmt überein, senden“."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comprueba que tu iPhone muestra este número y elige allí «Coincide, enviar»."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vérifiez que votre iPhone affiche ce nombre, puis choisissez « Identique, envoyer » sur celui-ci."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Controlla che l'iPhone mostri questo numero, poi scegli lì «Corrisponde, invia»."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhoneに同じ番号が表示されていることを確認し、iPhoneで「一致している、送信」を選択してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone에 이 번호가 표시되는지 확인한 다음 iPhone에서 '일치함, 보내기'를 선택하세요."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confira se o seu iPhone mostra este número e escolha Confere, Enviar nele."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "确认你的 iPhone 显示的是这个数字，然后在 iPhone 上选择“一致，发送”。"
+          }
+        }
+      }
+    },
     "Check the spelling, or try a different title, year or person.": {
       "extractionState": "manual",
       "localizations": {
@@ -15224,6 +15069,59 @@
         }
       }
     },
+    "Choose Use These Keys on the Apple TV.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wähle auf dem Apple TV „Diese Schlüssel verwenden“."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elige «Usar estas claves» en el Apple TV."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choisissez « Utiliser ces clés » sur l'Apple TV."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scegli «Usa queste chiavi» sull'Apple TV."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple TVで「これらのキーを使用」を選択してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple TV에서 '이 키 사용'을 선택하세요."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escolha Usar Estas Chaves na Apple TV."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 Apple TV 上选择“使用这些密钥”。"
+          }
+        }
+      }
+    },
     "Choose a .torrent File…": {
       "extractionState": "manual",
       "localizations": {
@@ -15485,6 +15383,59 @@
           "stringUnit": {
             "state": "translated",
             "value": "选择一个 Debrid 服务，并在“设置 › 种子与 Debrid”中添加其 API 密钥，即可浏览云端内容。"
+          }
+        }
+      }
+    },
+    "Choose a section on the right.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wähle rechts einen Bereich."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elige una sección a la derecha."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choisissez une section à droite."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scegli una sezione a destra."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "右側の項目を選んでください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "오른쪽에서 항목을 선택하세요."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escolha uma seção à direita."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在右侧选择一个部分。"
           }
         }
       }
@@ -22970,59 +22921,6 @@
         }
       }
     },
-    "Custom Crop": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Eigener Zuschnitt"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Recorte personalizado"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Recadrage personnalisé"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ritaglio personalizzato"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "カスタムクロップ"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "사용자 지정 잘라내기"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Recorte Personalizado"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "自定裁切"
-          }
-        }
-      }
-    },
     "DHT Nodes": {
       "extractionState": "manual",
       "localizations": {
@@ -26464,6 +26362,59 @@
           "stringUnit": {
             "state": "translated",
             "value": "纪录片"
+          }
+        }
+      }
+    },
+    "Does the Apple TV show this number?": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zeigt das Apple TV diese Zahl?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Muestra el Apple TV este número?"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L'Apple TV affiche-t-elle ce nombre ?"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L'Apple TV mostra questo numero?"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple TVにこの番号が表示されていますか？"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple TV에 이 번호가 표시되나요?"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A Apple TV mostra este número?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple TV 显示的是这个数字吗？"
           }
         }
       }
@@ -30924,6 +30875,59 @@
       "extractionState": "manual",
       "localizations": {}
     },
+    "Emby Server…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Emby-Server …"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Servidor Emby…"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Serveur Emby…"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server Emby…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Embyサーバ…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Emby 서버…"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Servidor Emby…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Emby 服务器…"
+          }
+        }
+      }
+    },
     "Empty": {
       "extractionState": "manual",
       "localizations": {
@@ -32420,6 +32424,59 @@
           "stringUnit": {
             "state": "translated",
             "value": "派对中的所有人都将断开连接。"
+          }
+        }
+      }
+    },
+    "Everyone on this Apple TV": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle auf diesem Apple TV"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todos los de este Apple TV"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tout le monde sur cet Apple TV"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tutti su questo Apple TV"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このApple TVのすべてのユーザ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 Apple TV의 모든 사용자"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todos neste Apple TV"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此 Apple TV 上的所有人"
           }
         }
       }
@@ -34968,55 +35025,55 @@
         }
       }
     },
-    "Finding your Mac.": {
+    "Finding your Mac or Apple TV.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dein Mac wird gesucht."
+            "value": "Suche deinen Mac oder Apple TV."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Buscando tu Mac."
+            "value": "Buscando tu Mac o Apple TV."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Recherche de votre Mac."
+            "value": "Recherche de votre Mac ou Apple TV."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ricerca del tuo Mac."
+            "value": "Ricerca del tuo Mac o Apple TV."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Macを探しています。"
+            "value": "MacまたはApple TVを探しています。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mac을 찾는 중입니다."
+            "value": "Mac 또는 Apple TV를 찾는 중입니다."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Procurando seu Mac."
+            "value": "Procurando seu Mac ou Apple TV."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "正在查找你的 Mac。"
+            "value": "正在查找你的 Mac 或 Apple TV。"
           }
         }
       }
@@ -35547,6 +35604,165 @@
           "stringUnit": {
             "state": "translated",
             "value": "文件夹地址"
+          }
+        }
+      }
+    },
+    "Folders and .torrent files stay on your iPhone and Mac: an Apple TV has no files to open.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ordner und .torrent-Dateien bleiben auf deinem iPhone und Mac: Ein Apple TV hat keine Dateien zum Öffnen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las carpetas y los archivos .torrent se quedan en tu iPhone y tu Mac: un Apple TV no tiene archivos que abrir."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les dossiers et fichiers .torrent restent sur votre iPhone et votre Mac : une Apple TV n’a pas de fichiers à ouvrir."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le cartelle e i file .torrent restano sul tuo iPhone e sul Mac: un Apple TV non ha file da aprire."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "フォルダと.torrentファイルはiPhoneとMacに残ります。Apple TVには開けるファイルがありません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "폴더와 .torrent 파일은 iPhone과 Mac에 남습니다. Apple TV에는 열 수 있는 파일이 없습니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pastas e arquivos .torrent ficam no seu iPhone e Mac: uma Apple TV não tem arquivos para abrir."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件夹和 .torrent 文件会留在你的 iPhone 和 Mac 上：Apple TV 没有可打开的文件。"
+          }
+        }
+      }
+    },
+    "Folders on Apple TV": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ordner auf dem Apple TV"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Carpetas en el Apple TV"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dossiers sur l’Apple TV"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cartelle su Apple TV"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple TVのフォルダ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple TV의 폴더"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pastas na Apple TV"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple TV 上的文件夹"
+          }
+        }
+      }
+    },
+    "Folder…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ordner …"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Carpeta…"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dossier…"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cartella…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "フォルダ…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "폴더…"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pasta…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件夹…"
           }
         }
       }
@@ -36505,6 +36721,59 @@
         }
       }
     },
+    "Freed space for downloads": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Speicherplatz für Downloads freigegeben"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Espacio liberado para descargas"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Espace libéré pour les téléchargements"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spazio liberato per i download"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ダウンロード用の空き容量を確保しました"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다운로드 공간을 확보했습니다"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Espaço liberado para downloads"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已为下载腾出空间"
+          }
+        }
+      }
+    },
     "From the Beginning": {
       "extractionState": "manual",
       "localizations": {
@@ -37406,6 +37675,59 @@
         }
       }
     },
+    "Get Your Keys from iPhone": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schlüssel vom iPhone holen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Obtener tus claves del iPhone"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Récupérer vos clés depuis l'iPhone"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prendi le chiavi dall'iPhone"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhoneからキーを取得"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone에서 키 가져오기"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Receber Suas Chaves do iPhone"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从 iPhone 获取密钥"
+          }
+        }
+      }
+    },
     "Get a free API key at subdl.com › Panel › API. It stays in your Keychain.": {
       "extractionState": "manual",
       "localizations": {
@@ -37720,6 +38042,112 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在获取文件列表…"
+          }
+        }
+      }
+    },
+    "Getting your library back from Trakt": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine Mediathek wird von Trakt zurückgeholt"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recuperando tu biblioteca desde Trakt"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Récupération de votre bibliothèque depuis Trakt"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recupero della libreria da Trakt"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Traktからライブラリを復元しています"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trakt에서 보관함을 복원하는 중"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recuperando sua biblioteca do Trakt"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在从 Trakt 恢复你的资料库"
+          }
+        }
+      }
+    },
+    "Getting your library back from your account": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine Mediathek wird von deinem Konto zurückgeholt"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recuperando tu biblioteca desde tu cuenta"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Récupération de votre bibliothèque depuis votre compte"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recupero della libreria dal tuo account"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アカウントからライブラリを復元しています"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "계정에서 보관함을 복원하는 중"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recuperando sua biblioteca da sua conta"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在从你的账户恢复你的资料库"
           }
         }
       }
@@ -40215,6 +40643,59 @@
         }
       }
     },
+    "If it doesn't, someone else may be answering. Don't send.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wenn nicht, antwortet vielleicht jemand anderes. Dann nicht senden."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Si no, puede que responda otra persona. No lo envíes."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sinon, quelqu'un d'autre répond peut-être. N'envoyez rien."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se non corrisponde, potrebbe rispondere qualcun altro. Non inviare."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一致しない場合は、別の誰かが応答している可能性があります。送信しないでください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "일치하지 않으면 다른 사람이 응답하는 것일 수 있습니다. 보내지 마세요."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se não mostrar, outra pessoa pode estar respondendo. Não envie."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "如果不一致，可能是别人在应答。请不要发送。"
+          }
+        }
+      }
+    },
     "Ignoring Community Times": {
       "extractionState": "manual",
       "localizations": {
@@ -41434,6 +41915,112 @@
         }
       }
     },
+    "It Doesn't Match": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stimmt nicht überein"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No coincide"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pas identique"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Non corrisponde"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一致しない"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "일치하지 않음"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não Confere"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不一致"
+          }
+        }
+      }
+    },
+    "It Matches, Send": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stimmt überein, senden"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Coincide, enviar"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Identique, envoyer"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Corrisponde, invia"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一致している、送信"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "일치함, 보내기"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confere, Enviar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一致，发送"
+          }
+        }
+      }
+    },
     "It stays on your Mac": {
       "extractionState": "manual",
       "localizations": {
@@ -41861,6 +42448,59 @@
     "Jellyfin": {
       "extractionState": "manual",
       "localizations": {}
+    },
+    "Jellyfin Server…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jellyfin-Server …"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Servidor de Jellyfin…"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Serveur Jellyfin…"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server Jellyfin…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jellyfinサーバ…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jellyfin 서버…"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Servidor Jellyfin…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jellyfin 服务器…"
+          }
+        }
+      }
     },
     "Join Party": {
       "extractionState": "manual",
@@ -46049,6 +46689,59 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在查看 GitHub 上的最新发布。"
+          }
+        }
+      }
+    },
+    "Looking for Apple TVs…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple TVs werden gesucht …"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buscando Apple TV…"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recherche d'Apple TV…"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ricerca di Apple TV…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple TVを探しています…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple TV 찾는 중…"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Procurando Apple TVs…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在查找 Apple TV…"
           }
         }
       }
@@ -51671,55 +52364,55 @@
         }
       }
     },
-    "No Mac to Control": {
+    "No Mac or Apple TV to Control": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kein Mac zum Steuern"
+            "value": "Kein Mac oder Apple TV zum Steuern"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No hay ningún Mac que controlar"
+            "value": "No hay ningún Mac ni Apple TV que controlar"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Aucun Mac à contrôler"
+            "value": "Aucun Mac ni Apple TV à contrôler"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nessun Mac da controllare"
+            "value": "Nessun Mac o Apple TV da controllare"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "操作できるMacがありません"
+            "value": "操作できるMacまたはApple TVがありません"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "제어할 Mac 없음"
+            "value": "제어할 Mac 또는 Apple TV가 없음"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nenhum Mac para controlar"
+            "value": "Nenhum Mac ou Apple TV para controlar"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "没有可控制的 Mac"
+            "value": "没有可控制的 Mac 或 Apple TV"
           }
         }
       }
@@ -52197,6 +52890,59 @@
           "stringUnit": {
             "state": "translated",
             "value": "你的列表中没有电影"
+          }
+        }
+      }
+    },
+    "No iPhone? Type each key on its own page in Settings with the remote: Torrents & Debrid, Catalog & Ratings and Subtitles.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kein iPhone? Gib jeden Schlüssel mit der Fernbedienung auf seiner Seite in den Einstellungen ein: Torrents & Debrid, Katalog & Bewertungen und Untertitel."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Sin iPhone? Escribe cada clave con el mando en su página de Ajustes: Torrents y debrid, Catálogo y valoraciones y Subtítulos."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pas d'iPhone ? Saisissez chaque clé avec la télécommande sur sa page dans Réglages : Torrents et debrid, Catalogue et notes et Sous-titres."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Niente iPhone? Inserisci ogni chiave con il telecomando nella sua pagina in Impostazioni: Torrent e debrid, Catalogo e valutazioni e Sottotitoli."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhoneがない場合は、リモコンで「設定」の各ページにキーを入力してください：トレントとデブリッド、カタログと評価、字幕。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone이 없나요? 리모컨으로 설정의 각 페이지에 키를 입력하세요: 토렌트 및 디브리드, 카탈로그 및 평점, 자막."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sem iPhone? Digite cada chave com o controle na página dela em Ajustes: Torrents e Debrid, Catálogo e Avaliações e Legendas."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有 iPhone？用遥控器在“设置”中各自的页面输入每个密钥：种子与 Debrid、目录与评分和字幕。"
           }
         }
       }
@@ -57925,6 +58671,59 @@
         }
       }
     },
+    "On the Apple TV, open Bluebox and go to Settings › Account & Sync. It shows up here.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Öffne Bluebox auf dem Apple TV und gehe zu Einstellungen › Account & Sync. Es erscheint dann hier."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En el Apple TV, abre Bluebox y ve a Ajustes › Cuenta y sincronización. Aparecerá aquí."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sur l'Apple TV, ouvrez Bluebox et allez dans Réglages › Compte et synchronisation. Elle apparaît ici."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sull'Apple TV, apri Bluebox e vai in Impostazioni › Account e sincronizzazione. Comparirà qui."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple TVでBlueboxを開き、「設定」›「アカウントと同期」に移動してください。ここに表示されます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple TV에서 Bluebox를 열고 설정 › 계정 및 동기화로 이동하세요. 여기에 표시됩니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Na Apple TV, abra o Bluebox e vá em Ajustes › Conta e Sincronização. Ela aparece aqui."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 Apple TV 上打开 Bluebox，前往“设置” › “账户与同步”。它会显示在这里。"
+          }
+        }
+      }
+    },
     "On the player's Timing page: listens to a few minutes of speech and lines the subtitles up with it.": {
       "extractionState": "manual",
       "localizations": {
@@ -58027,6 +58826,59 @@
           "stringUnit": {
             "state": "translated",
             "value": "在此设备上"
+          }
+        }
+      }
+    },
+    "On your iPhone, open Bluebox and choose Settings › Account & Sync › Send to Apple TV. Your keys, your account's server, media servers and add-ons come over, with nothing to type here.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Öffne auf deinem iPhone Bluebox und wähle Einstellungen › Konto & Sync › An Apple TV senden. Deine Schlüssel, der Server deines Kontos, Medienserver und Add-ons kommen herüber, ohne dass du hier etwas eingeben musst."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En tu iPhone, abre Bluebox y elige Ajustes › Cuenta y sincronización › Enviar al Apple TV. Tus claves, el servidor de tu cuenta, los servidores multimedia y los complementos pasan aquí sin que tengas que escribir nada."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sur votre iPhone, ouvrez Bluebox et choisissez Réglages › Compte et synchronisation › Envoyer à l’Apple TV. Vos clés, le serveur de votre compte, vos serveurs multimédias et vos add-ons arrivent ici, sans rien à saisir."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sul tuo iPhone, apri Bluebox e scegli Impostazioni › Account e sincronizzazione › Invia ad Apple TV. Le tue chiavi, il server del tuo account, i server multimediali e i componenti aggiuntivi arrivano qui, senza dover digitare nulla."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhoneでBlueboxを開き、「設定」›「アカウントと同期」›「Apple TVに送信」を選んでください。キー、アカウントのサーバ、メディアサーバ、アドオンが届くので、ここで入力する必要はありません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone에서 Bluebox를 열고 설정 › 계정 및 동기화 › Apple TV로 보내기를 선택하세요. 키, 계정의 서버, 미디어 서버와 애드온이 넘어오므로 여기서 입력할 것이 없습니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No seu iPhone, abra o Bluebox e escolha Ajustes › Conta e sincronização › Enviar para a Apple TV. Suas chaves, o servidor da sua conta, servidores de mídia e complementos chegam aqui, sem nada para digitar."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 iPhone 上打开 Bluebox，选择“设置”›“账户与同步”›“发送到 Apple TV”。你的密钥、账户的服务器、媒体服务器和附加组件都会传过来，这里无需输入任何内容。"
           }
         }
       }
@@ -59038,55 +59890,55 @@
         }
       }
     },
-    "Open Bluebox on your Mac, with Allow Remote Control on in Settings › Privacy & Features.": {
+    "Open Bluebox on your Mac or Apple TV, with Allow Remote Control on in Settings › Privacy & Features.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Öffne Bluebox auf deinem Mac und schalte „Fernsteuerung erlauben“ unter „Einstellungen › Datenschutz & Funktionen“ ein."
+            "value": "Öffne Bluebox auf deinem Mac oder Apple TV, mit „Fernsteuerung erlauben“ in Einstellungen › Datenschutz & Funktionen."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Abre Bluebox en tu Mac, con Permitir control remoto activado en Ajustes › Privacidad y funciones."
+            "value": "Abre Bluebox en tu Mac o Apple TV con «Permitir control remoto» activado en Ajustes › Privacidad y funciones."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ouvrez Bluebox sur votre Mac, avec Autoriser le contrôle à distance activé dans Réglages › Confidentialité et fonctionnalités."
+            "value": "Ouvrez Bluebox sur votre Mac ou votre Apple TV, avec « Autoriser le contrôle à distance » activé dans Réglages › Confidentialité et fonctions."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Apri Bluebox sul Mac, con Consenti controllo remoto attivo in Impostazioni › Privacy e funzioni."
+            "value": "Apri Bluebox sul tuo Mac o Apple TV, con «Consenti controllo remoto» attivo in Impostazioni › Privacy e funzioni."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "MacでBlueboxを開き、「設定」›「プライバシーと機能」で「リモート操作を許可」をオンにしてください。"
+            "value": "MacまたはApple TVでBlueboxを開き、「設定」›「プライバシーと機能」で「リモート操作を許可」をオンにしてください。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mac에서 Bluebox를 열고 설정 › 개인정보 보호 및 기능에서 원격 제어 허용을 켜세요."
+            "value": "Mac 또는 Apple TV에서 Bluebox를 열고 설정 › 개인정보 보호 및 기능에서 ‘원격 제어 허용’을 켜세요."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Abra o Bluebox no Mac, com Permitir controle remoto ativado em Ajustes › Privacidade e Recursos."
+            "value": "Abra o Bluebox no seu Mac ou Apple TV, com “Permitir controle remoto” ativado em Ajustes › Privacidade e recursos."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "在 Mac 上打开 Bluebox，并在“设置 › 隐私与功能”中开启“允许远程控制”。"
+            "value": "在 Mac 或 Apple TV 上打开 Bluebox，并在“设置”›“隐私与功能”中打开“允许远程控制”。"
           }
         }
       }
@@ -65613,6 +66465,59 @@
     "Plex": {
       "extractionState": "manual",
       "localizations": {}
+    },
+    "Plex Server…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plex-Server …"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Servidor Plex…"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Serveur Plex…"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server Plex…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plexサーバ…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plex 서버…"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Servidor Plex…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plex 服务器…"
+          }
+        }
+      }
     },
     "Plex sign-in timed out. Try again.": {
       "extractionState": "manual",
@@ -77278,6 +78183,377 @@
         }
       }
     },
+    "Send Sources from iPhone": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quellen vom iPhone senden"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enviar fuentes desde el iPhone"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Envoyer les sources depuis l’iPhone"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invia sorgenti da iPhone"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhoneからソースを送信"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone에서 소스 보내기"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enviar fontes do iPhone"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从 iPhone 发送来源"
+          }
+        }
+      }
+    },
+    "Send Sources from iPhone…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quellen vom iPhone senden …"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enviar fuentes desde el iPhone…"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Envoyer les sources depuis l’iPhone…"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invia sorgenti da iPhone…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhoneからソースを送信…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone에서 소스 보내기…"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enviar fontes do iPhone…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从 iPhone 发送来源…"
+          }
+        }
+      }
+    },
+    "Send to Apple TV": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An Apple TV senden"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enviar al Apple TV"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Envoyer à l'Apple TV"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invia ad Apple TV"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple TVに送信"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple TV로 보내기"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enviar para a Apple TV"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "发送到 Apple TV"
+          }
+        }
+      }
+    },
+    "Sending…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wird gesendet …"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enviando…"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Envoi…"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invio…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "送信中…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "보내는 중…"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enviando…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在发送…"
+          }
+        }
+      }
+    },
+    "Sends": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sendet"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Envía"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Envoie"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invia"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "送信する項目"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "보낼 항목"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Envia"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将发送"
+          }
+        }
+      }
+    },
+    "Sends your keys and your server to Bluebox on an Apple TV on this network, so nobody types them with a remote.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sendet deine Schlüssel und deinen Server an Bluebox auf einem Apple TV in diesem Netzwerk, damit niemand sie mit der Fernbedienung eintippen muss."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Envía tus claves y tu servidor a Bluebox en un Apple TV de esta red, para que nadie tenga que escribirlos con el mando."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Envoie vos clés et votre serveur à Bluebox sur une Apple TV de ce réseau, pour que personne n'ait à les saisir avec la télécommande."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invia chiavi e server a Bluebox su un'Apple TV di questa rete, così nessuno deve scriverli con il telecomando."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このネットワーク上のApple TVのBlueboxにキーとサーバを送信します。リモコンで入力する必要はありません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 네트워크에 있는 Apple TV의 Bluebox로 키와 서버를 보내므로 리모컨으로 입력할 필요가 없습니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Envia suas chaves e seu servidor para o Bluebox em uma Apple TV nesta rede, para ninguém precisar digitá-los com o controle."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将你的密钥和服务器发送到此网络中 Apple TV 上的 Bluebox，无需用遥控器输入。"
+          }
+        }
+      }
+    },
+    "Sent": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gesendet"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enviado"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Envoyé"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inviato"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "送信済み"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "보냄"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enviado"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已发送"
+          }
+        }
+      }
+    },
     "Series": {
       "extractionState": "manual",
       "localizations": {
@@ -83165,6 +84441,59 @@
         }
       }
     },
+    "Some keys didn't work here. Check them on your iPhone and send them again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einige Schlüssel haben hier nicht funktioniert. Prüfe sie auf deinem iPhone und sende sie erneut."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Algunas claves no han funcionado aquí. Revísalas en tu iPhone y vuelve a enviarlas."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Certaines clés n'ont pas fonctionné ici. Vérifiez-les sur votre iPhone et renvoyez-les."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alcune chiavi non hanno funzionato qui. Controllale sull'iPhone e inviale di nuovo."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一部のキーはここで機能しませんでした。iPhoneで確認してから、もう一度送信してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "일부 키가 여기서 작동하지 않았습니다. iPhone에서 확인한 후 다시 보내세요."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Algumas chaves não funcionaram aqui. Confira-as no seu iPhone e envie de novo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有些密钥在这里无法使用。请在 iPhone 上检查后重新发送。"
+          }
+        }
+      }
+    },
     "Some studios restrict embedded playback on YouTube.": {
       "extractionState": "manual",
       "localizations": {
@@ -87462,6 +88791,59 @@
         }
       }
     },
+    "Subtitles loaded": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Untertitel geladen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Subtítulos cargados"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sous-titres chargés"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sottotitoli caricati"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "字幕を読み込みました"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "자막을 불러왔습니다"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Legendas carregadas"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "字幕已加载"
+          }
+        }
+      }
+    },
     "Subtitles look like this.": {
       "extractionState": "manual",
       "localizations": {
@@ -87935,6 +89317,59 @@
           "stringUnit": {
             "state": "translated",
             "value": "滑动手势"
+          }
+        }
+      }
+    },
+    "Swipe down for Audio & Subtitles and more": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nach unten wischen für Audio & Untertitel und mehr"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desliza hacia abajo para Audio y subtítulos y más"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Balayez vers le bas pour Audio et sous-titres, et plus"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scorri verso il basso per Audio e sottotitoli e altro"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下にスワイプでオーディオと字幕など"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "아래로 쓸어 오디오 및 자막 등 보기"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deslize para baixo para Áudio e legendas e mais"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "向下轻扫查看音频与字幕等"
           }
         }
       }
@@ -88889,6 +90324,59 @@
           "stringUnit": {
             "state": "translated",
             "value": "同步已暂停"
+          }
+        }
+      }
+    },
+    "Sync to Audio": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mit Ton synchronisieren"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sincronizar con el audio"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synchroniser avec l’audio"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sincronizza con l’audio"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "音声に同期"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "오디오에 맞추기"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sincronizar com o Áudio"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "与音频同步"
           }
         }
       }
@@ -91066,6 +92554,59 @@
         }
       }
     },
+    "The connection closed. Try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Verbindung wurde getrennt. Versuche es erneut."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se ha cerrado la conexión. Inténtalo de nuevo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La connexion a été fermée. Réessayez."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La connessione si è chiusa. Riprova."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "接続が切れました。もう一度お試しください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "연결이 끊겼습니다. 다시 시도하세요."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A conexão foi encerrada. Tente de novo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连接已关闭。请重试。"
+          }
+        }
+      }
+    },
     "The connection dropped. Try again.": {
       "extractionState": "manual",
       "localizations": {
@@ -91384,6 +92925,59 @@
         }
       }
     },
+    "The keys couldn't be checked, so they weren't used. Try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Schlüssel konnten nicht geprüft werden und wurden daher nicht verwendet. Versuche es erneut."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se han podido comprobar las claves, así que no se han usado. Inténtalo de nuevo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les clés n'ont pas pu être vérifiées, elles n'ont donc pas été utilisées. Réessayez."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Non è stato possibile verificare le chiavi, quindi non sono state usate. Riprova."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "キーを確認できなかったため、使用しませんでした。もう一度お試しください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "키를 확인할 수 없어 사용하지 않았습니다. 다시 시도하세요."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não foi possível conferir as chaves, então elas não foram usadas. Tente de novo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法验证这些密钥，因此未使用。请重试。"
+          }
+        }
+      }
+    },
     "The link didn't work": {
       "extractionState": "manual",
       "localizations": {
@@ -91698,6 +93292,59 @@
           "stringUnit": {
             "state": "translated",
             "value": "指标文件最多保留约 10 MB，然后重新开始。"
+          }
+        }
+      }
+    },
+    "The other device answered something Bluebox didn't expect.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das andere Gerät hat etwas Unerwartetes geantwortet."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El otro dispositivo ha respondido algo que Bluebox no esperaba."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L'autre appareil a répondu quelque chose que Bluebox n'attendait pas."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L'altro dispositivo ha risposto qualcosa che Bluebox non si aspettava."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "相手のデバイスから予期しない応答がありました。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다른 기기가 Bluebox가 예상하지 못한 응답을 보냈습니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O outro dispositivo respondeu algo que o Bluebox não esperava."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "另一台设备的回应出乎 Bluebox 的预料。"
           }
         }
       }
@@ -92970,6 +94617,59 @@
           "stringUnit": {
             "state": "translated",
             "value": "字幕行数还不足以进行匹配。"
+          }
+        }
+      }
+    },
+    "There's nothing to send yet. Add your debrid service, keys or server in Settings first.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Es gibt noch nichts zu senden. Füge zuerst in den Einstellungen deinen Debrid-Dienst, Schlüssel oder Server hinzu."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aún no hay nada que enviar. Añade primero tu servicio debrid, claves o servidor en Ajustes."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rien à envoyer pour l'instant. Ajoutez d'abord votre service debrid, vos clés ou votre serveur dans Réglages."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Non c'è ancora niente da inviare. Aggiungi prima servizio debrid, chiavi o server in Impostazioni."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "まだ送信するものがありません。先に「設定」でデブリッドサービス、キー、またはサーバを追加してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "아직 보낼 것이 없습니다. 먼저 설정에서 디브리드 서비스, 키 또는 서버를 추가하세요."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ainda não há nada para enviar. Adicione primeiro seu serviço de debrid, suas chaves ou seu servidor em Ajustes."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "还没有可发送的内容。请先在“设置”中添加 Debrid 服务、密钥或服务器。"
           }
         }
       }
@@ -97642,59 +99342,6 @@
         }
       }
     },
-    "Touch and hold": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Berühren und halten"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mantén pulsado"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Toucher de manière prolongée"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tieni premuto"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "タッチして押さえたままにする"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "길게 누르기"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tocar e segurar"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "轻触并按住"
-          }
-        }
-      }
-    },
     "Track": {
       "extractionState": "manual",
       "localizations": {
@@ -97744,6 +99391,59 @@
           "stringUnit": {
             "state": "translated",
             "value": "轨道"
+          }
+        }
+      }
+    },
+    "Trackers": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tracker"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trackers"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trackers"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tracker"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "トラッカー"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "트래커"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trackers"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tracker"
           }
         }
       }
@@ -101254,6 +102954,59 @@
         }
       }
     },
+    "Use These Keys": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Schlüssel verwenden"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usar estas claves"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Utiliser ces clés"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usa queste chiavi"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "これらのキーを使用"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 키 사용"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usar Estas Chaves"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用这些密钥"
+          }
+        }
+      }
+    },
     "Use This Device as a Remote": {
       "extractionState": "manual",
       "localizations": {
@@ -102257,6 +104010,59 @@
           "stringUnit": {
             "state": "translated",
             "value": "移动数据下的视频画质"
+          }
+        }
+      }
+    },
+    "Video files or HLS streams you're allowed to watch.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Videodateien oder HLS-Streams, die du ansehen darfst."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Archivos de vídeo o transmisiones HLS que puedes ver."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fichiers vidéo ou flux HLS que vous avez le droit de regarder."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "File video o stream HLS che hai il diritto di guardare."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "視聴が許可されているビデオファイルまたはHLSストリーム。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "시청이 허용된 비디오 파일 또는 HLS 스트림입니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arquivos de vídeo ou transmissões HLS que você tem permissão para assistir."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你有权观看的视频文件或 HLS 流。"
           }
         }
       }
@@ -104006,6 +105812,59 @@
           "stringUnit": {
             "state": "translated",
             "value": "在其他设备或 Trakt 上的观看同样计入，因此此设备会保持同步。"
+          }
+        }
+      }
+    },
+    "WebDAV Folder…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WebDAV-Ordner …"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Carpeta WebDAV…"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dossier WebDAV…"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cartella WebDAV…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WebDAVフォルダ…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WebDAV 폴더…"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pasta WebDAV…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WebDAV 文件夹…"
           }
         }
       }
@@ -107512,6 +109371,112 @@
         }
       }
     },
+    "Your iPhone sent:": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dein iPhone hat gesendet:"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu iPhone ha enviado:"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Votre iPhone a envoyé :"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L'iPhone ha inviato:"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhoneから送信された項目："
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone이 보낸 항목:"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seu iPhone enviou:"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你的 iPhone 发送了："
+          }
+        }
+      }
+    },
+    "Your keys are in.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine Schlüssel sind da."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ya tienes tus claves."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vos clés sont en place."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le chiavi sono pronte."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "キーを設定しました。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "키가 설정되었습니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suas chaves chegaram."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "密钥已就位。"
+          }
+        }
+      }
+    },
     "Your library is empty": {
       "extractionState": "manual",
       "localizations": {
@@ -107879,6 +109844,59 @@
           "stringUnit": {
             "state": "translated",
             "value": "登录你账户的其他设备可以播放、暂停和跳转此处正在播放的内容。"
+          }
+        }
+      }
+    },
+    "Your profiles, lists and progress": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine Profile, Listen und dein Fortschritt"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tus perfiles, listas y progreso"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vos profils, listes et progression"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I tuoi profili, elenchi e progressi"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "プロフィール、リスト、進行状況"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "프로필, 목록 및 진행 상황"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seus perfis, listas e progresso"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你的个人资料、列表和进度"
           }
         }
       }

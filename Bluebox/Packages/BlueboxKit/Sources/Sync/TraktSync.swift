@@ -53,6 +53,17 @@ public actor TraktSync {
         }
     }
 
+    /// Forgets what was agreed about the library (watchlist, history, lists),
+    /// for when the library store was lost but preferences weren't: an Apple
+    /// TV clearing its cache. Kept, an agreed watchlist next to an empty
+    /// library would read as "removed here" and empty the watchlist on Trakt.
+    /// Ratings live in preferences, and the outbox still has to go up, so both stay.
+    public static func forgetLibraryState(_ prefs: PreferencesStore) {
+        for key in [Keys.watchlistBase, Keys.historyCursor, Keys.historyBase, Keys.listBases, Keys.activities] {
+            prefs.set(String?.none, for: key)
+        }
+    }
+
     /// The parts of a pass that can be skipped on their own, each with its
     /// own time in `sync/last_activities`.
     enum Section: String, CaseIterable, Sendable {

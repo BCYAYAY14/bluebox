@@ -447,7 +447,9 @@ struct EqualizerEditor: View {
                 .opacity(settings.isOn ? 1 : 0.45)
             PanelSlider(title: "Preamp", value: Binding(get: { settings.preamp }, set: { settings.preamp = $0; settings.isOn = true }),
                         range: EqualizerSettings.preampRange, defaultValue: 0, format: Self.dB)
+                #if !os(tvOS)
                 .simultaneousGesture(DragGesture(minimumDistance: 0).onEnded { _ in onCommit() })
+                #endif
         }
     }
 
@@ -494,6 +496,7 @@ struct EqualizerEditor: View {
                     }
                 }
                 .contentShape(Rectangle())
+                #if !os(tvOS)
                 .gesture(DragGesture(minimumDistance: 0)
                     .onChanged { v in
                         let i = dragging ?? Int(((v.startLocation.x - inset) / max(w - inset * 2, 1) * CGFloat(bands - 1)).rounded())
@@ -506,6 +509,7 @@ struct EqualizerEditor: View {
                         settings = n
                     }
                     .onEnded { _ in dragging = nil; onCommit() })
+                #endif
             }
             .frame(height: 120)
             .background(.white.opacity(0.04), in: RoundedRectangle(cornerRadius: 8, style: .continuous))

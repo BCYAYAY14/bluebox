@@ -132,7 +132,7 @@ struct ProfileEditorPage: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    #if os(iOS)
+    #if os(iOS) || os(tvOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
     #endif
     /// nil: a new profile.
@@ -155,7 +155,7 @@ struct ProfileEditorPage: View {
     @FocusState private var nameFocused: Bool
 
     private var wide: Bool {
-        #if os(iOS)
+        #if os(iOS) || os(tvOS)
         sizeClass == .regular
         #else
         true
@@ -401,10 +401,10 @@ struct ProfileEditorPage: View {
                     Text(m.title)
                         .font(.footnote.weight(.semibold))
                         .padding(.horizontal, 9).padding(.vertical, 5)
-                        .background(on ? Palette.brand : Palette.surface, in: Capsule())
-                        .overlay(Capsule().strokeBorder(on ? .clear : Palette.edge))
+                        .background(on ? Palette.brand : Palette.surface, in: RoundedRectangle(cornerRadius: Radius.tag, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: Radius.tag, style: .continuous).strokeBorder(on ? .clear : Palette.edge))
                         .foregroundStyle(on ? .white : Palette.textSecondary)
-                        .contentShape(Capsule())
+                        .contentShape(RoundedRectangle(cornerRadius: Radius.tag, style: .continuous))
                 }
                 .buttonStyle(PressableStyle())
                 .disabled(!allowed)

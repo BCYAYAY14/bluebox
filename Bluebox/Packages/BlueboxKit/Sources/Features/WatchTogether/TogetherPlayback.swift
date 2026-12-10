@@ -141,10 +141,15 @@ public final class TogetherPlayback {
         defer { applying -= 1 }
         if setRate || target.rate != (session.chosenRate ?? 1) { session.setRate(target.rate) }
         let position = target.position(at: now())
-        if abs(session.displayPosition - position) > Self.seekThreshold {
+        let gap = session.displayPosition - position
+        if abs(gap) > Self.seekThreshold {
             await session.seek(to: position)
             // A newer command came in during the seek and has set play/pause (or will): it wins.
             guard moveGeneration == mine else { return }
+        } else if !target.paused, abs(gap) >= 0.3 {
+            // Smooth rate nudge right away instead of waiting for the next heartbeat tick.
+            let change = min(max(-gap / 8.0, -0.03), 0.03)
+            session.engine.setRate(Float(Double(target.rate) * (1 + change)))
         }
         if session.appearsPlaying == target.paused { session.togglePlayPause() }
     }

@@ -36,7 +36,7 @@ struct Scrubber: View {
     /// player move other things out of the way (the Skip pill).
     var onPreviewing: ((Bool) -> Void)?
 
-    #if os(iOS)
+    #if os(iOS) || os(tvOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
     #endif
     @State private var hoverFraction: Double?
@@ -106,6 +106,7 @@ struct Scrubber: View {
                 }
             }
             .contentShape(Rectangle())
+            #if !os(tvOS)
             .gesture(DragGesture(minimumDistance: 0)
                 .updating($isDragging) { _, state, _ in state = true }
                 .onChanged { v in
@@ -147,6 +148,7 @@ struct Scrubber: View {
                     scrubFraction = nil
                     onCommit(f)
                 })
+            #endif
             .onChange(of: isDragging) { _, active in
                 if !active, let f = scrubFraction {
                     dragAnchor = nil
@@ -276,7 +278,7 @@ struct Scrubber: View {
 
     /// 160 pt on Mac and iPad, 120 on iPhone.
     private var thumbnailWidth: CGFloat {
-        #if os(iOS)
+        #if os(iOS) || os(tvOS)
         sizeClass == .compact ? 120 : 160
         #else
         160

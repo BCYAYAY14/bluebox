@@ -252,7 +252,7 @@ public final class AppSettings {
     public var isOnMobileData: Bool { mobileDataApplies && network.isMobileData }
 
     /// Mobile data rules apply on iPhone and iPad. Tests turn them on elsewhere.
-    #if os(iOS)
+    #if os(iOS) || os(tvOS)
     @ObservationIgnored var mobileDataApplies = true
     #else
     @ObservationIgnored var mobileDataApplies = false

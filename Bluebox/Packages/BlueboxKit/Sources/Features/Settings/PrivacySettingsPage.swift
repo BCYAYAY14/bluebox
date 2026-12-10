@@ -36,8 +36,11 @@ struct PrivacySettingsPage: View {
                 Text("Each profile chooses these for itself, on its Features page.")
             }
 
+            #if !os(tvOS)
             AISettingsSection()
+            #endif
 
+            #if !os(tvOS)  // an Apple TV can't show alerts or keep downloads
             Section {
                 FeatureToggle("Release Alerts", isOn: releaseAlerts,
                               detail: "Every 12 hours at most, asks your add-ons about films on My List that had nothing to play, and tells you when one appears, or when a release is ready on your debrid service. Asks for permission to notify you when you turn it on.")
@@ -50,6 +53,7 @@ struct PrivacySettingsPage: View {
             } footer: {
                 Text("The same on every device signed in to your account.")
             }
+            #endif
 
             Section {
                 FeatureToggle("Save Search History", isOn: $savesSearchHistory,
@@ -79,9 +83,11 @@ struct PrivacySettingsPage: View {
                 FeatureToggle("Allow Remote Control of This Device", isOn: $switches.allowRemoteControl,
                               detail: "Your other devices signed in to your account can play, pause and seek what's playing here.")
                     .settingsRow("Allow Remote Control of This Device")
+                #if !os(tvOS)  // an Apple TV is controlled, not a remote
                 FeatureToggle("Use This Device as a Remote", isOn: $switches.useAsRemote,
                               detail: "Offers to control what's playing on your other devices, over your own Supabase project.")
                     .settingsRow("Use This Device as a Remote")
+                #endif
             } header: {
                 Text(SettingsPage.thisDeviceTitle)
             } footer: {
@@ -148,6 +154,7 @@ struct StatisticsLinkSection: View {
     }
 }
 
+#if !os(tvOS)  // generated subtitles and Sync to the Audio aren't on tvOS
 /// AI: everything in Bluebox that uses it (only subtitles), all on this
 /// device, with the sheet from first launch, the switches and Whisper's
 /// download. The switches follow the account, like the rest of Settings.
@@ -203,6 +210,7 @@ private struct AISettingsSection: View {
         }
     }
 }
+#endif
 
 /// A switch with its name and, under it, what it does.
 private struct FeatureToggle: View {

@@ -33,7 +33,7 @@ struct DownloadsSettingsPage: View {
                 SettingsPicker("Simultaneous Downloads", selection: download(\.maxConcurrent),
                                options: DownloadSettings.concurrencyChoices.map { .init("\($0)", value: $0) })
                     .settingsRow("Simultaneous Downloads")
-                #if os(iOS)
+                #if os(iOS) || os(tvOS)
                 // Wi‑Fi Only is set on Mobile Data, with the rest of what may use it.
                 SettingsPageLink("Mobile Data", page: .mobileData,
                                  value: app.downloadSettings.wifiOnly ? "Wi‑Fi Only" : "Allowed")
@@ -202,7 +202,7 @@ struct DownloadsSettingsPage: View {
 
     /// iOS with Keep Downloading in the Background on.
     private var torrentsInBackground: Bool {
-        #if os(iOS)
+        #if os(iOS) || os(tvOS)
         app.downloadSettings.keepDownloadingInBackground
         #else
         false

@@ -141,6 +141,13 @@ public struct PressableStyle: ButtonStyle {
         let scale: CGFloat
         @Environment(\.isEnabled) private var isEnabled
         var body: some View {
+            #if os(tvOS)
+            configuration.label
+                .scaleEffect(configuration.isPressed ? 0.97 : 1)
+                .opacity(isEnabled ? 1 : 0.45)
+                .animation(Motion.press, value: configuration.isPressed)
+                .tvFocus(scale == 1 ? .row : .lift)  // scale 1: a full-width row
+            #else
             configuration.label
                 #if os(iOS)
                 .scaleEffect(configuration.isPressed ? scale : 1)
@@ -150,6 +157,7 @@ public struct PressableStyle: ButtonStyle {
                 #endif
                 .animation(Motion.press, value: configuration.isPressed)
                 .pressHaptic(haptic ? configuration.isPressed : false)
+            #endif
         }
     }
 }
@@ -173,6 +181,7 @@ public struct TextActionStyle: ButtonStyle {
                 .contentShape(Rectangle())
                 .opacity(configuration.isPressed ? 0.55 : 1)
                 .animation(Motion.press, value: configuration.isPressed)
+                .tvFocus()
         }
     }
 }
@@ -180,7 +189,7 @@ public struct TextActionStyle: ButtonStyle {
 extension View {
     /// A light impact as `pressed` turns true (iOS only).
     func pressHaptic(_ pressed: Bool) -> some View {
-        #if os(iOS)
+        #if os(iOS) || os(tvOS)
         sensoryFeedback(.impact(weight: .light, intensity: 0.7), trigger: pressed) { _, now in now }
         #else
         self
@@ -220,6 +229,7 @@ public struct PrimaryButtonStyle: ButtonStyle {
                 .animation(Motion.press, value: configuration.isPressed)
                 .pressHaptic(configuration.isPressed)
                 .contentShape(RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
+                .tvFocus()
                 #if os(iOS)
                 .hoverEffect(.highlight)
                 #endif
@@ -252,6 +262,7 @@ public struct SecondaryButtonStyle: ButtonStyle {
                 .animation(Motion.press, value: configuration.isPressed)
                 .pressHaptic(configuration.isPressed)
                 .contentShape(RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
+                .tvFocus()
                 #if os(iOS)
                 .hoverEffect(.highlight)
                 #endif
@@ -281,6 +292,24 @@ public struct SecondaryButtonLabel<Content: View>: View {
 public typealias PlayButtonStyle = PrimaryButtonStyle
 public typealias GlassButtonStyle = SecondaryButtonStyle
 
+/// An action tile's sizes. The Apple TV's text styles are about twice the
+/// iPad's, so its tiles grow to match; at the iPad's sizes the icons spilled
+/// out of their frames and the captions ran into each other.
+public enum TileMetrics {
+    #if os(tvOS)
+    public static let iconHeight: CGFloat = 52
+    public static let minWidth: CGFloat = 150
+    public static let minHeight: CGFloat = 112
+    /// A row of five tiles (`TitleDetailView.actionTiles`).
+    public static let rowWidth: CGFloat = 900
+    #else
+    public static let iconHeight: CGFloat = 24
+    public static let minWidth: CGFloat = 64
+    public static let minHeight: CGFloat = 52
+    public static let rowWidth: CGFloat = 480
+    #endif
+}
+
 /// The tertiary weight: an icon over a small caption, Netflix's "My List ·
 /// Rate · Share" row. Always in the order My List, Rate, Trailer, Share, More.
 public struct ActionTileStyle: ButtonStyle {
@@ -295,7 +324,7 @@ public struct ActionTileStyle: ButtonStyle {
         var body: some View {
             configuration.label
                 .labelStyle(TileLabelStyle())
-                .frame(minWidth: 64, minHeight: 52)
+                .frame(minWidth: TileMetrics.minWidth, minHeight: TileMetrics.minHeight)
                 .padding(.vertical, Spacing.xs)
                 .background(hovering ? Palette.elevated : .clear, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
                 .opacity(isEnabled ? (configuration.isPressed ? 0.6 : 1) : 0.4)
@@ -306,6 +335,7 @@ public struct ActionTileStyle: ButtonStyle {
                 .pressHaptic(configuration.isPressed)
                 .contentShape(Rectangle())
                 .onHover { hovering = $0 }
+                .tvFocus()
                 .animation(Motion.hover, value: hovering)
         }
     }
@@ -314,7 +344,7 @@ public struct ActionTileStyle: ButtonStyle {
 struct TileLabelStyle: LabelStyle {
     func makeBody(configuration: Configuration) -> some View {
         VStack(spacing: 6) {
-            configuration.icon.font(.title3.weight(.regular)).frame(height: 24)
+            configuration.icon.font(.title3.weight(.regular)).frame(height: TileMetrics.iconHeight)
             configuration.title.font(.caption2.weight(.medium)).foregroundStyle(Palette.textSecondary).lineLimit(1)
         }
     }
@@ -347,7 +377,7 @@ extension View {
 
 // MARK: - Chips
 
-/// A capsule filter chip ("TV Shows", "Movies"), outlined until selected.
+/// A square-cornered filter chip ("TV Shows", "Movies"), outlined until selected.
 public struct CategoryChip: View {
     let title: String
     var systemImage: String?
@@ -368,16 +398,16 @@ public struct CategoryChip: View {
             .font(.subheadline.weight(selected ? .semibold : .medium))
             .padding(.horizontal, 14)
             .frame(minHeight: 34)
-            .background(selected ? Palette.brand.opacity(0.28) : (hovering ? Palette.glassFill : .clear), in: Capsule())
-            .overlay(Capsule().strokeBorder(selected ? Palette.brandBright.opacity(0.9) : .white.opacity(0.45), lineWidth: 1))
+            .background(selected ? Palette.brand.opacity(0.28) : (hovering ? Palette.glassFill : .clear), in: RoundedRectangle(cornerRadius: Radius.chip, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: Radius.chip, style: .continuous).strokeBorder(selected ? Palette.brandBright.opacity(0.9) : .white.opacity(0.45), lineWidth: 1))
             .foregroundStyle(.white)
-            #if os(iOS)
+            #if os(iOS) || os(tvOS)
             // Drawn 34 high; taken 44 high for a finger, which is what the row makes room for.
             .frame(minHeight: 44)
             .contentShape(Rectangle())
             #else
             // A pointer needs no 44 pt target: the chip rows keep their 1.2.6 spacing.
-            .contentShape(Capsule())
+            .contentShape(RoundedRectangle(cornerRadius: Radius.chip, style: .continuous))
             #endif
         }
         .buttonStyle(PressableStyle())
@@ -523,7 +553,7 @@ struct RankNumeral: View {
 public extension View {
     /// A light tap when `trigger` changes (iOS only; a no-op elsewhere).
     func tapHaptic<T: Equatable>(_ trigger: T) -> some View {
-        #if os(iOS)
+        #if os(iOS) || os(tvOS)
         sensoryFeedback(.impact(weight: .light), trigger: trigger)
         #else
         self
@@ -532,7 +562,7 @@ public extension View {
 
     /// A selection tick when `trigger` changes (iOS only).
     func selectionHaptic<T: Equatable>(_ trigger: T) -> some View {
-        #if os(iOS)
+        #if os(iOS) || os(tvOS)
         sensoryFeedback(.selection, trigger: trigger)
         #else
         self
@@ -541,7 +571,7 @@ public extension View {
 
     /// A success haptic when `trigger` changes (iOS only).
     func successHaptic<T: Equatable>(_ trigger: T) -> some View {
-        #if os(iOS)
+        #if os(iOS) || os(tvOS)
         sensoryFeedback(.success, trigger: trigger)
         #else
         self

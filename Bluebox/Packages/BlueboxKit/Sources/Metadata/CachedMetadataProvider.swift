@@ -18,12 +18,21 @@ public final class CachedMetadataProvider: MetadataProvider, @unchecked Sendable
         public init() {}
     }
 
+    /// On-disk cache folder for `TitleDetail` and `Season` across launches.
+    public static var defaultDiskCacheDirectory: URL {
+        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appending(path: "Bluebox/MetadataCache", directoryHint: .isDirectory)
+    }
+
     private let lifetimes: Lifetimes
+    private let disk: MetadataDiskCache?
 
     public init(_ base: any MetadataProvider, lifetimes: Lifetimes = Lifetimes(), capacity: Int = 400,
+                diskCacheDirectory: URL? = nil,
                 now: @escaping @Sendable () -> Date = Date.init) {
         self.base = base
         self.lifetimes = lifetimes
+        self.disk = diskCacheDirectory.map { MetadataDiskCache(directory: $0, now: now) }
         self.store = Store(capacity: capacity, now: now)
     }
 
@@ -138,7 +147,8 @@ public final class CachedMetadataProvider: MetadataProvider, @unchecked Sendable
             // so progress, downloads and My List stay with it.
             return try await detail(for: native).rekeyed(to: key)
         }
-        let detail: TitleDetail = try await store.value("detail:\(key.rawValue)", lifetime: lifetimes.detail) { [base] in
+        let cacheKey = "detail:\(key.rawValue)"
+        let detail: TitleDetail = try await store.value(cacheKey, lifetime: lifetimes.detail, disk: disk, diskLifetime: 24 * 3600) { [base] in
             try await base.detail(for: key)
         }
         noteCertification(detail.certification, for: key)
@@ -166,7 +176,7 @@ public final class CachedMetadataProvider: MetadataProvider, @unchecked Sendable
         if let native = await nativeKey(for: seriesKey) {
             return try await season(number, of: native).rekeyed(to: seriesKey)
         }
-        return try await store.value("season:\(seriesKey.rawValue):\(number)", lifetime: lifetimes.detail) { [base] in
+        return try await store.value("season:\(seriesKey.rawValue):\(number)", lifetime: lifetimes.detail, disk: disk, diskLifetime: 24 * 3600) { [base] in
             try await base.season(number, of: seriesKey)
         }
     }
@@ -178,6 +188,7 @@ public final class CachedMetadataProvider: MetadataProvider, @unchecked Sendable
     /// Forgets everything (pull to refresh, a new credential).
     public func removeAll() async {
         await store.removeAll()
+        await disk?.removeAll()
         if let cinemeta = base as? CinemetaMetadataProvider { await cinemeta.clearRecentCatalogs() }
     }
 
@@ -244,6 +255,31 @@ public final class CachedMetadataProvider: MetadataProvider, @unchecked Sendable
                 if inflight[key]?.id == id { inflight[key] = nil }
                 // Offline or TMDB down: an old answer beats an error page.
                 if Self.isConnectivity(error), let stale = entries[key]?.value as? T { return stale }
+                throw error
+            }
+        }
+
+        /// Disk-backed variant for `Codable` values (`TitleDetail`, `Season`) so
+        /// reopening a title across launches or offline avoids waiting on the network.
+        func value<T: Codable & Sendable>(_ key: String, lifetime: TimeInterval,
+                                          disk: MetadataDiskCache?, diskLifetime: TimeInterval,
+                                          fetch: @escaping @Sendable () async throws -> T) async throws -> T {
+            if let hit: T = peek(key, lifetime: lifetime) { return hit }
+            if let disk, let saved: (value: T, stored: Date) = await disk.load(T.self, forKey: key),
+               now().timeIntervalSince(saved.stored) < diskLifetime {
+                entries[key] = Entry(value: saved.value, stored: saved.stored, used: now())
+                trim()
+                return saved.value
+            }
+            do {
+                let fresh: T = try await value(key, lifetime: lifetime, fetch: fetch)
+                if let disk { Task.detached(priority: .utility) { await disk.save(fresh, forKey: key) } }
+                return fresh
+            } catch {
+                if Self.isConnectivity(error), let disk,
+                   let stale: (value: T, stored: Date) = await disk.load(T.self, forKey: key) {
+                    return stale.value
+                }
                 throw error
             }
         }
@@ -401,5 +437,65 @@ extension Season {
     func rekeyed(to seriesKey: MediaKey) -> Season {
         Season(seriesKey: seriesKey, number: number, name: name, overview: overview,
                episodes: episodes.map { $0.rekeyed(to: seriesKey) })
+    }
+}
+
+/// Bounded JSON cache in Caches for `TitleDetail` and `Season` across launches.
+actor MetadataDiskCache {
+    private struct Box<T: Codable>: Codable {
+        let stored: Date
+        let value: T
+    }
+
+    private let directory: URL
+    private let maxFiles: Int
+    private let now: @Sendable () -> Date
+    private var writesSincePrune = 0
+
+    init(directory: URL, maxFiles: Int = 120, now: @escaping @Sendable () -> Date = Date.init) {
+        self.directory = directory
+        self.maxFiles = maxFiles
+        self.now = now
+    }
+
+    func load<T: Codable & Sendable>(_ type: T.Type, forKey key: String) -> (value: T, stored: Date)? {
+        let url = fileURL(forKey: key)
+        guard let data = try? Data(contentsOf: url),
+              let box = try? JSONDecoder().decode(Box<T>.self, from: data) else { return nil }
+        return (box.value, box.stored)
+    }
+
+    func save<T: Codable & Sendable>(_ value: T, forKey key: String) {
+        let fm = FileManager.default
+        try? fm.createDirectory(at: directory, withIntermediateDirectories: true)
+        guard let data = try? JSONEncoder().encode(Box(stored: now(), value: value)) else { return }
+        try? data.write(to: fileURL(forKey: key), options: .atomic)
+        writesSincePrune += 1
+        if writesSincePrune >= 20 {
+            writesSincePrune = 0
+            prune()
+        }
+    }
+
+    func removeAll() {
+        try? FileManager.default.removeItem(at: directory)
+    }
+
+    private func fileURL(forKey key: String) -> URL {
+        let safe = key.map { ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") ? $0 : "_" }
+        return directory.appending(path: String(safe) + ".json")
+    }
+
+    private func prune() {
+        let fm = FileManager.default
+        guard let urls = try? fm.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.contentModificationDateKey],
+                                                     options: .skipsHiddenFiles),
+              urls.count > maxFiles else { return }
+        let sorted = urls.sorted {
+            let a = (try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+            let b = (try? $1.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+            return a < b
+        }
+        for url in sorted.prefix(urls.count - maxFiles) { try? fm.removeItem(at: url) }
     }
 }

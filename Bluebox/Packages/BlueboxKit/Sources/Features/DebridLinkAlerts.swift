@@ -2,7 +2,7 @@ import Addons
 import Domain
 import Foundation
 import Playback
-#if os(iOS)
+#if os(iOS) || os(tvOS)
 import UIKit
 #else
 import AppKit
@@ -42,7 +42,7 @@ extension AppModel {
     }
 
     static func openInBrowser(_ url: URL) {
-        #if os(iOS)
+        #if os(iOS) || os(tvOS)
         UIApplication.shared.open(url)
         #else
         NSWorkspace.shared.open(url)

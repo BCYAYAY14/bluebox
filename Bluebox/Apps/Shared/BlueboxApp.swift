@@ -1,4 +1,8 @@
-import CoreSpotlight
+#if !os(tvOS)
+import CoreSpotlight  // tvOS has no Spotlight
+#else
+import TVServices  // the Top Shelf (Apps/tvOSTopShelf)
+#endif
 import Features
 import SwiftUI
 import UserNotifications
@@ -26,6 +30,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         PlayerOrientation.supported
     }
 }
+#elseif os(tvOS)
+import AVFoundation
 #elseif os(macOS)
 import AppKit
 
@@ -79,7 +85,7 @@ struct BlueboxApp: App {
         // Settings › Storage › Erase All Data quit the app to do this here,
         // before anything opens the library.
         EraseAllData.runIfPending()
-        #if os(iOS)
+        #if os(iOS) || os(tvOS)
         // Playback category so audio continues with the ringer switch off and PiP works.
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
         #endif
@@ -114,10 +120,12 @@ struct BlueboxApp: App {
                 guard let model, sourcesReady else { pendingHandoff = activity; return }
                 Task { await model.continueWatching(from: activity) }
             }
+            #if !os(tvOS)
             // A Bluebox result in Spotlight (Features/AppModel+System.swift).
             .onContinueUserActivity(CSSearchableItemActionType) { activity in
                 if let model, sourcesReady { model.continueFromSpotlight(activity) } else { pendingHandoff = activity }
             }
+            #endif
             #if os(macOS)
             .frame(minWidth: 820, minHeight: 560)
             // Open links in the existing window instead of a new one.
@@ -262,15 +270,25 @@ struct BlueboxApp: App {
             if let url = pendingURL { pendingURL = nil; m.handleOpenURL(url) }
             if let handoff = pendingHandoff {
                 pendingHandoff = nil
+                #if os(tvOS)
+                await m.continueWatching(from: handoff)
+                #else
                 if handoff.activityType == CSSearchableItemActionType {
                     m.continueFromSpotlight(handoff)
                 } else {
                     await m.continueWatching(from: handoff)
                 }
+                #endif
             }
             // Widgets, Spotlight and Siri's titles, kept up to date from here on.
             if !args.contains("-ui-testing") {
-                m.startSystemSurfaces { BlueboxShortcuts.updateAppShortcutParameters() }
+                m.startSystemSurfaces {
+                    BlueboxShortcuts.updateAppShortcutParameters()
+                    #if os(tvOS)
+                    // The Top Shelf reads the snapshot just written.
+                    TVTopShelfContentProvider.topShelfContentDidChange()
+                    #endif
+                }
             }
             #if DEBUG
             await m.runPlayerDebugLaunchArguments(args)  // simulated Handoff, for checking the player
@@ -366,6 +384,7 @@ extension BlueboxApp {
     static let mainWindowID = "main"
 }
 
+#if os(iOS)
 /// The iPad's menu bar: File (Open…, Join a Party, Close Player), Settings…,
 /// Playback and Profiles, with the Mac's shortcuts, so a Magic Keyboard
 /// works the same and a held ⌘ lists them.
@@ -414,4 +433,5 @@ struct PadCommands: Commands {
         }
     }
 }
+#endif
 #endif

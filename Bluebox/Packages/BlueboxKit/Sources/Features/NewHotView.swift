@@ -239,55 +239,75 @@ private struct NewHotCard: View {
     let width: CGFloat
     @State private var onList = false
 
-    private var gutter: CGFloat { compact ? 48 : 72 }
-    private var cardWidth: CGFloat { min(width - gutter - Spacing.m, 760) }
+    private var gutter: CGFloat { compact ? 40 : 72 }
+    private var available: CGFloat { width - gutter - Spacing.m }
+    /// Wide windows put the details beside the backdrop: stacked, one entry
+    /// filled a Mac window or an iPad held sideways.
+    private var sideBySide: Bool { available >= 640 }
+    private var artWidth: CGFloat { sideBySide ? min((available - Spacing.l) * 0.5, 520) : min(available, 760) }
 
     var body: some View {
         HStack(alignment: .top, spacing: Spacing.m) {
             margin.frame(width: gutter)
-            VStack(alignment: .leading, spacing: Spacing.m) {
-                TitleCardLink(title) {
-                    ArtworkView(url: app.imageURL(title.backdrop ?? title.poster, width: cardWidth), fallbackTitle: title.name,
-                                kind: .backdrop, pixelWidth: Int(cardWidth * 2), showsFallbackTitle: false)
-                        .frame(width: cardWidth, height: cardWidth * 9 / 16)
-                        .clipShape(RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
-                        .overlay(alignment: .bottomLeading) {
-                            if rank != nil { TopTenBadge().padding(Spacing.s) }
-                        }
+            if sideBySide {
+                HStack(alignment: .top, spacing: Spacing.l) {
+                    artwork
+                    details.frame(maxWidth: 520, alignment: .leading)
                 }
-                .accessibilityLabel(title.name)
-
-                HStack(alignment: .top) {
-                    Text(title.name).font(.title3.weight(.heavy).width(.condensed)).lineLimit(2)
-                    Spacer(minLength: Spacing.s)
-                    HStack(spacing: Spacing.xs) {
-                        Button {
-                            let on = !onList
-                            Task {
-                                await app.optimistic(on ? "Couldn't add to My List" : "Couldn't remove from My List",
-                                                     from: !on, to: on, apply: { onList = $0 }) { try await app.setOnMyList(title, on) }
-                            }
-                        } label: {
-                            Label("My List", systemImage: onList ? "checkmark" : "plus")
-                                .contentTransition(.symbolEffect(.replace))
-                        }
-                        .accessibilityValue(onList ? "On My List" : "Not on My List")
-                        NavigationLink(value: Route.title(title)) { Label("Info", systemImage: "info.circle") }
-                    }
-                    .buttonStyle(ActionTileStyle())
-                    .successHaptic(onList)
+            } else {
+                VStack(alignment: .leading, spacing: Spacing.m) {
+                    artwork
+                    details
                 }
-                if !title.overview.isEmpty {
-                    Text(title.overview).font(.callout).foregroundStyle(Palette.textSecondary).lineLimit(3)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Text(meta).font(.caption.weight(.medium)).foregroundStyle(Palette.textTertiary)
+                .frame(width: artWidth, alignment: .leading)
             }
-            .frame(width: cardWidth, alignment: .leading)
         }
         .padding(.bottom, Spacing.l)
         .task(id: "\(title.key)-\(app.libraryRevision)-\(app.currentProfileID)") {
             onList = (try? await app.store.isOnWatchlist(title.key)) ?? false
+        }
+    }
+
+    private var artwork: some View {
+        TitleCardLink(title) {
+            ArtworkView(url: app.imageURL(title.backdrop ?? title.poster, width: artWidth), fallbackTitle: title.name,
+                        kind: .backdrop, pixelWidth: Int(artWidth * 2), showsFallbackTitle: false)
+                .frame(width: artWidth, height: artWidth * 9 / 16)
+                .clipShape(RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+                .overlay(alignment: .bottomLeading) {
+                    if rank != nil { TopTenBadge().padding(Spacing.s) }
+                }
+        }
+        .accessibilityLabel(title.name)
+    }
+
+    private var details: some View {
+        VStack(alignment: .leading, spacing: Spacing.m) {
+            HStack(alignment: .top) {
+                Text(title.name).font(.title3.weight(.heavy).width(.condensed)).lineLimit(2)
+                Spacer(minLength: Spacing.s)
+                HStack(spacing: Spacing.xs) {
+                    Button {
+                        let on = !onList
+                        Task {
+                            await app.optimistic(on ? "Couldn't add to My List" : "Couldn't remove from My List",
+                                                 from: !on, to: on, apply: { onList = $0 }) { try await app.setOnMyList(title, on) }
+                        }
+                    } label: {
+                        Label("My List", systemImage: onList ? "checkmark" : "plus")
+                            .contentTransition(.symbolEffect(.replace))
+                    }
+                    .accessibilityValue(onList ? "On My List" : "Not on My List")
+                    NavigationLink(value: Route.title(title)) { Label("Info", systemImage: "info.circle") }
+                }
+                .buttonStyle(ActionTileStyle())
+                .successHaptic(onList)
+            }
+            if !title.overview.isEmpty {
+                Text(title.overview).font(.callout).foregroundStyle(Palette.textSecondary).lineLimit(3)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Text(meta).font(.caption.weight(.medium)).foregroundStyle(Palette.textTertiary)
         }
     }
 

@@ -18,6 +18,7 @@ struct DownloadedShowView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.usesTopNav) private var usesTopNav
     let seriesKey: MediaKey
     let title: String
     let artworkURL: URL?
@@ -74,10 +75,12 @@ struct DownloadedShowView: View {
         #endif
         .toolbar {
             // A flat Bluebox button: no system glass behind the ⋯'s own circle.
-            if #available(iOS 26.0, macOS 26.0, *) {
-                ToolbarItem(placement: .primaryAction) { actions }.sharedBackgroundVisibility(.hidden)
-            } else {
-                ToolbarItem(placement: .primaryAction) { actions }
+            if !usesTopNav {
+                if #available(iOS 26.0, macOS 26.0, *) {
+                    ToolbarItem(placement: .primaryAction) { actions }.sharedBackgroundVisibility(.hidden)
+                } else {
+                    ToolbarItem(placement: .primaryAction) { actions }
+                }
             }
         }
     }
@@ -101,13 +104,21 @@ struct DownloadedShowView: View {
                 .frame(height: min(max(width * 0.42, 160), 320))
                 .clipped()
             LinearGradient(colors: [.clear, Palette.background], startPoint: .center, endPoint: .bottom)
-            Text(title)
-                .font(Typography.display(compact: width < 600))
-                .foregroundStyle(Palette.textPrimary)
-                .lineLimit(2)
-                .padding(.horizontal, Spacing.pageInset(for: width))
-                .padding(.bottom, Spacing.xs)
-                .accessibilityAddTraits(.isHeader)
+            HStack(alignment: .lastTextBaseline) {
+                Text(title)
+                    .font(Typography.display(compact: width < 600))
+                    .foregroundStyle(Palette.textPrimary)
+                    .lineLimit(2)
+                    .accessibilityAddTraits(.isHeader)
+                // Under the top bar (Mac, iPad) the ⋯ sits beside the name: a
+                // window-toolbar item lands over the top bar's profile button.
+                if usesTopNav {
+                    Spacer()
+                    actions
+                }
+            }
+            .padding(.horizontal, Spacing.pageInset(for: width))
+            .padding(.bottom, Spacing.xs)
         }
         .frame(height: min(max(width * 0.42, 160), 320))
     }

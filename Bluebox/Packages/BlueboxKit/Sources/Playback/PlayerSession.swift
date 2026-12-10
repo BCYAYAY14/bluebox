@@ -140,6 +140,16 @@ public final class PlayerSession {
     @ObservationIgnored private var optimisticTask: Task<Void, Never>?
     /// Where a seek is headed, shown on the timeline until the engine gets there.
     public private(set) var seekTarget: TimeInterval?
+    /// Tells the stream layer (torrents) before AVPlayer/VLC opens a new range:
+    /// `committed` on seek / scrub release, false after lingering while scrubbing.
+    @ObservationIgnored public var onSeekHint: ((_ url: URL, _ fraction: Double, _ committed: Bool) -> Void)?
+    /// Mid-stream recovery (expired debrid link after a long pause, or a dead
+    /// torrent swarm): returns a fresh/fallback resource to reopen at the current
+    /// playhead, or nil when recovery isn't possible.
+    @ObservationIgnored public var onRecoverStream: (@MainActor (_ item: NowPlayingItem, _ failed: PlaybackResource, _ error: PlaybackError) async -> PlaybackResource?)?
+    @ObservationIgnored private var scrubHintTask: Task<Void, Never>?
+    @ObservationIgnored private var recoveryTask: Task<Void, Never>?
+    @ObservationIgnored private var recoveryAttempts = 0
     /// When false, an ending episode doesn't count down into the next one (Settings › Playback).
     public var autoplayNext = true
 
@@ -347,6 +357,8 @@ public final class PlayerSession {
     public func end() async {
         beginClosing()
         cancelUpNext()
+        scrubHintTask?.cancel(); scrubHintTask = nil
+        recoveryTask?.cancel(); recoveryTask = nil
         subtitleTask?.cancel()
         secondaryTask?.cancel()
         cueWake?.cancel(); cueWake = nil
@@ -391,6 +403,9 @@ public final class PlayerSession {
                       position: target, at: now())
         seekTarget = target
         subtitleClock.reset()
+        if let url = currentResource?.url, let duration = snapshot.duration, duration > 0 {
+            onSeekHint?(url, target / duration, true)
+        }
         await engine.seek(to: target)
         if seekTarget == target { seekTarget = nil }
         updateSubtitleText()
@@ -419,10 +434,20 @@ public final class PlayerSession {
             if resumesAfterScrub { engine.pause() }
         }
         engine.scrub(to: seconds)
+        scrubHintTask?.cancel()
+        if let url = currentResource?.url, let duration = snapshot.duration, duration > 0 {
+            let fraction = max(0, min(1, seconds / duration))
+            scrubHintTask = Task { [weak self] in
+                try? await Task.sleep(for: .milliseconds(150))
+                guard !Task.isCancelled else { return }
+                self?.onSeekHint?(url, fraction, false)
+            }
+        }
     }
 
     /// Ends a scrub with one exact seek, then resumes if it was playing.
     public func endScrub(at seconds: TimeInterval) async {
+        scrubHintTask?.cancel(); scrubHintTask = nil
         let resume = isScrubbing ? resumesAfterScrub : snapshot.status.isActive
         isScrubbing = false
         resumesAfterScrub = false
@@ -1279,6 +1304,25 @@ public final class PlayerSession {
         if statusChanged, s.status == .ended {
             if sleepTimer == .endOfItem { sleepTimer = .off; return }  // stop here instead of autoplaying
             beginUpNext()
+        }
+        if statusChanged, s.status == .playing {
+            // Once playback is healthy again, allow future mid-stream recoveries.
+            recoveryAttempts = 0
+        }
+        if statusChanged, case .failed(let err) = s.status,
+           let item, let failed = resource, let recover = onRecoverStream,
+           recoveryAttempts < 2, recoveryTask == nil {
+            recoveryAttempts += 1
+            let resumeAt = max(0, old.position > 0 ? old.position : position)
+            let gen = generation
+            recoveryTask = Task { [weak self] in
+                defer { self?.recoveryTask = nil }
+                guard let fresh = await recover(item, failed, err),
+                      let self, self.generation == gen else { return }
+                self.events.record("Recovered", detail: "Switched stream at \(PlaybackEventLog.clock(resumeAt))",
+                                   position: resumeAt, at: self.now())
+                await self.start(item, resource: fresh, resume: false, startAt: resumeAt)
+            }
         }
         if let a = loopStart, let b = loopEnd, s.position >= b, !looping, !isScrubbing {
             looping = true

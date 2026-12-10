@@ -116,12 +116,12 @@ public struct ToastHost: ViewModifier {
         .animation(Motion.standard(reduceMotion), value: model.toast)
     }
 
-    #if os(iOS)
+    #if os(iOS) || os(tvOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
     #endif
 
     private var bottomInset: CGFloat {
-        #if os(iOS)
+        #if os(iOS) || os(tvOS)
         // Above the tab bar on iPhone; iPad has the top bar instead, so only the margin.
         sizeClass == .compact ? 64 : 28
         #else

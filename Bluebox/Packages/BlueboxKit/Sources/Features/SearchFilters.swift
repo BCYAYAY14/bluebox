@@ -311,9 +311,9 @@ struct FilterChipLabel: View {
         .foregroundStyle(Palette.textPrimary)
         .padding(.horizontal, 14)
         .frame(minHeight: 34)
-        .background(selected ? Palette.brand.opacity(0.28) : (hovering ? Palette.glassFill : .clear), in: Capsule())
-        .overlay(Capsule().strokeBorder(selected ? Palette.brandBright.opacity(0.9) : .white.opacity(0.45), lineWidth: 1))
-        .contentShape(Capsule())
+        .background(selected ? Palette.brand.opacity(0.28) : (hovering ? Palette.glassFill : .clear), in: RoundedRectangle(cornerRadius: Radius.chip, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: Radius.chip, style: .continuous).strokeBorder(selected ? Palette.brandBright.opacity(0.9) : .white.opacity(0.45), lineWidth: 1))
+        .contentShape(RoundedRectangle(cornerRadius: Radius.chip, style: .continuous))
         .frame(minHeight: 44)
         .fixedSize()
     }

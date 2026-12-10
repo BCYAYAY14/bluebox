@@ -62,7 +62,7 @@ struct QuickActions: Equatable {
         let single = kind == .movie || episode != nil
         if single {
             library.append(watched ? .markUnwatched : .markWatched)
-            library.append(downloaded ? .showDownloads : .download)
+            if DeviceAbilities.downloads { library.append(downloaded ? .showDownloads : .download) }
         }
 
         var more: [Action] = [episode != nil ? .goToShow : .details]
@@ -175,7 +175,7 @@ struct ZoomSource: ViewModifier {
     let namespace: Namespace.ID?
 
     func body(content: Content) -> some View {
-        #if os(iOS)
+        #if os(iOS) || os(tvOS)
         if let namespace {
             content.matchedTransitionSource(id: id, in: namespace) { source in
                 source.clipShape(RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
@@ -214,13 +214,15 @@ private struct QuickActionsMenu: ViewModifier {
         } else {
             content
                 .blueboxMenu(isPresented: $open, title: subject.title.name) { entries }
-                #if os(iOS)
+                #if os(iOS) || os(tvOS)
                 .simultaneousGesture(LongPressGesture(minimumDuration: 0.45).onEnded { _ in
                     gate?.held()
                     present()
                 })
+                #if os(iOS)  // tvOS has no pointer to click with and nothing to drag to
                 .gesture(SecondaryClick { present() })
                 .modifier(PosterDrag(url: UIDevice.current.userInterfaceIdiom == .pad ? shareURL : nil))
+                #endif
                 #else
                 .overlay { SecondaryClickCatcher { present() } }
                 #endif
@@ -367,13 +369,15 @@ private struct OpensMenuOnHold: ViewModifier {
 
     func body(content view: Content) -> some View {
         view
-            #if os(iOS)
+            #if os(iOS) || os(tvOS)
             .simultaneousGesture(LongPressGesture(minimumDuration: 0.45).onEnded { _ in
                 gate?.held()
                 open = true
             })
+            #if os(iOS)
             // iPad with a trackpad or mouse: a two-finger or right click.
             .gesture(SecondaryClick { open = true })
+            #endif
             #else
             .overlay { SecondaryClickCatcher { open = true } }
             #endif

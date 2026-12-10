@@ -350,7 +350,8 @@ import Testing
         timing.idleTick = .seconds(60)  // no announce of its own during the test
         let hub = FakeRemoteHub()
         let mac = RemoteControl(defaults: Self.defaults(), now: { clock.date }, timing: timing)
-        mac.handler = FakeAppHandler()
+        let handler = FakeAppHandler()
+        mac.handler = handler
         mac.update(wanted: true, controllable: true, player: nil, makeChannel: hub.link("mac").make)
         #expect(await until { mac.channelState == .joined })
         try? await Task.sleep(for: .milliseconds(100))  // its join-time announce went out to nobody

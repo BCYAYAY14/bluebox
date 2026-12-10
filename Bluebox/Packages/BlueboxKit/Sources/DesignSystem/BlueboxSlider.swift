@@ -39,7 +39,7 @@ public struct BlueboxSlider: View {
     private var track: CGFloat { compact ? 4 : 6 }
     /// The space it takes: a finger's 44 pt on iOS, the knob and its ring on the Mac.
     private var height: CGFloat {
-        #if os(iOS)
+        #if os(iOS) || os(tvOS)
         compact ? 32 : 44
         #else
         compact ? 22 : 30
@@ -72,6 +72,7 @@ public struct BlueboxSlider: View {
             }
             .frame(height: geo.size.height)
             .contentShape(Rectangle())
+            #if !os(tvOS)
             .gesture(DragGesture(minimumDistance: 0)
                 .onChanged { g in
                     if !dragging { dragging = true; onEditingChanged(true) }
@@ -81,6 +82,7 @@ public struct BlueboxSlider: View {
                     dragging = false
                     onEditingChanged(false)
                 })
+            #endif
         }
         .frame(height: height)
         .opacity(isEnabled ? 1 : 0.45)
@@ -92,6 +94,17 @@ public struct BlueboxSlider: View {
         .focusEffectDisabled()
         .onKeyPress(.leftArrow) { nudge(-1); return .handled }
         .onKeyPress(.rightArrow) { nudge(1); return .handled }
+        #elseif os(tvOS)
+        // No touch on the Apple TV: focus it, then left and right on the remote move it.
+        .focusable()
+        .focused($focused)
+        .onMoveCommand { direction in
+            switch direction {
+            case .left: nudge(-1)
+            case .right: nudge(1)
+            default: break
+            }
+        }
         #endif
         .accessibilityElement()
         .accessibilityAdjustableAction { direction in

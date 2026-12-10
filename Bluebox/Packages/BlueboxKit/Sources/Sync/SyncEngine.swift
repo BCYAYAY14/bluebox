@@ -118,6 +118,12 @@ public actor SyncEngine {
         prefs.value(String.self, for: Keys.lastAccountID) ?? prefs.value(String.self, for: Keys.lastUserID(profile: Profile.defaultID))
     }
 
+    /// Pulls everything again on the next pass: for a library store that was
+    /// lost while preferences (and so the cursors) were kept.
+    public static func forgetCursors(_ prefs: PreferencesStore) {
+        for key in prefs.keys(withPrefix: "bluebox.sync.cursor.") { prefs.set(String?.none, for: key) }
+    }
+
     /// The user chose to add this device's library to `user`: the next pass
     /// flags it all for upload, as for a device's first sign-in.
     public static func approve(user: String, prefs: PreferencesStore) {

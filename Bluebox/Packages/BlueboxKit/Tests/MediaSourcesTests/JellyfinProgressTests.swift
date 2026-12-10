@@ -99,7 +99,7 @@ import Testing
         #expect(JellyfinSource.progress(undated, key: Self.movie, duration: 6000) == nil)
         // A played item without a date still counts, dated so anything Bluebox knows wins.
         let played = JellyfinSource.UserState(position: 0, played: true, lastPlayed: nil)
-        let p = try? #require(JellyfinSource.progress(played, key: Self.movie, duration: 6000))
+        let p = JellyfinSource.progress(played, key: Self.movie, duration: 6000)
         #expect(p?.isCompleted == true && p?.updatedAt == Date(timeIntervalSince1970: 0))
     }
 

@@ -111,4 +111,45 @@ enum ReadAheadPlan {
         }
         return out
     }
+
+    /// Whether a new non-tail reader at `offset` (`piece`) should be treated as
+    /// a seek: either far from every active reader (backward jump or big skip),
+    /// or jumping ahead onto an undownloaded piece (short +10 s / +30 s skip).
+    static func isSeek(offset: Int64, piece: Int, span: FileSpan, activeOffsets: [Int64],
+                       primaryPiece: Int?, havePiece: Bool) -> Bool {
+        if !activeOffsets.contains(where: { abs($0 - offset) < 8 * span.pieceLength }) { return true }
+        if !havePiece, let current = primaryPiece, piece > current + 1 { return true }
+        return false
+    }
+
+    /// Missing pieces right after a seek point, kept tight so libtorrent puts
+    /// every peer into the first frame before widening back to the 30 s window.
+    static func focusPieces(span: FileSpan, offset: Int64, bitrate: Double, seconds: Double = 4,
+                            maxPieces: Int = 6, have: (Int) -> Bool) -> [Int] {
+        guard span.length > 0, offset < span.length else { return [] }
+        let end = min(span.length, offset + max(span.pieceLength, Int64(bitrate * seconds)))
+        var out: [Int] = []
+        for piece in span.pieces(covering: offset..<end) where !have(piece) {
+            out.append(piece)
+            if out.count >= maxPieces { break }
+        }
+        return out
+    }
+
+    /// Millisecond deadlines for a seek's focus pieces: 0 ms on the blocking
+    /// piece, staggered tightly after it.
+    static func focusDeadlines(pieces: [Int]) -> [(piece: Int, milliseconds: Int)] {
+        pieces.enumerated().map { ($0.element, $0.offset * 40) }
+    }
+
+    /// Adaptive read-ahead horizon: widens up to 90 s on fast swarms to cushion
+    /// brief connection dips, and tightens to 15–25 s on slow swarms so peers
+    /// concentrate on the pieces needed right away.
+    static func adaptiveWindowSeconds(downloadRate: Double, bitrate: Double, base: Double = 30) -> Double {
+        guard downloadRate > 0, bitrate > 0 else { return base }
+        let ratio = downloadRate / bitrate
+        if ratio >= 2.0 { return min(90, base * (ratio / 1.5)) }
+        if ratio < 1.0 { return max(15, base * max(0.5, ratio)) }
+        return base
+    }
 }

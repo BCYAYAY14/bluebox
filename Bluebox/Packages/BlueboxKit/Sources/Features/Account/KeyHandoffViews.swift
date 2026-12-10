@@ -1,0 +1,212 @@
+import DesignSystem
+import SwiftUI
+
+// Send to Apple TV's two screens (KeyHandoff.swift has the pairing).
+
+#if os(tvOS)
+/// Apple TV, at the top of Account & Sync: waits for an iPhone while it's on
+/// screen, shows the number to compare, then what arrived, to use or turn down.
+struct KeyHandoffReceiveCard: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var receiver = KeyHandoffReceiver()
+    @State private var using = false
+    /// Keys that arrived but didn't work here (each is checked as if typed).
+    @State private var failed: [String] = []
+    @State private var used = false
+    /// Arrived keys take focus, so Select uses them.
+    @FocusState private var useFocused: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Spacing.m) {
+            AccountSectionHeader(title: "Get Your Keys from iPhone")
+                .accountRow("Get Your Keys from iPhone")
+            switch receiver.phase {
+            case .starting, .waiting:
+                Text("On your iPhone, open Bluebox and choose Settings › Account & Sync › Send to Apple TV. Your keys, your account's server, media servers and add-ons come over, with nothing to type here.")
+                    .foregroundStyle(Palette.textSecondary)
+                if used {
+                    Text(failed.isEmpty ? "Your keys are in." : "Some keys didn't work here. Check them on your iPhone and send them again.")
+                        .foregroundStyle(failed.isEmpty ? Palette.textPrimary : Palette.textSecondary)
+                    if !failed.isEmpty { AccountErrorText(text: failed.joined(separator: ", ")) }
+                }
+                Text("No iPhone? Type each key on its own page in Settings with the remote: Torrents & Debrid, Catalog & Ratings and Subtitles.")
+                    .font(.footnote).foregroundStyle(Palette.textTertiary)
+            case .comparing(let code, _):
+                Text("Check that your iPhone shows this number, then choose It Matches there.")
+                    .foregroundStyle(Palette.textSecondary)
+                Text(code)
+                    .font(.system(size: 76, weight: .bold, design: .rounded).monospacedDigit())
+                    .accessibilityIdentifier("keyHandoffCode")
+            case .received(let bundle, _):
+                Text("Your iPhone sent:").foregroundStyle(Palette.textSecondary)
+                VStack(alignment: .leading, spacing: Spacing.xs) {
+                    ForEach(bundle.names, id: \.self) { name in
+                        Label(name, systemImage: "checkmark").foregroundStyle(Palette.textPrimary)
+                    }
+                }
+                HStack(spacing: Spacing.l) {
+                    Button { Task { await use(bundle) } } label: {
+                        Text("Use These Keys").padding(.horizontal, Spacing.xl)
+                    }
+                    .buttonStyle(AccountPrimaryButtonStyle())
+                    .disabled(using)
+                    .fixedSize()
+                    .focused($useFocused)
+                    Button("Not Now") { receiver.reset() }
+                        .buttonStyle(SecondaryButtonStyle())
+                }
+            case .failed(let message):
+                AccountErrorText(text: message)
+                Button("Try Again") { receiver.reset() }
+                    .buttonStyle(SecondaryButtonStyle())
+            }
+        }
+        .padding(.vertical, Spacing.l)
+        .animation(Motion.standard(reduceMotion), value: receiver.phase)
+        // Advertised only while this card is on screen.
+        .onAppear { receiver.start(name: KeyHandoffReceiver.deviceName) }
+        .onDisappear { receiver.stop() }
+        .onChange(of: receiver.phase) { _, phase in
+            if case .received = phase { useFocused = true }
+        }
+    }
+
+    private func use(_ bundle: KeyBundle) async {
+        using = true
+        failed = await app.useKeyBundle(bundle)
+        using = false
+        used = true
+        receiver.reset()
+    }
+}
+#endif
+
+#if os(iOS)
+/// iPhone and iPad, on Account & Sync: opens Send to Apple TV.
+struct SendToAppleTVRow: View {
+    @State private var open = false
+
+    var body: some View {
+        AccountActionRow(title: "Send to Apple TV",
+                         detail: "Sends your keys and your server to Bluebox on an Apple TV on this network, so nobody types them with a remote.") {
+            open = true
+        }
+        .accountRow("Send to Apple TV")
+        .sheet(isPresented: $open) { SendToAppleTVSheet() }
+    }
+}
+
+/// The Apple TVs waiting for keys; then the number to compare; then sent.
+struct SendToAppleTVSheet: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var sender = KeyHandoffSender()
+
+    var body: some View {
+        let bundle = app.keyBundleToSend()
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: Spacing.l) {
+                    content(bundle)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(Spacing.xl)
+            }
+            .background(Palette.background.ignoresSafeArea())
+            .navigationTitle("Send to Apple TV")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } }
+            }
+        }
+        .preferredColorScheme(.dark)
+        .tint(Palette.brand)
+        .animation(Motion.standard(reduceMotion), value: sender.phase)
+        .animation(Motion.standard(reduceMotion), value: sender.tvs)
+        .onAppear { sender.startBrowsing() }
+        .onDisappear { sender.stop() }
+    }
+
+    @ViewBuilder private func content(_ bundle: KeyBundle) -> some View {
+        switch sender.phase {
+        case .browsing:
+            if bundle.isEmpty {
+                Text("There's nothing to send yet. Add your debrid service, keys or server in Settings first.")
+                    .foregroundStyle(Palette.textSecondary)
+            } else {
+                Text("On the Apple TV, open Bluebox and go to Settings › Account & Sync. It shows up here.")
+                    .foregroundStyle(Palette.textSecondary)
+                if sender.tvs.isEmpty {
+                    HStack(spacing: Spacing.m) {
+                        ProgressView()
+                        Text("Looking for Apple TVs…").foregroundStyle(Palette.textSecondary)
+                    }
+                } else {
+                    VStack(spacing: 0) {
+                        ForEach(sender.tvs) { tv in
+                            Button { Task { await sender.pair(with: tv) } } label: {
+                                HStack {
+                                    Label(tv.name, systemImage: "appletv.fill").foregroundStyle(Palette.textPrimary)
+                                    Spacer(minLength: 0)
+                                    SettingsChevron()
+                                }
+                                .frame(minHeight: 52)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(SettingsRowPressStyle())
+                            .accessibilityIdentifier("keyHandoffTV")
+                            Hairline()
+                        }
+                    }
+                }
+                sentList(bundle)
+            }
+        case .connecting:
+            HStack(spacing: Spacing.m) {
+                ProgressView()
+                Text("Connecting…").foregroundStyle(Palette.textSecondary)
+            }
+        case .comparing(let code, _):
+            Text("Does the Apple TV show this number?").font(.headline)
+            Text(code)
+                .font(.system(size: 52, weight: .bold, design: .rounded).monospacedDigit())
+                .accessibilityIdentifier("keyHandoffCode")
+            Text("If it doesn't, someone else may be answering. Don't send.")
+                .font(.footnote).foregroundStyle(Palette.textSecondary)
+            Button { Task { await sender.send(bundle) } } label: {
+                Text("It Matches, Send")
+            }
+            .buttonStyle(AccountPrimaryButtonStyle())
+            Button("It Doesn't Match") { sender.cancel() }
+                .buttonStyle(SecondaryButtonStyle(fullWidth: true))
+        case .sending:
+            HStack(spacing: Spacing.m) {
+                ProgressView()
+                Text("Sending…").foregroundStyle(Palette.textSecondary)
+            }
+        case .sent:
+            Label("Sent", systemImage: "checkmark.circle.fill").font(.title3.weight(.bold)).foregroundStyle(Palette.brandBright)
+            Text("Choose Use These Keys on the Apple TV.").foregroundStyle(Palette.textSecondary)
+            Button("Done") { dismiss() }
+                .buttonStyle(AccountPrimaryButtonStyle())
+        case .failed(let message):
+            AccountErrorText(text: message)
+            Button("Try Again") { sender.cancel() }
+                .buttonStyle(SecondaryButtonStyle(fullWidth: true))
+        }
+    }
+
+    /// What goes over, so you know before choosing a TV.
+    private func sentList(_ bundle: KeyBundle) -> some View {
+        VStack(alignment: .leading, spacing: Spacing.xs) {
+            Text("Sends").font(.footnote.weight(.semibold)).textCase(.uppercase).foregroundStyle(Palette.textSecondary)
+            ForEach(bundle.names, id: \.self) { name in
+                Label(name, systemImage: "checkmark").foregroundStyle(Palette.textPrimary)
+            }
+        }
+        .padding(.top, Spacing.m)
+    }
+}
+#endif

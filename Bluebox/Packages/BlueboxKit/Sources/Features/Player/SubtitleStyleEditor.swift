@@ -263,6 +263,7 @@ struct SubtitlePositionPad: View {
                         .shadow(color: .black.opacity(0.4), radius: 3, y: 1)
                 }
                 .contentShape(Rectangle())
+                #if !os(tvOS)
                 .gesture(DragGesture(minimumDistance: 0)
                     .onChanged { v in
                         // A touch on the bar that hasn't moved yet changes nothing, so
@@ -278,6 +279,7 @@ struct SubtitlePositionPad: View {
                         if let candidate { withAnimation(Motion.snappy(reduceMotion)) { style.place(candidate) } }
                         dragY = nil; candidate = nil
                     })
+                #endif
                 #if os(macOS)
                 .pointerStyle(dragY == nil ? .grabIdle : .grabActive)
                 #endif

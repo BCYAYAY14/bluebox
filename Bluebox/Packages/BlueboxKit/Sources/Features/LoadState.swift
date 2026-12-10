@@ -93,9 +93,15 @@ struct OfflineMessage: View {
     var retry: (() -> Void)?
 
     var body: some View {
-        StateMessage(.offline, title: "You're offline", message: "\(reason) Your downloads still play.",
-                     actionTitle: "Go to Downloads", action: { selectTab(.downloads) },
-                     secondaryActionTitle: retry == nil ? nil : "Try Again", secondaryAction: retry)
+        if DeviceAbilities.downloads {
+            StateMessage(.offline, title: "You're offline", message: "\(reason) Your downloads still play.",
+                         actionTitle: "Go to Downloads", action: { selectTab(.downloads) },
+                         secondaryActionTitle: retry == nil ? nil : "Try Again", secondaryAction: retry)
+        } else {
+            // Apple TV: no downloads to point to.
+            StateMessage(.offline, title: "You're offline", message: reason,
+                         actionTitle: retry == nil ? nil : "Try Again", action: retry)
+        }
     }
 }
 
@@ -130,22 +136,25 @@ struct OfflineBanner: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text("You're offline").font(Typography.cardTitle).foregroundStyle(Palette.textPrimary)
-                Text(Self.detail(ready: ready)).font(.caption).foregroundStyle(Palette.textSecondary)
+                Text(DeviceAbilities.downloads ? Self.detail(ready: ready) : "Offline · showing what was saved")
+                    .font(.caption).foregroundStyle(Palette.textSecondary)
             }
             Spacer(minLength: Spacing.s)
-            Button { selectTab(.downloads) } label: {
-                Text("Downloads")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Palette.textPrimary)
-                    .padding(.horizontal, Spacing.m)
-                    .frame(minHeight: 32)
-                    .background(Palette.elevated, in: Capsule())
-                    .frame(minHeight: 44)
-                    .contentShape(Rectangle())
+            if DeviceAbilities.downloads {
+                Button { selectTab(.downloads) } label: {
+                    Text("Downloads")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Palette.textPrimary)
+                        .padding(.horizontal, Spacing.m)
+                        .frame(minHeight: 32)
+                        .background(Palette.elevated, in: Capsule())
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(PressableStyle())
+                .fixedSize()
+                    .accessibilityIdentifier("offlineBanner.downloads")
             }
-            .buttonStyle(PressableStyle())
-            .fixedSize()
-                .accessibilityIdentifier("offlineBanner.downloads")
         }
         .padding(.horizontal, Spacing.l)
         .padding(.vertical, Spacing.s)

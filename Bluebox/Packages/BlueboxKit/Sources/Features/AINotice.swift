@@ -130,7 +130,9 @@ struct AITransparencySheet: View {
         .background(Palette.chrome)
         .tint(Palette.brand)
         .contentShape(Rectangle())
+        #if !os(tvOS)
         .simultaneousGesture(swipe)
+        #endif
         #if os(macOS)
         .frame(width: 460, height: 600)
         #else
@@ -307,6 +309,7 @@ struct AITransparencySheet: View {
         withAnimation(Motion.standard(reduceMotion)) { page = target }
     }
 
+    #if !os(tvOS)
     /// Swiping sideways turns the page, as on Apple's own welcome sheets.
     private var swipe: some Gesture {
         DragGesture(minimumDistance: 30)
@@ -316,6 +319,7 @@ struct AITransparencySheet: View {
                 if value.translation.width > 50 { go(to: page - 1) }
             }
     }
+    #endif
 }
 
 /// The three switches, on the sheet's last page.

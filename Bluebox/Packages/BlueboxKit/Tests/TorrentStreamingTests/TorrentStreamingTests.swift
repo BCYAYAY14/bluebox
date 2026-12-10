@@ -189,6 +189,43 @@ import Testing
         let guess = ReadAheadPlan.bitrate(fileLength: 4_000 * mb, duration: nil)
         #expect(guess > 500_000 && guess < 1_000_000)
     }
+
+    @Test func shortForwardSkipPastBufferCountsAsSeek() {
+        let span = FileSpan(offset: 0, length: 100 * mb, pieceLength: 4 * mb, pieceCount: 25)
+        // Two pieces ahead onto an undownloaded piece (e.g. +30 s on 4 MB pieces): seek.
+        #expect(ReadAheadPlan.isSeek(offset: 12 * mb, piece: 3, span: span, activeOffsets: [4 * mb],
+                                     primaryPiece: 1, havePiece: false))
+        // The same jump when the piece is already downloaded doesn't need a focus reset.
+        #expect(!ReadAheadPlan.isSeek(offset: 12 * mb, piece: 3, span: span, activeOffsets: [4 * mb],
+                                      primaryPiece: 1, havePiece: true))
+        // Next piece over is normal sequential reading, not a seek.
+        #expect(!ReadAheadPlan.isSeek(offset: 8 * mb, piece: 2, span: span, activeOffsets: [4 * mb],
+                                      primaryPiece: 1, havePiece: false))
+        // Far jump (8+ pieces away) is always a seek, even backward or already downloaded.
+        #expect(ReadAheadPlan.isSeek(offset: 40 * mb, piece: 10, span: span, activeOffsets: [4 * mb],
+                                     primaryPiece: 1, havePiece: true))
+    }
+
+    @Test func seekFocusStaysTightAndCapsPieceCount() {
+        let span = FileSpan(offset: 0, length: 200 * mb, pieceLength: mb, pieceCount: 200)
+        // High-bitrate 4 s window (12 MB) is capped at 6 pieces and skips pieces already in.
+        let focus = ReadAheadPlan.focusPieces(span: span, offset: 50 * mb, bitrate: Double(3 * mb)) { $0 == 51 }
+        #expect(focus == [50, 52, 53, 54, 55, 56])
+        let deadlines = ReadAheadPlan.focusDeadlines(pieces: focus)
+        #expect(deadlines.first?.piece == 50)
+        #expect(deadlines.first?.milliseconds == 0)
+        #expect(deadlines[1].milliseconds == 40)
+    }
+
+    @Test func adaptiveWindowScalesWithSwarmSpeed() {
+        // Fast swarm (4× bitrate): widens to cushion dips, capped at 90 s.
+        #expect(ReadAheadPlan.adaptiveWindowSeconds(downloadRate: 8_000_000, bitrate: 2_000_000) == 80)
+        #expect(ReadAheadPlan.adaptiveWindowSeconds(downloadRate: 20_000_000, bitrate: 2_000_000) == 90)
+        // Normal swarm: stays at 30 s.
+        #expect(ReadAheadPlan.adaptiveWindowSeconds(downloadRate: 2_500_000, bitrate: 2_000_000) == 30)
+        // Slow swarm: tightens so peers focus on immediate pieces.
+        #expect(ReadAheadPlan.adaptiveWindowSeconds(downloadRate: 1_000_000, bitrate: 2_000_000) == 15)
+    }
 }
 
 @Suite struct FileSelectionTests {

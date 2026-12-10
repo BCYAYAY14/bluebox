@@ -15,7 +15,7 @@ struct PlayerView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
-    #if os(iOS)
+    #if os(iOS) || os(tvOS)
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     #endif
@@ -28,10 +28,12 @@ struct PlayerView: View {
     @State private var scrubFraction: Double?
     @State private var jumping = false
     @State private var toast: PlayerNotice?
+    #if !os(tvOS)  // tvOS has neither Speech nor WhisperKit
     /// Sync to the Audio, here rather than in its page so it outlives the card.
     @State private var audioSync = SubtitleAudioSync()
     /// Generated subtitles, here so the writing outlives the card.
     @State private var generator = SubtitleGenerator()
+    #endif
     /// The toast's button (Undo), when it has one.
     @State private var toastAction: (() -> Void)?
     /// The card open over the video (Audio & Subtitles, Episodes, Speed, Tools, Chapters).
@@ -40,6 +42,11 @@ struct PlayerView: View {
     @State private var anchors: [PlayerPanelKind: CGRect] = [:]
     /// The top of the bottom bar in the stage (cards stay above it on the Mac).
     @State private var barTop: CGFloat = 0
+    #if os(tvOS)
+    /// Apple TV: the tabs under the bar, opened by swiping down.
+    @State private var tvTabsShown = false
+    @FocusState private var tvTab: TVPlayerTab?
+    #endif
     /// The page a card opens on (debug launch arguments).
     @State private var toolsStartPage: ToolsPage?
     @State private var tracksStartPage: TracksPage?
@@ -159,7 +166,7 @@ struct PlayerView: View {
         #endif
         // The phone's remote shows the same skip button (the better remote, question 8).
         .onChange(of: skip.offer, initial: true) { _, offer in
-            app.remoteSkip = offer.map { o in (SkipSegmentPlanner.title(for: o), { perform(skip.accept()) }) }
+            app.remoteSkip = offer.map { o in (SkipSegmentPlanner.title(for: o), { @MainActor in perform(skip.accept()) }) }
         }
         .onDisappear { app.remoteSkip = nil }
         .sheet(isPresented: $jumping) { JumpToTimeSheet(duration: session.slowSnapshot.duration ?? 0, position: session.displayPosition) { t in Task { await session.seek(to: t) } } }
@@ -195,7 +202,7 @@ struct PlayerView: View {
             }
         }
         .onDisappear { window.detach() }
-        #else
+        #elseif os(iOS)
         // iPhone: landscape while the player is up, portrait again as it closes.
         .onAppear {
             PlayerOrientation.enterPlayer()
@@ -317,6 +324,7 @@ struct PlayerView: View {
         // Type-erase the inner visual stack so the ~40 modifiers on `stage`
         // don't exceed iOS's 1 MB main-thread stack during SwiftUI generic demangling.
         AnyView(stageCore
+        #if !os(tvOS)  // pinch and pan need touch
         .simultaneousGesture(MagnifyGesture()
             .onChanged { v in
                 guard !locked, !subtitleEditing else { return }
@@ -337,7 +345,9 @@ struct PlayerView: View {
                 panBase = base
                 session.videoFraming.setPan(x: base.x - v.translation.width / 300, y: base.y - v.translation.height / 300)
             }
-            .onEnded { _ in panBase = nil }))
+            .onEnded { _ in panBase = nil })
+        #endif
+        )
     }
 
     private var stageCore: some View {
@@ -380,7 +390,9 @@ struct PlayerView: View {
             // Mac: click plays or pauses, double-click toggles full screen.
             // iOS: tap shows or hides them; double-tap the left or right third skips.
             .contentShape(Rectangle())
+            #if !os(tvOS)  // the remote's own skips stand in for double-tapping a side
             .onTapGesture(count: 2, coordinateSpace: .local) { doubleTap(at: $0) }
+            #endif
             .onTapGesture { singleTap() }
             #if os(iOS)
             // Press and hold the video to play at 2× (YouTube's gesture).
@@ -399,7 +411,7 @@ struct PlayerView: View {
             if platform == .mac, showsWaiting, !showsCard, panel == nil {
                 bufferingRing(size: 46).allowsHitTesting(false).transition(.opacity)
             }
-            if panel != nil, controlsShown {
+            if panel != nil, controlsShown, !tvHoldsControls {
                 // Clicking or tapping outside the card closes it, like a menu. Under
                 // the controls, so another bar button switches cards in one click.
                 Color.black.opacity(0.001)
@@ -565,11 +577,24 @@ struct PlayerView: View {
                 playPause: { session.togglePlayPause() },
                 open: { toggle($0) })))
         #endif
-        .focusable()
-        .focusEffectDisabled()
-        .focused($focused)
+        .modifier(PlayerFocus(focused: $focused, stepsAside: tvHoldsControls))
         .onAppear { focused = true }
+        #if os(tvOS)
+        // The Siri Remote (the Apple TV player: one look for every file). A
+        // modifier of its own: one more link here and the chain no longer type-checks.
+        .modifier(TVRemoteCommands(
+            tabsShown: tvTabsShown,
+            playPause: { session.togglePlayPause(); poke() },
+            move: { tvMove($0) }, exit: { tvExit() }, select: { tvSelect() }))
+        // A closed card hands focus back to its tab while the tabs are open.
+        .onChange(of: panel) { _, open in if open == nil, !tvTabsShown { focused = true } }
+        .onChange(of: controlsVisible) { _, visible in if !visible { tvControlsHid() } }
+        .onChange(of: tvTab) { _, tab in tvTabFocused(tab) }
+        .onChange(of: focused) { _, isFocused in tvPlayerFocused(isFocused) }
+        #else
         .onChange(of: panel) { _, open in if open == nil { focused = true } }
+        #endif
+        #if !os(tvOS)
         // A sync that finishes with its card closed says so here, with Undo.
         .onChange(of: audioSync.phase) { _, phase in
             guard panel != .tracks else { return }
@@ -583,8 +608,15 @@ struct PlayerView: View {
             default: break
             }
         }
+        .onChange(of: session.subtitleSelection) { old, selection in
+            offerAudioSyncIfNeeded(from: old, to: selection)
+        }
+        #endif
         .onDisappear {
-            audioSync.cancel(); generator.stop(); app.noteAirPlayingVideo(false)
+            #if !os(tvOS)
+            audioSync.cancel(); generator.stop()
+            #endif
+            app.noteAirPlayingVideo(false)
             #if os(iOS)
             ScreenBrightness.restore()
             #endif
@@ -593,7 +625,9 @@ struct PlayerView: View {
         .onChange(of: pipActive, initial: true) { _, active in session.drawsSubtitlesInPicture = active }
         // Release ranking prefers MP4 while the video goes to AirPlay.
         .onChange(of: session.slowSnapshot.isExternalPlaybackActive, initial: true) { _, active in app.noteAirPlayingVideo(active) }
+        #if !os(tvOS)  // the Siri Remote's arrows arrive as keys too; its commands handle them (tvMove)
         .modifier(PlayerKeys(actions: keyActions))
+        #endif
         .task(id: session.slowSnapshot.status == .playing || session.slowSnapshot.status == .paused) { await autoHide() }
         // Pausing shows the controls (they fade again after a while, so a paused frame reads as it played).
         .onChange(of: session.slowSnapshot.status == .paused) { _, paused in if paused { poke() } }
@@ -691,10 +725,12 @@ struct PlayerView: View {
         }
         // Generated subtitles belong to one video: a new one starts afresh, with
         // any saved for it at an earlier viewing, and the offer if it has none.
+        #if !os(tvOS)
         .modifier(GeneratedSubtitleHooks(session: session, generator: generator, offer: offerGeneratedSubtitles) { message in
             guard panel != .tracks else { return }
             flash(message, symbol: "exclamationmark.bubble", style: .warning)
         })
+        #endif
         // Next Episode or an episode from the list that couldn't be opened (not
         // found, or too slow): the one you're on carries on, and says so.
         .onChange(of: session.switchFailures) {
@@ -713,6 +749,7 @@ struct PlayerView: View {
             try? await Task.sleep(for: .milliseconds(600))  // let chapters settle
             guard !Task.isCancelled, let query = await app.skipQuery(for: session) else { return }
             await skip.load(query)
+            prefetchSkipTargets()
             followSkipSegments()
         }
         .task(id: thumbnailID) {
@@ -736,12 +773,14 @@ struct PlayerView: View {
         // system type, and the made-up ones a filter would ask for don't match
         // files another app (VLC, IINA, Infuse) has claimed, or anything in the
         // iPhone's Files, so the subtitles showed greyed out and couldn't be picked.
+        #if !os(tvOS)  // tvOS has no files to pick
         .fileImporter(isPresented: $importingSubtitle, allowedContentTypes: [.item]) { result in
             if case .success(let url) = result {
                 _ = url.startAccessingSecurityScopedResource()
                 session.importSubtitle(url)
             }
         }
+        #endif
         .sheet(isPresented: $searchingSubtitles) {
             if let key = session.item?.key {
                 SubtitleSearchSheet(key: key, release: session.currentResource?.variant.displayName,
@@ -778,6 +817,32 @@ struct PlayerView: View {
 
     private var thumbnailID: String {
         "\(session.item?.key.rawValue ?? "")|\((session.slowSnapshot.duration ?? 0) > 0)|\(app.settings.scrubThumbnails)"
+    }
+
+    #if !os(tvOS)  // Sync to the Audio isn't on Apple TV
+    private func offerAudioSyncIfNeeded(from old: SubtitleSelection, to selection: SubtitleSelection) {
+        // External subtitle loaded during playback with no saved timing: offer one-tap audio sync.
+        guard old != selection, case .external = selection, session.subtitleOffset.isDefault,
+              app.settings.offersAudioSync, !audioSync.isRunning else { return }
+        let status = session.slowSnapshot.status
+        guard status == .playing || status == .paused else { return }
+        flash("Subtitles loaded", symbol: "waveform", action: "Sync to Audio") {
+            audioSync.start(session)
+        }
+    }
+    #endif
+
+    /// Warms the pieces at the end of any upcoming intro or recap so tapping
+    /// Skip Intro doesn't stall on a torrent stream.
+    private func prefetchSkipTargets() {
+        guard let resource = session.currentResource,
+              let duration = session.slowSnapshot.duration, duration > 0,
+              let segments = skip.result?.segments else { return }
+        let now = session.position
+        for seg in segments {
+            guard seg.kind == .intro || seg.kind == .recap, let end = seg.end, end > now, end < duration else { continue }
+            TorrentStreamer.prefetch(for: resource.url, fraction: end / duration)
+        }
     }
 
     private func followSkipSegments() {
@@ -1213,6 +1278,7 @@ struct PlayerView: View {
     /// Saved generated subtitles for this video join the track list; then, if
     /// nothing is on and nothing is in your language (and you don't hear it
     /// either), a notice offers to generate them, which opens Generate Subtitles.
+    #if !os(tvOS)
     private func offerGeneratedSubtitles() async {
         guard let duration = session.slowSnapshot.duration else { return }
         SubtitleGenerator.addSaved(to: session)
@@ -1231,11 +1297,16 @@ struct PlayerView: View {
             panel = .tracks
         }
     }
+    #endif
 
     /// Where generated subtitles have been written, as fractions of the video, while they're being written.
     private func writtenFractions(duration: TimeInterval) -> [ClosedRange<Double>] {
+        #if os(tvOS)
+        return []
+        #else
         guard generator.isRunning, duration > 0 else { return [] }
         return generator.covered.ranges.map { min(1, $0.lowerBound / duration)...min(1, $0.upperBound / duration) }
+        #endif
     }
 
     /// A short message at the top. With an action (Undo) it stays longer and can
@@ -1278,6 +1349,9 @@ struct PlayerView: View {
     // MARK: Controls
 
     private var controls: some View {
+        #if os(tvOS)
+        tvControls
+        #else
         GeometryReader { geo in
             // Phones in landscape are short: tighter padding and smaller centre glyphs.
             let short = geo.size.height < 500
@@ -1309,6 +1383,116 @@ struct PlayerView: View {
                 }
             }
         }
+        #endif
+    }
+
+    #if os(tvOS)
+    /// Apple TV: the tabs this item has.
+    private var tvTabs: [TVPlayerTab] {
+        TVPlayerTab.allCases.filter { tab in
+            switch tab {
+            case .episodes: episodes.isSeries
+            case .chapters: !session.slowSnapshot.chapters.isEmpty
+            default: true
+            }
+        }
+    }
+
+    /// Apple TV: the TV-style bar at the bottom (TVPlayerControls.swift).
+    private var tvControls: some View {
+        ZStack(alignment: .bottom) {
+            LinearGradient(stops: [.init(color: .clear, location: 0.45), .init(color: .black.opacity(0.85), location: 1)],
+                           startPoint: .top, endPoint: .bottom)
+                .ignoresSafeArea()
+                .allowsHitTesting(false)
+            TVPlayerBar(session: session, tabs: tvTabs, showsTabs: tvTabsShown, openPanel: panel,
+                        focusedTab: $tvTab, anchors: $anchors) { tab in
+                // Its card is already open (focus opened it); Select opens it if it was closed.
+                if panel != tab.panel { toggle(tab.panel) }
+            }
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.stageSpace)) } action: {
+                    bottomBarHeight = $0.height
+                    barTop = $0.minY
+                }
+        }
+        .animation(Motion.standard(reduceMotion), value: tvTabsShown)
+    }
+
+    /// Left and right skip back and forward; down opens the tabs; up shows the bar.
+    private func tvMove(_ direction: MoveCommandDirection) {
+        guard !tvTabsShown, panel == nil, !showsCard else { return }
+        switch direction {
+        case .left: skipBy(forward: false)
+        case .right: skipBy(forward: true)
+        case .down:
+            poke()
+            withAnimation(Motion.standard(reduceMotion)) { tvTabsShown = true }
+            tvTab = tvTabs.first
+        default: poke()
+        }
+    }
+
+    /// A click plays or pauses, as on the TV's own player; with Skip Intro
+    /// showing, it skips (as Return does on the Mac).
+    private func tvSelect() {
+        guard !tvTabsShown, panel == nil, !showsCard else { return }
+        if !locked, !previewing, session.upNext == nil, skip.pillShown(controlsShown: controlsShown) {
+            perform(skip.accept())
+        } else {
+            session.togglePlayPause()
+            poke()
+        }
+    }
+
+    /// Menu steps back: from inside a card to its tab, from the tabs to the
+    /// bar (closing the card with them), from the bar to the film, then out.
+    private func tvExit() {
+        if tvTabsShown, tvTab == nil, let open = panel {
+            // Focus is in the card.
+            tvTab = tvTabs.first { $0.panel == open }
+        } else if tvTabsShown {
+            withAnimation(Motion.standard(reduceMotion)) {
+                tvTabsShown = false
+                panel = nil
+            }
+            tracksStartPage = nil
+            tvTab = nil
+            focused = true
+            poke()
+        } else if controlsVisible, session.appearsPlaying {
+            withAnimation(Motion.disappear) { controlsVisible = false }
+        } else {
+            Task { await app.closePlayer() }
+        }
+    }
+    #endif
+
+    #if os(tvOS)
+    /// The bar faded: the tabs go with it.
+    private func tvControlsHid() {
+        tvTabsShown = false
+        tvTab = nil
+        focused = true
+    }
+
+    /// As on the TV's own player, a focused tab shows its card: across the tabs, the card follows.
+    private func tvTabFocused(_ tab: TVPlayerTab?) {
+        if let tab, panel != tab.panel { toggle(tab.panel) }
+    }
+
+    /// Focus that falls back to the player while the tabs are open goes to a tab.
+    private func tvPlayerFocused(_ isFocused: Bool) {
+        if isFocused, tvTabsShown { tvTab = tvTabs.first { $0.panel == panel } ?? tvTabs.first }
+    }
+    #endif
+
+    /// Apple TV: the tabs keep the bar up while they're open.
+    private var tvHoldsControls: Bool {
+        #if os(tvOS)
+        tvTabsShown
+        #else
+        false
+        #endif
     }
 
     /// With the screen locked, only an Unlock button shows, so a pocket or a
@@ -1692,7 +1876,7 @@ struct PlayerView: View {
         case .volume:
             volumeControl
         case .lock:
-            #if os(iOS)
+            #if os(iOS) || os(tvOS)
             PlayerBarButton(symbol: "lock.open", label: "Lock Controls") {
                 withAnimation(Motion.snappy(reduceMotion)) { locked = true }
             }
@@ -1819,7 +2003,7 @@ struct PlayerView: View {
     private func closePanel() {
         panel = nil
         tracksStartPage = nil
-        focused = true
+        if !tvHoldsControls { focused = true }  // Apple TV: back to the tab (tvExit)
         poke()
     }
 
@@ -1855,7 +2039,11 @@ struct PlayerView: View {
         .frame(width: min(width, stageSize.width - 24))
         .playerCardSurface()
         .transition(reduceMotion ? .opacity : .scale(scale: 0.94, anchor: .bottom).combined(with: .opacity))
+        #if os(tvOS)
+        .focusSection()
+        #else  // Menu on the Siri Remote goes through tvExit, which hands focus back to the tab
         .onKeyPress(.escape) { closePanel(); return .handled }
+        #endif
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
         .padding(.leading, place.x)
         .padding(.bottom, place.bottom)
@@ -1869,8 +2057,10 @@ struct PlayerView: View {
                         onAddFile: { closePanel(); importingSubtitle = true },
                         onSearch: { closePanel(); searchingSubtitles = true },
                         onStyle: openStyle)
+                #if !os(tvOS)
                 .environment(audioSync)
                 .environment(generator)
+                #endif
         case .speed:
             // Its time left follows the playhead: only the card redraws for it.
             PlayheadReader(session: session) { position in
@@ -2130,7 +2320,7 @@ struct PlayerView: View {
             guard !Task.isCancelled else { return }
             let idle = Date().timeIntervalSince(lastInteraction) > 3
             if idle, controlsVisible, scrubFraction == nil, panel == nil, !styleOpen, app.party?.chatOpen != true,
-               !hoveringControls, !subtitleEditing, boostedFrom == nil {
+               !hoveringControls, !subtitleEditing, boostedFrom == nil, !tvHoldsControls {
                 withAnimation(Motion.disappear) { controlsVisible = false }
                 #if os(macOS)
                 window.hidePointer()
@@ -2161,6 +2351,7 @@ private struct LiveSubtitleLines<Content: View>: View {
 /// The player's hooks for generated subtitles, apart from its long chain of
 /// modifiers: a new video starts afresh and offers them; a failure with the
 /// card closed is said.
+#if !os(tvOS)
 private struct GeneratedSubtitleHooks: ViewModifier {
     let session: PlayerSession
     let generator: SubtitleGenerator
@@ -2176,6 +2367,7 @@ private struct GeneratedSubtitleHooks: ViewModifier {
             }
     }
 }
+#endif
 
 /// A `PlayheadClock` the timeline can advance while it draws: a class, so
 /// drawing a frame doesn't count as a change to the player's state.
@@ -2283,7 +2475,7 @@ struct PlayerKeys: ViewModifier {
             #if os(iOS)
             .onKeyPress(.escape) { actions.close(); return .handled }
             #endif
-            .onKeyPress(characters: .init(charactersIn: "[]{}”’-=_+vbacCzrlstjnpmeNP,.<>0123456789"), phases: .down) { press in
+            .onKeyPress(characters: .init(charactersIn: "[]{}”’-=_+vbacCzrlstjknpmeNP,.<>0123456789"), phases: .down) { press in
                 if let step = Self.subtitleStep(press.characters, modifiers: press.modifiers) {
                     actions.nudgeSubtitles(step)
                     return .handled
@@ -2305,6 +2497,7 @@ struct PlayerKeys: ViewModifier {
                 case "s": actions.snapshot()
                 case "t": actions.tools()
                 case "j": actions.jump()
+                case "k": actions.playPause()
                 case "m": actions.mute()
                 case "e": actions.episodes()
                 case "n": actions.chapter(1)
@@ -2687,5 +2880,52 @@ private struct EpisodeStepMenu: ViewModifier {
         } else {
             content
         }
+    }
+}
+
+#if os(tvOS)
+/// The Siri Remote's commands on the player. While the tabs are open, moves
+/// are left to the focus engine, which goes between the tabs and into the card.
+private struct TVRemoteCommands: ViewModifier {
+    let tabsShown: Bool
+    let playPause: () -> Void
+    let move: (MoveCommandDirection) -> Void
+    let exit: () -> Void
+    let select: () -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .onPlayPauseCommand(perform: playPause)
+            .onMoveCommand(perform: tabsShown ? nil : move)
+            .onExitCommand(perform: exit)
+            .onTapGesture(perform: select)
+    }
+}
+#endif
+
+/// Where the player's own focus lives (keys and the remote's commands reach
+/// the player through it).
+private struct PlayerFocus: ViewModifier {
+    var focused: FocusState<Bool>.Binding
+    /// Apple TV: the tabs are open and take focus themselves.
+    let stepsAside: Bool
+
+    func body(content: Content) -> some View {
+        #if os(tvOS)
+        // A focusable player would be one focus item the engine never looks
+        // inside, so the tabs and cards couldn't be reached. A full-screen
+        // catcher behind everything holds focus instead.
+        content.background {
+            Color.clear
+                .focusable(!stepsAside)
+                .focusEffectDisabled()
+                .focused(focused)
+        }
+        #else
+        content
+            .focusable()
+            .focusEffectDisabled()
+            .focused(focused)
+        #endif
     }
 }

@@ -112,7 +112,10 @@ public enum SettingsPage: String, CaseIterable, Identifiable, Hashable, Sendable
 
     /// Mobile Data is iPhone and iPad only. My Playback is folded into Playback.
     static var available: [SettingsPage] {
-        #if os(iOS)
+        #if os(tvOS)
+        // No downloads, mobile data or alerts on an Apple TV.
+        allCases.filter { ![.myPlayback, .downloads, .mobileData, .notifications].contains($0) }
+        #elseif os(iOS)
         allCases.filter { $0 != .myPlayback }
         #else
         allCases.filter { $0 != .mobileData && $0 != .myPlayback }
@@ -137,6 +140,8 @@ public enum SettingsPage: String, CaseIterable, Identifiable, Hashable, Sendable
     @MainActor static var everyoneTitle: String {
         #if os(macOS)
         "Everyone on this Mac"
+        #elseif os(tvOS)
+        "Everyone on this Apple TV"
         #else
         UIDevice.current.userInterfaceIdiom == .pad ? "Everyone on this iPad" : "Everyone on this iPhone"
         #endif
@@ -210,6 +215,10 @@ public struct SettingsView: View {
     #else
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var path: [SettingsRoute]
+    #if os(tvOS)
+    /// The row in focus, for the large icon and line beside the list.
+    @FocusState private var tvFocusedPage: SettingsPage?
+    #endif
     @State private var selection: SettingsPage
     /// Where to open, and later requests while the sheet is up (RootView's `openSettingsPage`).
     private let target: SettingsTarget?
@@ -241,10 +250,12 @@ public struct SettingsView: View {
             #else
             if app.settingsNeedsPIN {
                 SettingsPINGate { dismiss() }
-            } else if sizeClass == .regular {
-                split(selection: $selection)
             } else {
-                phoneList
+                #if os(tvOS)
+                tvList
+                #else
+                if sizeClass == .regular { split(selection: $selection) } else { phoneList }
+                #endif
             }
             #endif
         }
@@ -316,55 +327,68 @@ public struct SettingsView: View {
         .background(Palette.background.ignoresSafeArea())
     }
 
-    // MARK: iPhone
+    // MARK: iPhone and Apple TV
+
+    #if os(iOS) || os(tvOS)
+    /// Who's watching and every page, in one list that pushes each page.
+    private var pageList: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                Text("Settings")
+                    .font(SettingsMetrics.titleFont)
+                    .accessibilityAddTraits(.isHeader)
+                    .padding(.top, Spacing.s)
+                    .padding(.bottom, Spacing.l)
+                SettingsSearchField(text: $query)
+                    .padding(.bottom, Spacing.xl)
+                if query.isEmpty {
+                    SettingsProfileCard()
+                        .padding(.bottom, Spacing.xl)
+                    SettingsSections {
+                        Section {
+                            ForEach(SettingsPage.profileGroup) { page in
+                                NavigationLink(value: SettingsRoute.page(page)) { SettingsCategoryRow(page: page) }
+                                    .buttonStyle(SettingsRowPressStyle())
+                                    .accessibilityIdentifier("settings.\(page.rawValue)")
+                                    #if os(tvOS)
+                                    .focused($tvFocusedPage, equals: page)
+                                    #endif
+                            }
+                        } header: {
+                            SettingsScopeHeader.onlyFor(app.currentProfile)
+                        }
+                        ForEach(SettingsPage.groups, id: \.title) { group in
+                            Section {
+                                ForEach(group.pages) { page in
+                                    NavigationLink(value: SettingsRoute.page(page)) { SettingsCategoryRow(page: page) }
+                                        .buttonStyle(SettingsRowPressStyle())
+                                        .accessibilityIdentifier("settings.\(page.rawValue)")
+                                        #if os(tvOS)
+                                        .focused($tvFocusedPage, equals: page)
+                                        #endif
+                                }
+                            } header: {
+                                Text(ui: group.title)
+                            }
+                        }
+                    }
+                } else {
+                    SettingsSearchResults(query: query) { page, hit in
+                        reveal.target = hit
+                        path = [.page(page)]
+                    }
+                }
+            }
+            .padding(.horizontal, SettingsMetrics.pageInset)
+            .padding(.bottom, Spacing.xxxl)
+        }
+    }
+    #endif
 
     #if os(iOS)
     private var phoneList: some View {
         NavigationStack(path: $path) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    Text("Settings")
-                        .font(SettingsMetrics.titleFont)
-                        .accessibilityAddTraits(.isHeader)
-                        .padding(.top, Spacing.s)
-                        .padding(.bottom, Spacing.l)
-                    SettingsSearchField(text: $query)
-                        .padding(.bottom, Spacing.xl)
-                    if query.isEmpty {
-                        SettingsProfileCard()
-                            .padding(.bottom, Spacing.xl)
-                        SettingsSections {
-                            Section {
-                                ForEach(SettingsPage.profileGroup) { page in
-                                    NavigationLink(value: SettingsRoute.page(page)) { SettingsCategoryRow(page: page) }
-                                        .buttonStyle(SettingsRowPressStyle())
-                                        .accessibilityIdentifier("settings.\(page.rawValue)")
-                                }
-                            } header: {
-                                SettingsScopeHeader.onlyFor(app.currentProfile)
-                            }
-                            ForEach(SettingsPage.groups, id: \.title) { group in
-                                Section {
-                                    ForEach(group.pages) { page in
-                                        NavigationLink(value: SettingsRoute.page(page)) { SettingsCategoryRow(page: page) }
-                                            .buttonStyle(SettingsRowPressStyle())
-                                            .accessibilityIdentifier("settings.\(page.rawValue)")
-                                    }
-                                } header: {
-                                    Text(ui: group.title)
-                                }
-                            }
-                        }
-                    } else {
-                        SettingsSearchResults(query: query) { page, hit in
-                            reveal.target = hit
-                            path = [.page(page)]
-                        }
-                    }
-                }
-                .padding(.horizontal, SettingsMetrics.pageInset)
-                .padding(.bottom, Spacing.xxxl)
-            }
+            pageList
             .scrollDismissesKeyboard(.interactively)
             .background(Palette.background.ignoresSafeArea())
             .foregroundStyle(Palette.textPrimary)
@@ -382,7 +406,61 @@ public struct SettingsView: View {
         .environment(\.selectSettingsPage, SelectSettingsPageAction { page in path.append(.page(page)) })
     }
     #endif
+
+    #if os(tvOS)
+    /// Apple TV, as the TV's own Settings has it (the Apple TV page, part 2,
+    /// question 3): the list on the right, and on the left a large icon and a
+    /// line about the section in focus. Choosing a page pushes it and Menu
+    /// comes back. (Beside a sidebar of pages, Down from the tab bar fell into
+    /// the page instead of the list; the left half here holds nothing to focus.)
+    private var tvList: some View {
+        NavigationStack(path: $path) {
+            HStack(alignment: .center, spacing: Spacing.xxxl) {
+                TVSettingsSectionArt(page: tvFocusedPage)
+                    .frame(maxWidth: .infinity)
+                pageList
+                    .frame(width: 860)
+            }
+            .padding(.horizontal, Spacing.xxxl)
+            .background(Palette.background.ignoresSafeArea())
+            .foregroundStyle(Palette.textPrimary)
+            .toolbar(.hidden, for: .navigationBar)
+            .settingsDestinations()
+        }
+        .environment(\.selectSettingsPage, SelectSettingsPageAction { page in path.append(.page(page)) })
+    }
+    #endif
 }
+
+#if os(tvOS)
+/// Apple TV Settings' left half: the focused section's icon, large, with its
+/// title and summary under it; the gear and "Settings" before anything has focus.
+private struct TVSettingsSectionArt: View {
+    let page: SettingsPage?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        VStack(spacing: Spacing.xl) {
+            Image(systemName: page?.symbol ?? "gearshape")
+                .font(.system(size: 150, weight: .regular))
+                .foregroundStyle(.white)
+                .frame(width: 320, height: 320)
+                .background(LinearGradient(colors: [Palette.brandBright, Palette.brandDeep], startPoint: .top, endPoint: .bottom),
+                            in: RoundedRectangle(cornerRadius: 64, style: .continuous))
+                .shadow(color: .black.opacity(0.5), radius: 30, y: 20)
+                .contentTransition(.symbolEffect(.replace))
+            Text(ui: page?.title ?? "Settings").font(.title2.weight(.bold))
+            Text(ui: page?.summary ?? "Choose a section on the right.")
+                .font(.callout).foregroundStyle(Palette.textSecondary)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: 640)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .animation(reduceMotion ? nil : Motion.appear, value: page)
+        .accessibilityHidden(true)  // the focused row already says this
+    }
+}
+#endif
 
 // MARK: - Sidebar
 
@@ -584,9 +662,9 @@ struct SettingsCategoryRow: View {
     var body: some View {
         HStack(spacing: Spacing.l) {
             Image(systemName: page.symbol)
-                .font(.system(size: 15))
+                .font(.system(size: SettingsMetrics.rowIconSize))
                 .foregroundStyle(Palette.textSecondary)
-                .frame(width: 22)
+                .frame(width: SettingsMetrics.rowIconSize * 1.5)
                 .accessibilityHidden(true)
             Text(ui: page.title).foregroundStyle(Palette.textPrimary).lineLimit(1).layoutPriority(1)
             Spacer(minLength: 0)
@@ -632,6 +710,13 @@ extension View {
         navigationDestination(for: SettingsRoute.self) { route in
             SettingsRouteView(route: route)
                 .modifier(SettingsCloseButton(close: close))
+                #if os(tvOS)
+                // Down the middle like the list, under its own large title only.
+                .frame(maxWidth: SettingsMetrics.maxWidth)
+                .frame(maxWidth: .infinity)
+                .background(Palette.background.ignoresSafeArea())
+                .toolbar(.hidden, for: .navigationBar)
+                #endif
         }
     }
 }
@@ -661,7 +746,7 @@ private struct SettingsCloseButton: ViewModifier {
     var close: (() -> Void)?
 
     func body(content: Content) -> some View {
-        #if os(iOS)
+        #if os(iOS) || os(tvOS)
         if let close {
             content.toolbar {
                 if #available(iOS 26.0, *) {

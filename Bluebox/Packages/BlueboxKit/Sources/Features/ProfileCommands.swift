@@ -1,6 +1,9 @@
 import Domain
 import SwiftUI
 
+// Not on tvOS: it has no menu bar.
+#if !os(tvOS)
+
 /// The Profiles menu (Mac and the iPad's menu bar): every profile with a check
 /// on the current one and ⌃⌘1–4 on the first four, then Who's Watching and
 /// Manage Profiles. The menu bar is where the shortcuts can be found (rule 20).
@@ -51,3 +54,4 @@ public struct ProfileCommands: Commands {
         #endif
     }
 }
+#endif

@@ -212,6 +212,7 @@ struct TitleGrid: View {
 /// redraws the field and nothing else.
 struct SearchView: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.isDownloaded) private var isDownloaded
     @Environment(\.usesTopNav) private var usesTopNav
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// The debounced, trimmed query.
@@ -244,7 +245,9 @@ struct SearchView: View {
                     if usesTopNav || !query.isEmpty {
                         VStack(alignment: .leading, spacing: Spacing.xs) {
                             if usesTopNav {
-                                SearchQueryField(query: $query, results: results, onSubmit: remember)
+                                // Under 900 pt of page the results' columns are wider than 640: the field matches them.
+                                SearchQueryField(query: $query, results: results, onSubmit: remember,
+                                                 maxWidth: geo.size.width - inset * 2 < 900 ? .infinity : 640)
                                     .padding(.horizontal, inset)
                             }
                             if !query.isEmpty { filterChips(inset: inset) }
@@ -461,6 +464,8 @@ struct SearchView: View {
     /// a pause in typing; the last results stay on screen, dimmed, until then.
     private func search(_ q: String) async {
         guard !q.isEmpty else { await results.reset(nil); return }
+        // Offline: skip network search so downloaded and library matches show immediately.
+        if app.settings.isOffline { await results.reset(nil); return }
         if results.answered(for: q) { return }  // e.g. back from a title page
         let metadata = app.metadata
         // "dune 2021": the words go to the catalog, and that year's titles lead.
@@ -522,9 +527,20 @@ struct SearchView: View {
             let key = p.key.seriesKey ?? p.key
             if seen.insert(key).inserted { keys.append(key) }
         }
+        // Include downloaded titles so offline search always finds everything on the device.
+        for rawKey in app.completedDownloadKeys {
+            let key = rawKey.seriesKey ?? rawKey
+            if seen.insert(key).inserted { keys.append(key) }
+        }
         // Only what's already stored, in one read: this list is for instant matches, not more requests.
         let cached = (try? await app.store.titles(for: keys)) ?? [:]
-        titles += keys.compactMap { cached[$0] }
+        for key in keys {
+            if let t = cached[key] {
+                titles.append(t)
+            } else if let rec = app.downloads.completedRecord(for: key) {
+                titles.append(Title(key: key, kind: key.isSeries ? .series : .movie, name: rec.title))
+            }
+        }
         library = titles
     }
 
@@ -544,7 +560,9 @@ struct SearchView: View {
                     ForEach(titles) { t in
                         TitleCardLink(t, onOpen: { remember(query) }) {
                             VStack(alignment: .leading, spacing: Spacing.xs) {
-                                PosterCard(title: t.name, url: app.imageURL(t.poster, width: 104), width: 104)
+                                PosterCard(title: t.name, url: app.imageURL(t.poster, width: 104), width: 104,
+                                           badge: !isDownloaded(t.key) && availability?.playable.contains(t.key) == true ? "Ready" : nil,
+                                           isDownloaded: isDownloaded(t.key))
                                 Text(t.name).font(.caption.weight(.semibold)).lineLimit(1)
                             }
                             .frame(width: 104, alignment: .leading)

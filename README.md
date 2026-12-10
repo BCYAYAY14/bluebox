@@ -10,7 +10,7 @@
 &nbsp;
 <a href="https://github.com/BCYAYAY14/bluebox/releases/latest/download/Bluebox-mac.dmg"><img src="https://img.shields.io/badge/Download_for_Mac-1C1C1E?style=for-the-badge&logo=apple&logoColor=white" alt="Download for Mac"></a>
 
-<sub><a href="https://github.com/BCYAYAY14/bluebox/releases/latest">Latest release</a> · iOS 18 and later · Apple silicon Macs · Apple TV coming soon · <a href="https://bcyayay14.github.io/bluebox/">Docs</a> · <a href="https://bcyayay14.github.io/bluebox/faq.html">FAQ</a> · <a href="CHANGELOG.md">Changelog</a> · <a href="LICENSE">MIT licence</a></sub>
+<sub><a href="https://github.com/BCYAYAY14/bluebox/releases/latest">Latest release</a> · iOS 18 and later · Apple silicon Macs · <a href="#apple-tv-beta">Apple TV (beta)</a> · <a href="https://bcyayay14.github.io/bluebox/">Docs</a> · <a href="https://bcyayay14.github.io/bluebox/faq.html">FAQ</a> · <a href="CHANGELOG.md">Changelog</a> · <a href="LICENSE">MIT licence</a></sub>
 
 </div>
 
@@ -18,7 +18,7 @@
 
 Bluebox is a free, open-source movie and TV app for iPhone, iPad and Mac, styled like Netflix. It doesn't host anything: it plays what you bring, from Stremio add-ons, torrents, debrid services, Jellyfin, Emby, Plex, WebDAV and your own files.
 
-> **Apple TV is coming soon.** A tvOS app is the next thing being built, driven by the same iPhone remote.
+> **Apple TV is in beta.** The [Apple TV app](#apple-tv-beta) is out to sideload, but it hasn't been tried on a real Apple TV yet.
 
 **New here?** The [documentation](https://bcyayay14.github.io/bluebox/) covers installing, adding sources, the player, the remote and Watch Party, and the [Help and FAQ](https://bcyayay14.github.io/bluebox/faq.html) page walks through what to do when something goes wrong.
 
@@ -64,6 +64,18 @@ Prefer the file? [Download the latest IPA](https://github.com/BCYAYAY14/bluebox/
 
 Needs macOS 15 or later on an Apple silicon Mac.
 
+## Apple TV (beta)
+
+> **Beta: not yet tried on a real Apple TV.** It has only run on Apple's tvOS simulator so far. If you try it, please [say how it went](https://github.com/BCYAYAY14/bluebox/issues): whether it opens, plays an MKV, fills the Top Shelf and takes your sources from the iPhone.
+
+1. [Download the Apple TV IPA](https://github.com/BCYAYAY14/bluebox/releases/latest/download/Bluebox-tv.ipa).
+2. On the Apple TV, open **Settings › Remotes and Devices › Remote App and Devices**, so a computer on the same network can pair with it.
+3. Install the IPA with [Sideloadly](https://sideloadly.io) (Mac or Windows: choose the Apple TV, drop in the IPA, sign in with your Apple ID and click **Start**) or [atvloadly](https://github.com/bitxeno/atvloadly) (Docker on Linux, and it refreshes the app for you).
+
+With a free Apple ID the app stops opening after 7 days until it's refreshed; that's Apple's limit. Needs tvOS 18 or later.
+
+On the TV there are no files to open, so folders and .torrent files stay on the iPhone and Mac. Media servers and add-ons come over from the iPhone with **Settings › Sources › Send Sources from iPhone**. tvOS can clear the TV's storage when it runs short; Bluebox then gets your library back from your account or Trakt. The Top Shelf shows Continue Watching and My List. The iPhone remote can start things on the TV and drive the player, while menus stay with the Siri Remote.
+
 ## What it does
 
 - **A Netflix-style home:** Continue Watching, My List, your own lists and smart lists, Top Picks, what's new, your add-ons' own catalogs as rows, and collection pages.
@@ -90,7 +102,7 @@ brew install xcodegen
 cd Bluebox && xcodegen generate && open Bluebox.xcodeproj
 ```
 
-Pick the **Bluebox-iOS** or **Bluebox-macOS** scheme. Set your own team under Signing & Capabilities, or change `DEVELOPMENT_TEAM` in `project.yml`. The torrent engine ships prebuilt, with its wrapper's source in `Packages/BlueboxKit/LibTorrent/LibTorrentEngine`. To build it yourself (libtorrent 2.1, checksum-verified, for iOS, the iOS Simulator and macOS):
+Pick the **Bluebox-iOS**, **Bluebox-macOS** or **Bluebox-tvOS** scheme. Set your own team under Signing & Capabilities, or change `DEVELOPMENT_TEAM` in `project.yml`. The torrent engine ships prebuilt, with its wrapper's source in `Packages/BlueboxKit/LibTorrent/LibTorrentEngine`. To build it yourself (libtorrent 2.1, checksum-verified, for iOS, tvOS, their simulators and macOS):
 
 ```bash
 brew install cmake ninja boost

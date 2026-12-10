@@ -192,15 +192,42 @@ extension AppModel {
     }
 
     /// What a download of `key` fetches: the source's own file, or the add-ons' best release.
+    /// Pre-checks debrid URLs with a quick HEAD so expired or dead links are skipped before queuing.
     func downloadTarget(for key: MediaKey) async throws -> (variant: MediaVariant, resource: PlaybackResource?) {
         guard let variant = await downloadableVariant(for: key) else { throw DownloadError.notDownloadable }
         guard variant.sourceID == addons.id else { return (variant, nil) }
-        guard let release = try await downloadRelease(for: key, strict: false) else { throw SeasonDownloadError.noRelease }
+        guard let release = try await verifiedDownloadRelease(for: key) else { throw SeasonDownloadError.noRelease }
         if release.magnet != nil, !release.isDebrid, !TorrentStreamer.isAvailable {
             throw TorrentStreamError.unavailableOnThisPlatform
         }
         let v = await addons.variant(for: release, key: key)
         return (v, release.url.map { PlaybackResource(variant: v, url: $0) })
+    }
+
+    /// Picks the best release for `key`, verifying debrid links respond 2xx/3xx
+    /// before queuing a season so dead links don't fail episode by episode.
+    private func verifiedDownloadRelease(for key: MediaKey) async throws -> AddonRelease? {
+        let first = try await downloadRelease(for: key, strict: false)
+        guard let first else { return nil }
+        guard first.isDebrid, let url = first.url else { return first }
+        if await debridURLReachable(url) { return first }
+        let ranked = (try? await addons.releases(for: key)) ?? []
+        let rule = downloadSettings.rule(for: key.seriesKey ?? key)
+        for candidate in ranked where candidate.id != first.id && SmartDownloads.fits(candidate, rule: rule) {
+            if candidate.isDebrid, let u = candidate.url {
+                if await debridURLReachable(u) { return candidate }
+            } else if candidate.magnet != nil, (candidate.seeders ?? 1) > 0, TorrentStreamer.isAvailable {
+                return candidate
+            }
+        }
+        return first
+    }
+
+    private func debridURLReachable(_ url: URL) async -> Bool {
+        var req = URLRequest(url: url, timeoutInterval: 3)
+        req.httpMethod = "HEAD"
+        guard let (_, response) = try? await http.send(req) else { return false }
+        return (200..<400).contains(response.statusCode)
     }
 
     /// Queues a season's episodes in order. Every row shows "preparing" at

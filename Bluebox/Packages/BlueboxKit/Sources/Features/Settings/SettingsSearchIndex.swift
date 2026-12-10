@@ -12,6 +12,9 @@ enum SettingsSearchIndex {
         var phoneOnly = false
         /// Mac only (hidden from iPhone and iPad's search).
         var macOnly = false
+        /// Apple TV only; and hidden on the Apple TV (Send to Apple TV is the iPhone's).
+        var tvOnly = false
+        var notTV = false
         /// A page one level down from `page` that holds the row ("Torrent Engine").
         var subpage: String?
         var id: String { "\(page.rawValue)/\(subpage.map { $0 + "/" } ?? "")\(section)/\(title)" }
@@ -30,6 +33,10 @@ enum SettingsSearchIndex {
         .init(title: "Sign In", page: .account, section: "Account", keywords: ["email", "code", "apple", "sign out", "login"]),
         .init(title: "Sync Now", page: .account, section: "Account", keywords: ["cloud", "icloud"]),
         .init(title: "Sync API Keys", page: .account, section: "Account", keywords: ["keychain", "keys", "tokens", "debrid", "add-on links"]),
+        .init(title: "Send to Apple TV", page: .account, section: "Account", keywords: ["tv", "keys", "debrid", "pair", "remote"],
+              phoneOnly: true, notTV: true),
+        .init(title: "Get Your Keys from iPhone", page: .account, section: "Account", keywords: ["phone", "keys", "debrid", "pair"],
+              tvOnly: true),
         .init(title: "Change Server", page: .account, section: "Server", keywords: ["disconnect", "project"]),
         .init(title: "Trakt", page: .account, section: "Trakt", keywords: ["watchlist", "history", "scrobble"]),
         .init(title: "Sync Lists with Trakt", page: .account, section: "Trakt", keywords: ["custom lists", "lists", "trakt"]),
@@ -163,12 +170,14 @@ enum SettingsSearchIndex {
         .init(title: "Keep Screen Awake While Downloading", page: .downloads, section: "Downloading", keywords: ["sleep", "lock", "torrent"], phoneOnly: true),
         .init(title: "Always Show in Menu Bar", page: .downloads, section: "", keywords: ["menu bar", "status item", "mac"], macOnly: true),
         // Sources
-        .init(title: "Add Folder", page: .sources, section: "Sources", keywords: ["local", "files"]),
-        .init(title: "Add Jellyfin Server", page: .sources, section: "Sources", keywords: ["media server", "watched sync"]),
-        .init(title: "Add Emby Server", page: .sources, section: "Sources", keywords: ["media server", "emby", "watched sync"]),
-        .init(title: "Add Plex Server", page: .sources, section: "Sources", keywords: ["media server", "plex.tv", "token"]),
-        .init(title: "Add WebDAV Folder", page: .sources, section: "Sources", keywords: ["nas", "network share", "nextcloud", "synology", "dav"]),
-        .init(title: "SMB Shares", page: .sources, section: "Sources", keywords: ["samba", "windows share", "cifs", "nas", "network share", "connect to server"]),
+        // One "Add Source…" menu adds folders, Jellyfin, Emby, Plex and WebDAV (no folders on Apple TV).
+        .init(title: "Add Source", page: .sources, section: "Sources",
+              keywords: ["add folder", "local", "files", "media server", "watched sync", "jellyfin", "emby", "plex", "plex.tv", "token",
+                         "webdav", "nas", "network share", "nextcloud", "synology", "dav"]),
+        .init(title: "Send Sources from iPhone", page: .sources, section: "Sources", keywords: ["phone", "servers", "add-ons", "plex", "jellyfin", "pair"],
+              tvOnly: true),
+        .init(title: "Folders on Apple TV", page: .sources, section: "Sources", keywords: ["files", "torrent", "local"], tvOnly: true),
+        .init(title: "SMB Shares", page: .sources, section: "Sources", keywords: ["samba", "windows share", "cifs", "nas", "network share", "connect to server"], notTV: true),
         .init(title: "Open Movies", page: .sources, section: "Sources", keywords: ["blender", "creative commons"]),
         .init(title: "Test All Sources", page: .sources, section: "Sources", keywords: ["connection"]),
         .init(title: "Add Link", page: .sources, section: "Direct Links", keywords: ["url", "hls", "m3u8", "mp4"]),
@@ -196,7 +205,7 @@ enum SettingsSearchIndex {
         .init(title: "What Smart Downloads Does on Its Own", page: .privacy, section: "Your Account", keywords: ["delete", "smart downloads", "other devices"]),
         .init(title: "Downloads Live Activity", page: .privacy, section: "This Device", keywords: ["lock screen", "dynamic island"], phoneOnly: true),
         .init(title: "Allow Remote Control of This Device", page: .privacy, section: "This Device", keywords: ["remote", "control", "realtime"]),
-        .init(title: "Use This Device as a Remote", page: .privacy, section: "This Device", keywords: ["remote", "control", "iphone"]),
+        .init(title: "Use This Device as a Remote", page: .privacy, section: "This Device", keywords: ["remote", "control", "iphone"], notTV: true),
         .init(title: "Save Search History", page: .privacy, section: "Search", keywords: ["recent searches", "history", "privacy", "pause"]),
         .init(title: "Clear Search History", page: .privacy, section: "Search", keywords: ["recent searches", "history", "delete"]),
         // Notifications
@@ -223,10 +232,13 @@ enum SettingsSearchIndex {
     ]
 
     static func isAvailable(_ e: Entry) -> Bool {
-        #if os(iOS)
-        !e.macOnly
+        guard SettingsPage.available.contains(e.page) else { return false }  // Apple TV's missing pages
+        #if os(tvOS)
+        return !e.macOnly && !e.notTV
+        #elseif os(iOS)
+        return !e.macOnly && !e.tvOnly
         #else
-        !e.phoneOnly
+        return !e.phoneOnly && !e.tvOnly
         #endif
     }
 

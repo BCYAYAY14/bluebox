@@ -1,4 +1,6 @@
-import CoreSpotlight
+#if !os(tvOS)
+import CoreSpotlight  // tvOS has no Spotlight
+#endif
 import DesignSystem
 import Domain
 import Foundation
@@ -117,20 +119,21 @@ extension AppModel {
                 let code = next.season.flatMap { s in next.episode.map { "S\(s)·E\($0)" } }
                 let link: SystemLink = next.key.map { .play(key: $0.rawValue) } ?? .title(key: title.key.rawValue, episode: nil)
                 upNext.append(.init(key: next.key?.rawValue ?? title.key.rawValue, titleKey: title.key.rawValue, title: title.name,
-                                    subtitle: code ?? "Next Episode", isNew: next.isNew, link: link.url))
+                                    subtitle: code ?? "Next Episode", posterURL: shelfPoster(title),
+                                    isNew: next.isNew, link: link.url))
             } else {
                 let p = entry.progress
                 watching.append(.init(key: p.key.rawValue, titleKey: title.key.rawValue, title: title.name,
                                       subtitle: p.key.episodeNumbers.map { "S\($0.season)·E\($0.episode)" },
                                       progress: p.fraction, minutesLeft: p.remaining.map { max(1, Int(($0 / 60).rounded())) },
-                                      link: SystemLink.play(key: p.key.rawValue).url))
+                                      posterURL: shelfPoster(title), link: SystemLink.play(key: p.key.rawValue).url))
             }
         }
         // Linkable titles only: a local file's key means nothing to a link.
         let list = ((try? await store.watchlist()) ?? []).prefix(30).compactMap { t -> LibrarySnapshot.Item? in
             let link = SystemLink.title(key: t.key.rawValue, episode: nil)
             guard SystemLink(url: link.url) != nil else { return nil }
-            return .init(key: t.key.rawValue, titleKey: t.key.rawValue, title: t.name, link: link.url)
+            return .init(key: t.key.rawValue, titleKey: t.key.rawValue, title: t.name, posterURL: shelfPoster(t), link: link.url)
         }
         watching = watching.filter { SystemLink(url: $0.link) != nil }
         upNext = upNext.filter { SystemLink(url: $0.link) != nil }
@@ -157,6 +160,15 @@ extension AppModel {
     }
 
     /// A small JPEG of the title's poster.
+    /// A web poster big enough for a Top Shelf card (about 400 pixels wide on a 4K TV).
+    private func shelfPoster(_ title: Title) -> URL? {
+        #if os(tvOS)
+        imageURL(title.poster, width: 200)
+        #else
+        nil
+        #endif
+    }
+
     private func thumbnail(for title: Title) async -> Data? {
         guard let url = imageURL(title.poster, width: CGFloat(SystemSurfaces.thumbnailWidth / 2)),
               let image = try? await ImagePipeline.shared.image(for: url, maxPixelWidth: SystemSurfaces.thumbnailWidth) else { return nil }
@@ -184,6 +196,7 @@ extension AppModel {
     /// is replaced instead, in case Spotlight lost its copy.
     private static func index(_ snapshot: LibrarySnapshot, downloads: [LibrarySnapshot.Item],
                               thumbnails: LibrarySnapshotStore) async {
+        #if !os(tvOS)
         guard CSSearchableIndex.isIndexingAvailable() else { return }
         let entries = snapshot.spotlightEntries(downloads: downloads)
         var current: [String: String] = [:]
@@ -224,13 +237,16 @@ extension AppModel {
         }
         let record = SpotlightRecord(replacedAt: replaceAll ? Date() : last?.replacedAt ?? Date(), items: current)
         if let data = try? JSONEncoder().encode(record) { defaults.set(data, forKey: SystemSurfaces.spotlightRecordKey) }
+        #endif
     }
 
     /// Erase All Data: the snapshot, its posters and Spotlight's entries go too.
     nonisolated static func eraseSystemSurfaces() {
         UserDefaults.standard.removeObject(forKey: SystemSurfaces.spotlightRecordKey)
         LibrarySnapshotStore.default.removeAll()
+        #if !os(tvOS)
         CSSearchableIndex.default().deleteSearchableItems(withDomainIdentifiers: [SystemSurfaces.spotlightDomain]) { _ in }
+        #endif
         #if canImport(WidgetKit) && os(iOS)
         WidgetCenter.shared.reloadAllTimelines()
         #endif
@@ -240,10 +256,12 @@ extension AppModel {
 
     /// A Spotlight result was opened: its identifier is a bluebox:// link.
     public func continueFromSpotlight(_ activity: NSUserActivity) {
+        #if !os(tvOS)
         guard activity.activityType == CSSearchableItemActionType,
               let id = activity.userInfo?[CSSearchableItemActivityIdentifier] as? String,
               let url = URL(string: id), let link = SystemLink(url: url) else { return }
         Task { await open(link) }
+        #endif
     }
 
     /// Opens a widget's, Spotlight's or Siri's link. A play link only plays

@@ -77,9 +77,11 @@ struct TorrentDiagnosticsPage: View {
             if !lines.isEmpty {
                 Section {
                     SettingsLink("Raw Metrics") { RawLogPage(title: "Raw Metrics", text: lines.suffix(300).map(\.raw).joined(separator: "\n")) }
+                    #if !os(tvOS)  // nowhere to share to from a TV
                     if FileManager.default.fileExists(atPath: Self.fileURL.path) {
                         ShareLink(item: Self.fileURL) { Label("Share Metrics File", systemImage: "square.and.arrow.up") }
                     }
+                    #endif
                     Button("Clear Diagnostics", role: .destructive) { confirmClear = true }
                 } footer: {
                     Text("The metrics file keeps up to about 10 MB, then starts over.")
@@ -220,6 +222,9 @@ struct ExportLogsButton: View {
     @State private var working = false
 
     var body: some View {
+        #if os(tvOS)
+        EmptyView()  // nowhere to share a log to from a TV
+        #else
         if let file {
             ShareLink(item: file) { Label("Share Log File", systemImage: "square.and.arrow.up") }
         } else {
@@ -237,6 +242,7 @@ struct ExportLogsButton: View {
             }
             .disabled(working)
         }
+        #endif
     }
 }
 

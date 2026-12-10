@@ -11,7 +11,7 @@ import Foundation
 struct KeptSubtitleStore: Sendable {
     let folder: URL
 
-    static let shared = KeptSubtitleStore(folder: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+    static let shared = KeptSubtitleStore(folder: AppFolders.support
         .appending(path: "Bluebox/Kept Subtitles", directoryHint: .isDirectory))
 
     struct Note: Codable, Hashable, Sendable {

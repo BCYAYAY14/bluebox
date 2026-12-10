@@ -433,7 +433,7 @@ struct DownloadQueueCard: View {
         return !c.isOnline ? "wifi.slash" : c.isExpensive ? "antenna.radiowaves.left.and.right" : "wifi"
     }
 
-    #if os(iOS)
+    #if os(iOS) || os(tvOS)
     private static let unmetered = "Wi‑Fi"
     #else
     private static let unmetered = "Online"

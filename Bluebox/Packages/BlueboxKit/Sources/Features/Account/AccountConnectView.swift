@@ -109,7 +109,7 @@ struct AccountJoinFromLink: View {
     }
 
     private var instructions: String {
-        #if os(iOS)
+        #if os(iOS) || os(tvOS)
         "On that device, open Settings › Account and choose Add Another Device. Scan its code with this device's Camera, or paste its link here."
         #else
         "On that device, open Settings › Account and choose Add Another Device. Copy the link there and paste it here."

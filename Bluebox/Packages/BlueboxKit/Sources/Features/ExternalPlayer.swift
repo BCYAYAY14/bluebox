@@ -1,6 +1,6 @@
 import Domain
 import Foundation
-#if os(iOS)
+#if os(iOS) || os(tvOS)
 import UIKit
 #else
 import AppKit
@@ -40,7 +40,7 @@ public enum ExternalPlayer: String, CaseIterable, Codable, Sendable, Identifiabl
 
     /// The players offered on this platform, in menu order.
     public static var forThisPlatform: [ExternalPlayer] {
-        #if os(iOS)
+        #if os(iOS) || os(tvOS)
         [.infuse, .vlc, .nplayer, .vidhub, .shareSheet]
         #else
         [.iina, .vlc, .mpv, .infuse]
@@ -126,7 +126,7 @@ public enum ExternalPlayer: String, CaseIterable, Codable, Sendable, Identifiabl
 extension ExternalPlayer {
     /// Installed on this device (the share sheet always is, on iOS).
     var isInstalled: Bool {
-        #if os(iOS)
+        #if os(iOS) || os(tvOS)
         if self == .shareSheet { return true }
         guard let scheme = queryScheme, let probe = URL(string: "\(scheme)://") else { return false }
         return UIApplication.shared.canOpenURL(probe)
@@ -161,7 +161,7 @@ extension ExternalPlayer {
     func open(_ url: URL, subtitles: [ExternalSubtitle]) async -> Bool {
         guard isInstalled else { return false }
         let subtitle = subtitles.first { !$0.url.isFileURL && Self.canOpen($0.url) }?.url
-        #if os(iOS)
+        #if os(iOS) || os(tvOS)
         if self == .shareSheet {
             ShareSheet.present(url)
             return true

@@ -696,10 +696,10 @@ struct HomeView: View {
                 LazyVStack(alignment: .leading, spacing: Spacing.rowGap) {
                     Group {
                         if let hero = model.visibleHero {
-                            HeroView(title: hero, width: geo.size.width, inset: inset, topInset: heroTop)
+                            HeroView(title: hero, width: geo.size.width, inset: inset, topInset: heroTop, pageHeight: geo.size.height)
                                 .id(hero.key)
                         } else if model.isLoading {
-                            HeroSkeleton(width: geo.size.width, inset: inset, topInset: heroTop)
+                            HeroSkeleton(width: geo.size.width, inset: inset, topInset: heroTop, pageHeight: geo.size.height)
                         }
                     }
                     .padding(.bottom, compact ? 0 : -Spacing.xl)
@@ -856,7 +856,7 @@ struct HomeView: View {
         }
         switch error as? MetadataError {
         case .offline?, .transport?:
-            #if os(iOS)
+            #if os(iOS) || os(tvOS)
             return "Bluebox couldn't reach the catalog, though this device is online. If it keeps happening, check that Bluebox is allowed to use Wi‑Fi and mobile data in the Settings app (Apps › Bluebox)."
             #else
             return "Bluebox couldn't reach the catalog, though this Mac is online. Check a VPN, firewall or content blocker, then try again."
@@ -878,7 +878,8 @@ struct HomeView: View {
 
     private func posterRow(_ title: String, titles: [Title], metrics: CardMetrics, inset: CGFloat,
                            seeAll: (() -> Void)? = nil) -> some View {
-        ShelfRow(title, items: titles, inset: inset, itemWidth: metrics.posterWidth, seeAll: seeAll) { t in
+        ShelfRow(title, items: titles, inset: inset, itemWidth: metrics.posterWidth, seeAll: seeAll,
+                 prefetch: { app.imageURL($0.poster, width: metrics.posterWidth) }) { t in
             TitleCardLink(t) {
                 PosterCard(title: t.name, url: app.imageURL(t.poster, width: metrics.posterWidth),
                            width: metrics.posterWidth, isDownloaded: isDownloaded(t.key))
@@ -1150,6 +1151,8 @@ struct HeroView: View {
     let inset: CGFloat
     /// Status bar plus the header, which the iPhone card sits below.
     var topInset: CGFloat = 0
+    /// The page's height, which caps the iPhone card's (`compactHeight`).
+    var pageHeight: CGFloat = .infinity
     @Environment(\.pushRoute) private var pushRoute
     @State private var onList = false
     @State private var playable = false
@@ -1176,7 +1179,12 @@ struct HeroView: View {
     var isCompact: Bool { width < 600 }
     static func wideHeight(_ width: CGFloat) -> CGFloat { min(max(width * 0.52, 440), 700) }
     var cardWidth: CGFloat { width - inset * 2 }
-    var cardHeight: CGFloat { cardWidth * 1.3 }
+    var cardHeight: CGFloat { Self.compactHeight(cardWidth: cardWidth, pageHeight: pageHeight) }
+    /// The iPhone card: a poster's shape, but no more than 55% of the page, so
+    /// the first row (Continue Watching) shows above the tab bar on smaller phones.
+    static func compactHeight(cardWidth: CGFloat, pageHeight: CGFloat) -> CGFloat {
+        min(cardWidth * 1.3, max(340, pageHeight * 0.55))
+    }
 
     var body: some View {
         Group {
@@ -1537,10 +1545,12 @@ struct HeroSkeleton: View {
     let width: CGFloat
     let inset: CGFloat
     let topInset: CGFloat
+    var pageHeight: CGFloat = .infinity
 
     var body: some View {
         if width < 600 {
-            SkeletonBlock(width: width - inset * 2, height: (width - inset * 2) * 1.3, radius: Radius.hero)
+            SkeletonBlock(width: width - inset * 2,
+                          height: HeroView.compactHeight(cardWidth: width - inset * 2, pageHeight: pageHeight), radius: Radius.hero)
                 .padding(.horizontal, inset)
                 .padding(.top, topInset + Spacing.s)
         } else {

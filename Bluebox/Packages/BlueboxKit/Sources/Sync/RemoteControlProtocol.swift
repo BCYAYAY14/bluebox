@@ -40,6 +40,8 @@ public struct RemoteNowPlaying: Codable, Hashable, Sendable {
     public var skipOffer: String?
     /// Chapter starts, for marks on the phone's timeline.
     public var chapters: [TimeInterval]?
+    /// Chapter titles matching `chapters`, for the remote's Chapters picker.
+    public var chapterTitles: [String]?
     /// Counts up per publishing device, so a late message can't undo a newer one.
     /// Starts from the clock, so it keeps counting up across the Mac's relaunches.
     public var seq: Int
@@ -53,12 +55,13 @@ public struct RemoteNowPlaying: Codable, Hashable, Sendable {
     public init(deviceID: String, deviceName: String, title: String, subtitle: String? = nil, position: TimeInterval,
                 duration: TimeInterval?, paused: Bool, audioTracks: [RemoteTrack] = [], subtitleTracks: [RemoteTrack] = [],
                 audioID: String? = nil, subtitleID: String? = nil, volume: Float = 1, hasNext: Bool = false,
-                skipOffer: String? = nil, chapters: [TimeInterval]? = nil, seq: Int = 0,
+                skipOffer: String? = nil, chapters: [TimeInterval]? = nil, chapterTitles: [String]? = nil, seq: Int = 0,
                 version: Int? = RemoteNowPlaying.currentVersion) {
         self.deviceID = deviceID; self.deviceName = deviceName; self.title = title; self.subtitle = subtitle
         self.position = position; self.duration = duration; self.paused = paused
         self.audioTracks = audioTracks; self.subtitleTracks = subtitleTracks; self.audioID = audioID; self.subtitleID = subtitleID
-        self.volume = volume; self.hasNext = hasNext; self.skipOffer = skipOffer; self.chapters = chapters
+        self.volume = volume; self.hasNext = hasNext; self.skipOffer = skipOffer
+        self.chapters = chapters; self.chapterTitles = chapterTitles
         self.seq = seq; self.version = version
     }
 

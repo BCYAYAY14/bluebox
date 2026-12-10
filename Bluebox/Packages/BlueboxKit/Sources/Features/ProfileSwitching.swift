@@ -2,7 +2,7 @@ import DesignSystem
 import Domain
 import Persistence
 import SwiftUI
-#if canImport(LocalAuthentication)
+#if canImport(LocalAuthentication) && !os(tvOS)
 import LocalAuthentication
 #endif
 
@@ -348,7 +348,11 @@ struct ProfilePINEntry: View {
     /// The device owner (Touch ID, Face ID or the device password) can take
     /// the lock off and open the profile.
     private func forgot() {
-        #if canImport(LocalAuthentication)
+        #if os(tvOS)
+        // An Apple TV has no device owner to ask (no Touch ID, Face ID or passcode).
+        message = mode == .settings ? "Ask whoever looks after this device."
+            : "Remove the lock from Manage Profiles on a profile you can open."
+        #elseif canImport(LocalAuthentication)
         let context = LAContext()
         var error: NSError?
         guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: &error) else {

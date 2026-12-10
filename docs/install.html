@@ -50,6 +50,7 @@
 <ul>
   <li><strong>iPhone or iPad:</strong> iOS 18 or later, and a sideloading app (AltStore, SideStore, Feather, FlareStore, ESign or similar). Bluebox isn't on the App Store.</li>
   <li><strong>Mac:</strong> macOS 15 or later on an Apple silicon Mac (M1 or newer). Intel Macs aren't supported.</li>
+  <li><strong>Apple TV (beta):</strong> tvOS 18 or later, and Sideloadly or atvloadly to install it (<a href="#apple-tv">Apple TV</a>).</li>
   <li><strong>No account.</strong> Bluebox works on its own. Sync, the iPhone remote and Watch Party need your own free Supabase project, which you can add later (<a href="sync.html">Sync and accounts</a>).</li>
 </ul>
 
@@ -99,6 +100,16 @@
 <h3 id="ipa">The IPA file<a class="anchor" href="#ipa" aria-label="Link to this section">#</a></h3>
 <p>Prefer to sideload the file yourself? <a href="https://github.com/BCYAYAY14/bluebox/releases/latest/download/Bluebox.ipa">Download the latest IPA</a>. You won't get update notices through a source this way; Bluebox still tells you in Settings › About when a new release is out.</p>
 <div class="note"><p><strong>Free Apple ID?</strong> Apple lets apps signed with a free Apple ID run for 7 days. AltStore and SideStore refresh them for you in the background; if Bluebox stops opening, open your sideloading app and refresh it. This is Apple's limit, not Bluebox's.</p></div>
+
+<h2 id="apple-tv">Apple TV (beta)<a class="anchor" href="#apple-tv" aria-label="Link to this section">#</a></h2>
+<div class="note"><p><strong>Beta: not yet tried on a real Apple TV.</strong> It has only run on Apple's tvOS simulator so far. If you try it, please <a href="https://github.com/BCYAYAY14/bluebox/issues">say how it went</a>: whether it opens, plays an MKV, fills the Top Shelf and takes your sources from the iPhone.</p></div>
+<ol>
+  <li><a href="https://github.com/BCYAYAY14/bluebox/releases/latest/download/Bluebox-tv.ipa">Download the Apple TV IPA</a> (<code>Bluebox-tv.ipa</code>).</li>
+  <li>On the Apple TV, open <strong>Settings › Remotes and Devices › Remote App and Devices</strong>, so a computer on the same network can pair with it.</li>
+  <li>Install the IPA with <a href="https://sideloadly.io">Sideloadly</a> (Mac or Windows: choose the Apple TV, drop in the IPA, sign in with your Apple ID and click <strong>Start</strong>) or <a href="https://github.com/bitxeno/atvloadly">atvloadly</a> (Docker on Linux, and it refreshes the app for you).</li>
+</ol>
+<p>With a free Apple ID the app stops opening after 7 days until it's refreshed; that's Apple's limit. Needs tvOS 18 or later.</p>
+<p>On the TV there are no files to open, so folders and .torrent files stay on the iPhone and Mac. Media servers and add-ons come over from the iPhone with <strong>Settings › Sources › Send Sources from iPhone</strong>. tvOS can clear the TV's storage when it runs short; Bluebox then gets your library back from your account or Trakt (<a href="sync.html">Sync and accounts</a>). The Top Shelf shows Continue Watching and My List. The <a href="remote.html">iPhone remote</a> can start things on the TV and drive the player, while menus stay with the Siri Remote.</p>
 
 <h2 id="first-run">First run: what to set up<a class="anchor" href="#first-run" aria-label="Link to this section">#</a></h2>
 <p>Bluebox opens straight to Home. Out of the box it already works: titles come from Cinemeta, and the Torrentio and StremThru add-ons find releases. These make it better, in order of how much they help:</p>

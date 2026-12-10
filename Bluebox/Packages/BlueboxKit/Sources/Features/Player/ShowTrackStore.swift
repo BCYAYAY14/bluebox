@@ -24,7 +24,7 @@ extension AppModel {
         }
         // A subtitle file chosen for a title is kept with it (`KeptSubtitleStore`).
         session.onSubtitleFileChosen = { [weak session] key, url in
-            try? KeptSubtitleStore.shared.keep(url, for: key, duration: session?.snapshot.duration)
+            _ = try? KeptSubtitleStore.shared.keep(url, for: key, duration: session?.snapshot.duration)
         }
     }
 }

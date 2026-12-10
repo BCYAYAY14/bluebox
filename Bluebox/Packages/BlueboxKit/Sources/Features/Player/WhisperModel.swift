@@ -1,3 +1,6 @@
+// Not on tvOS: WhisperKit doesn't support it.
+#if !os(tvOS)
+import Domain
 import Foundation
 import Observation
 import Subtitles
@@ -27,7 +30,7 @@ final class WhisperModel {
     private(set) var state: State = .absent
     private var kit: WhisperKit?
 
-    private let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+    private let folder = AppFolders.support
         .appending(path: "Bluebox/Whisper", directoryHint: .isDirectory)
 
     init() {
@@ -112,3 +115,4 @@ struct WhisperListening: SpeechListening, @unchecked Sendable {
         return out
     }
 }
+#endif

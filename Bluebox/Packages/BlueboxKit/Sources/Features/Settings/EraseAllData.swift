@@ -47,7 +47,7 @@ extension AppModel {
 /// Everything Bluebox keeps on this device, deleted at launch after Erase All Data.
 public enum EraseAllData {
     private static var appSupport: URL {
-        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        AppFolders.support
     }
 
     /// Inside the folder `AppModel.live` makes, so it's in Bluebox's own space
@@ -68,7 +68,7 @@ public enum EraseAllData {
         // Files. In a sandbox (iOS, the Mac app) these folders are Bluebox's
         // alone, so everything in them goes; otherwise only Bluebox's own.
         let caches = fm.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-        let documents = fm.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let documents = AppFolders.documents
         if isSandboxed {
             for dir in [appSupport, caches, documents, fm.temporaryDirectory] {
                 for item in (try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? [] {

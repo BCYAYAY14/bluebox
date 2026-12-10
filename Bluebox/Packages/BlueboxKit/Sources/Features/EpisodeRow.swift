@@ -57,7 +57,9 @@ struct EpisodeRow: View {
         guard p.position > 0 else { return nil }
         return p.fraction
     }
-    private var showsDownloadButton: Bool { download != nil || isPreparing || (canDownload && isPlayable) }
+    private var showsDownloadButton: Bool {
+        DeviceAbilities.downloads && (download != nil || isPreparing || (canDownload && isPlayable))
+    }
     private var large: Bool { thumbnailWidth >= 160 }
 
     var body: some View {
@@ -66,9 +68,17 @@ struct EpisodeRow: View {
             actions.play()
         } label: {
             VStack(alignment: .leading, spacing: large ? Spacing.s + 2 : Spacing.s) {
-                HStack(alignment: .center, spacing: Spacing.m) {
+                HStack(alignment: synopsisBeside ? .top : .center, spacing: Spacing.m) {
                     thumbnail
-                    titleBlock
+                    if synopsisBeside {
+                        // iPad and Mac: the synopsis beside the still, where the row had empty room.
+                        VStack(alignment: .leading, spacing: Spacing.s) {
+                            titleBlock
+                            synopsis(lines: 3)
+                        }
+                    } else {
+                        titleBlock
+                    }
                     Spacer(minLength: 0)
                     // Room for the download button, drawn over the row so it isn't inside this button.
                     if showsDownloadButton { Color.clear.frame(width: 44, height: 1) }
@@ -77,14 +87,8 @@ struct EpisodeRow: View {
                     SpoilerHiddenSynopsis(large: large)
                         // Room for Show, drawn over the row so it isn't inside this button.
                         .padding(.trailing, 56)
-                } else if !episode.overview.isEmpty {
-                    Text(episode.overview)
-                        .font(large ? .callout : .footnote)
-                        .foregroundStyle(Palette.textSecondary)
-                        .lineLimit(2)
-                        .multilineTextAlignment(.leading)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                } else if !episode.overview.isEmpty, !synopsisBeside {
+                    synopsis(lines: 2)
                 }
             }
             .padding(Spacing.m - 2)
@@ -127,6 +131,20 @@ struct EpisodeRow: View {
         .animation(Motion.hover, value: hovering)
         .opacity(isPlayable || isChecking || download?.state == .completed ? 1 : 0.55)
         .blueboxContextMenu("\(episode.number). \(episode.name)", gate: gate) { menu }
+    }
+
+    /// Large rows with a synopsis you may see put it beside the still. A hidden
+    /// one stays under it, where its Show button has room.
+    private var synopsisBeside: Bool { large && !episode.overview.isEmpty && !guarded }
+
+    private func synopsis(lines: Int) -> some View {
+        Text(episode.overview)
+            .font(large ? .callout : .footnote)
+            .foregroundStyle(Palette.textSecondary)
+            .lineLimit(lines)
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var background: some View {
@@ -213,7 +231,7 @@ struct EpisodeRow: View {
                 BlueboxMenuButton(download.state == .completed ? "Delete Download" : "Cancel Download",
                                   systemImage: "trash", role: .destructive) { actions.deleteDownload(download) }
             }
-        } else if canDownload && isPlayable {
+        } else if canDownload && isPlayable && DeviceAbilities.downloads {
             BlueboxMenuSection {
                 BlueboxMenuButton("Download", systemImage: "arrow.down.circle") { actions.download() }
             }
@@ -246,6 +264,7 @@ private struct EpisodeRowButtonStyle: ButtonStyle {
             .scaleEffect(configuration.isPressed ? 0.98 : 1)
             #endif
             .animation(Motion.press, value: configuration.isPressed)
+            .tvFocus(.row)
     }
 }
 

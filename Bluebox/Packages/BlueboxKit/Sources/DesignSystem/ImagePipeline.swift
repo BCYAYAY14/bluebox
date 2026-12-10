@@ -98,7 +98,7 @@ public actor ImagePipeline {
         guard loading.gaveUp.isSuperset(of: loading.waiting) else { return }
         Task {
             try? await Task.sleep(for: Self.abandonGrace)
-            await self.cancelIfAbandoned(slot, task)
+            self.cancelIfAbandoned(slot, task)
         }
     }
 

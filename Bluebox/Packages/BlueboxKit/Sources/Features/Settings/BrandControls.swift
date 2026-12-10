@@ -14,6 +14,8 @@ struct BrandColorWell: View {
     var body: some View {
         #if os(macOS)
         MacColorWell(title: title, color: $color, supportsOpacity: supportsOpacity)
+        #elseif os(tvOS)
+        EmptyView()  // no colour picker on tvOS
         #else
         ColorPicker(title, selection: $color, supportsOpacity: supportsOpacity).labelsHidden()
         #endif

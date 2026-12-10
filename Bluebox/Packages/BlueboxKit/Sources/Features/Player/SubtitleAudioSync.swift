@@ -1,3 +1,5 @@
+// Not on tvOS: it has no Speech framework.
+#if !os(tvOS)
 import AVFoundation
 import Domain
 import Foundation
@@ -519,3 +521,4 @@ enum TranscriberListening {
         }
     }
 }
+#endif

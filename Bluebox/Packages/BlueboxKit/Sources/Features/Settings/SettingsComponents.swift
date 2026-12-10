@@ -27,7 +27,14 @@ enum SettingsMetrics {
     static let titleFont = Font.largeTitle.weight(.heavy)
     static let rowFont = Font.body
     #endif
+    #if os(tvOS)
+    static let maxWidth: CGFloat = 1100  // read from across the room, at 1920 points wide
+    /// The category rows' glyphs: at the iPad's 15 points they were specks on a TV.
+    static let rowIconSize: CGFloat = 30
+    #else
     static let maxWidth: CGFloat = 760
+    static let rowIconSize: CGFloat = 15
+    #endif
     static let hairline = Palette.separator
     static let destructive = Color(red: 0.92, green: 0.24, blue: 0.27)
 }
@@ -90,7 +97,7 @@ struct SettingsForm<Content: View, Preview: View>: View {
     }
 
     private var compact: Bool {
-        #if os(iOS)
+        #if os(iOS) || os(tvOS)
         sizeClass == .compact
         #else
         false
@@ -199,7 +206,7 @@ struct SettingsForm<Content: View, Preview: View>: View {
 /// Not observed: writing a frame never redraws the page.
 @MainActor
 final class SettingsRowFrames {
-    static let space = "settings.content"
+    nonisolated static let space = "settings.content"
     var minY: [String: CGFloat] = [:]
 }
 
@@ -353,6 +360,7 @@ struct SettingsActionStyle: ButtonStyle {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
                 .opacity(configuration.isPressed ? 0.5 : 1)
+                .tvFocus(.row)
         }
     }
 }
@@ -549,6 +557,7 @@ struct SettingsRowPressStyle: ButtonStyle {
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
             .opacity(configuration.isPressed ? 0.55 : 1)
+            .tvFocus(.row)
     }
 }
 

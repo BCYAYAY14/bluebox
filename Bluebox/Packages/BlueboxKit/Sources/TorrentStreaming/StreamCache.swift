@@ -7,12 +7,13 @@
 //  first to a size limit. Written for Bluebox.
 //
 
+import Domain
 import Foundation
 
 public enum StreamCache {
     /// Application Support/Streams.
     public static var root: URL {
-        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        AppFolders.support
             .appending(path: "Streams", directoryHint: .isDirectory)
     }
 
@@ -52,8 +53,13 @@ public enum StreamCache {
         while !FileManager.default.fileExists(atPath: url.path), url.pathComponents.count > 1 {
             url = url.deletingLastPathComponent()
         }
+        #if os(tvOS)
+        // tvOS has no "important usage" figure: its caches can be purged at any time anyway.
+        let values = try? url.resourceValues(forKeys: [.volumeAvailableCapacityKey])
+        #else
         let values = try? url.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey, .volumeAvailableCapacityKey])
         if let important = values?.volumeAvailableCapacityForImportantUsage, important > 0 { return important }
+        #endif
         return values?.volumeAvailableCapacity.map(Int64.init)
     }
 

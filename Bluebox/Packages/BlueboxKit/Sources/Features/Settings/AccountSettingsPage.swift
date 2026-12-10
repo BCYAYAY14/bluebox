@@ -19,10 +19,31 @@ struct AccountSettingsPage: View {
         let setupRunning = app.serverSetup.isRunning
         Group {
             if account.isSignedIn {
-                AccountScreen(card: false) { AccountOverview() }
+                AccountScreen(card: false) {
+                    AccountOverview()
+                    #if os(iOS)
+                    SendToAppleTVRow()
+                    #endif
+                }
             } else {
                 AccountScreen {
+                    #if os(tvOS)
+                    // Keys from an iPhone first: typing them with a remote is the fallback below.
+                    KeyHandoffReceiveCard()
+                    Hairline()
+                    #endif
                     if !account.isConfigured {
+                        #if os(tvOS)
+                        // Apple TV: the access-token steps open websites, so only
+                        // typing a server's URL and key is offered here.
+                        if setupRunning {
+                            AccountSetupProgressView()
+                        } else if manual {
+                            AccountManualConnectView(manual: $manual)
+                        } else {
+                            AccountActionRow(title: "Enter URL and key instead") { manual = true }
+                        }
+                        #else
                         if setupRunning {
                             AccountSetupProgressView()
                         } else if manual {
@@ -30,11 +51,15 @@ struct AccountSettingsPage: View {
                         } else {
                             AccountConnectView(manual: $manual).accountRow("Supabase Project")
                         }
+                        #endif
                     } else {
                         AccountSignInView().accountRow("Sign In")
                         AccountServerRows(confirmDisconnect: $confirmDisconnect).padding(.top, Spacing.l)
                     }
                     TraktRows().padding(.top, Spacing.l)
+                    #if os(iOS)
+                    SendToAppleTVRow()
+                    #endif
                 }
                 // Each step starts at the top, rather than where the last one was scrolled to.
                 .id("\(account.isConfigured)-\(setupRunning)-\(manual)")

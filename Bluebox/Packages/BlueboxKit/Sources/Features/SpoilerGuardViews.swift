@@ -53,8 +53,8 @@ struct SpoilerRevealButton: View {
                 .foregroundStyle(Palette.textPrimary)
                 .padding(.horizontal, 10)
                 .frame(minHeight: 26)
-                .background(Palette.elevated, in: Capsule())
-                .overlay(Capsule().strokeBorder(Palette.edge))
+                .background(Palette.elevated, in: RoundedRectangle(cornerRadius: Radius.chip, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: Radius.chip, style: .continuous).strokeBorder(Palette.edge))
                 .frame(minWidth: 44, minHeight: 44)
                 .contentShape(Rectangle())
         }

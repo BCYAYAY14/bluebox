@@ -219,7 +219,7 @@ struct PlayerStatsCard: View {
         let text = PlaybackStats.report(i, app: "Bluebox \(AppVersion.display)", system: Self.system, device: Self.deviceModel, at: Date())
         #if os(iOS)
         UIPasteboard.general.string = text
-        #else
+        #elseif os(macOS)
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
         #endif
@@ -248,7 +248,8 @@ struct PlayerStatsCard: View {
         guard sysctlbyname(key, nil, &size, nil, 0) == 0, size > 0 else { return "Unknown device" }
         var bytes = [CChar](repeating: 0, count: size)
         guard sysctlbyname(key, &bytes, &size, nil, 0) == 0 else { return "Unknown device" }
-        return String(cString: bytes)
+        let utf8 = bytes.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }
+        return String(decoding: utf8, as: UTF8.self)
     }
 }
 

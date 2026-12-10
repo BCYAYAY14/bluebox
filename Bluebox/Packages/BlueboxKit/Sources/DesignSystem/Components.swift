@@ -266,6 +266,7 @@ public struct ShelfRow<Item: Identifiable, Card: View>: View {
     let inset: CGFloat
     let itemWidth: CGFloat?
     let seeAll: (() -> Void)?
+    let prefetch: ((Item) -> URL?)?
     let card: (Item) -> Card
     /// Where the row is scrolled to. Only the pager reads it: read here, each
     /// card crossing the leading edge would rebuild every card in the row.
@@ -276,9 +277,9 @@ public struct ShelfRow<Item: Identifiable, Card: View>: View {
     @State private var rowWidth: CGFloat = 0
 
     public init(_ title: String, items: [Item], inset: CGFloat, itemWidth: CGFloat? = nil, seeAll: (() -> Void)? = nil,
-                @ViewBuilder card: @escaping (Item) -> Card) {
+                prefetch: ((Item) -> URL?)? = nil, @ViewBuilder card: @escaping (Item) -> Card) {
         self.title = title; self.items = items; self.inset = inset; self.itemWidth = itemWidth
-        self.seeAll = seeAll; self.card = card
+        self.seeAll = seeAll; self.prefetch = prefetch; self.card = card
     }
 
     public var body: some View {
@@ -300,7 +301,7 @@ public struct ShelfRow<Item: Identifiable, Card: View>: View {
             .overlay {
                 if let itemWidth {
                     ShelfPager(items: items, leading: $leading, pageSize: Self.pageSize(rowWidth: rowWidth, inset: inset, itemWidth: itemWidth),
-                               inset: inset, hover: hover)
+                               inset: inset, hover: hover, itemWidth: itemWidth, prefetch: prefetch)
                 }
             }
         }
@@ -330,7 +331,10 @@ private struct ShelfPager<Item: Identifiable>: View {
     let pageSize: Int
     let inset: CGFloat
     let hover: ShelfHover
+    let itemWidth: CGFloat
+    let prefetch: ((Item) -> URL?)?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.displayScale) private var displayScale
 
     private var hovering: Bool { hover.on }
 
@@ -346,6 +350,18 @@ private struct ShelfPager<Item: Identifiable>: View {
         }
         .opacity(hovering ? 1 : 0)
         .animation(Motion.hover, value: hovering)
+        .onChange(of: leading) { prefetchAhead() }
+    }
+
+    private func prefetchAhead() {
+        guard let prefetch else { return }
+        let start = index + pageSize
+        guard start < items.count else { return }
+        let end = min(items.count, start + 6)
+        let urls = items[start..<end].compactMap(prefetch)
+        guard !urls.isEmpty else { return }
+        let pixelWidth = Int(itemWidth * displayScale)
+        Task { await ImagePipeline.shared.prefetch(urls, maxPixelWidth: pixelWidth) }
     }
 
     private func arrow(_ symbol: String, label: String, visible: Bool, action: @escaping () -> Void) -> some View {
@@ -690,7 +706,7 @@ struct HoverHighlight: ViewModifier {
     @State private var pending: Task<Void, Never>?
 
     func body(content: Content) -> some View {
-        #if os(iOS)
+        #if os(iOS) || os(tvOS)
         // iPad: the system's lift instead of the Mac's grow, so the pointer
         // becomes the card (design/mockups-ipad-pencil-2026-12-09.html, 7 A).
         content

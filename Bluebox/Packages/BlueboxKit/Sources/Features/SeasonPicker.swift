@@ -164,6 +164,7 @@ private struct SeasonRowStyle: ButtonStyle {
                 .opacity(configuration.isPressed ? 0.6 : 1)
                 .onHover { hovering = $0 }
                 .animation(Motion.hover, value: hovering)
+                .tvFocus(.row)
         }
     }
 }

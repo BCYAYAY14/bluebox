@@ -224,11 +224,40 @@ public actor TorrentStreamer {
         #endif
     }
 
+    /// Tells the active torrent stream (if `url` is one) that the player is
+    /// seeking or scrubbing toward `fraction` (0…1), so libtorrent can start
+    /// fetching those pieces before AVPlayer/VLC opens the new byte range.
+    public static func hintSeek(for url: URL, fraction: Double, committed: Bool) {
+        #if canImport(LibTorrentEngine)
+        guard let stream = StreamServer.shared.file(for: url) as? TorrentStream else { return }
+        stream.hintSeek(fraction: fraction, committed: committed)
+        #endif
+    }
+
+    /// Fraction (0…1) where playback will resume, when known ahead of `start`:
+    /// prebuffering fetches only the container header/index plus the resume
+    /// window instead of megabytes at 0:00.
+    @TaskLocal public static var resumeFraction: Double?
+
+    /// Warms a future jump target (such as Skip Intro's end) in the background
+    /// so jumping there doesn't stall waiting for pieces.
+    public static func prefetch(for url: URL, fraction: Double) {
+        #if canImport(LibTorrentEngine)
+        guard let stream = StreamServer.shared.file(for: url) as? TorrentStream else { return }
+        stream.prefetch(fraction: fraction)
+        #endif
+    }
+
     private var settings: TorrentStreamSettings
     private let user = "stream:\(UUID().uuidString.prefix(8))"
+    private let prewarmUser = "prewarm:\(UUID().uuidString.prefix(8))"
 
     #if canImport(LibTorrentEngine)
     private var active: ActiveStream?
+    private var prewarmed: (key: String, handle: BBTorrentHandle)?
+    /// Releases a pre-warmed torrent nobody started: kept briefly after `stop`,
+    /// since Up Next closes the old player (stopping its stream) before starting the next.
+    private var prewarmExpiry: Task<Void, Never>?
 
     private struct ActiveStream {
         var stream: TorrentStream
@@ -281,6 +310,9 @@ public actor TorrentStreamer {
         }
         guard !parsed.isEmpty else { throw TorrentStreamError.invalidMagnet }
         await stop()
+        // A pre-warmed torrent this start uses is kept (its handle and pieces carry over).
+        prewarmExpiry?.cancel()
+        releasePrewarm(keeping: Set(parsed.map(\.magnet.key)))
 
         let settings = self.settings
         let keys = Set(parsed.map(\.magnet.key))
@@ -339,6 +371,7 @@ public actor TorrentStreamer {
         }
         let readyAt = Date().timeIntervalSince(began)
         active?.readyAt = readyAt
+        releasePrewarm(keeping: [])  // active stream now owns its handle
         stream.playing = true
         metrics.event("ready", ["seconds": Self.round(readyAt)])
         torrentLog.notice("stream: ready after \(Self.round(readyAt))s")
@@ -367,11 +400,68 @@ public actor TorrentStreamer {
         metrics.event("player-stall", ["seconds": Self.round(seconds)])
     }
 
+    /// Pre-warms the next episode's torrent in the background (metadata +
+    /// opening pieces at low deadlines) so Up Next starts without buffering.
+    public func prewarm(magnet raw: String, fileIndex: Int?, episode: EpisodeNumber? = nil) async {
+        #if canImport(LibTorrentEngine)
+        guard let magnet = MagnetLink(string: raw) else { return }
+        if prewarmed?.key == magnet.key { return }
+        releasePrewarm(keeping: [magnet.key])
+        let savePath = StreamCache.folder(for: magnet.key)
+        guard let handle = try? TorrentEngine.shared.acquire(
+            magnet, user: prewarmUser, savePath: savePath,
+            priorities: fileIndex.map { [$0: Self.streamPriority] }) else { return }
+        prewarmed = (magnet.key, handle)
+        let ok: Bool = await withCheckedContinuation { cont in
+            handle.waitForMetadata(timeout: 12) { error in cont.resume(returning: error == nil) }
+        }
+        guard ok, prewarmed?.key == magnet.key else {
+            if prewarmed?.key == magnet.key { releasePrewarm(keeping: []) }
+            return
+        }
+        let entries = handle.files.map {
+            TorrentFileEntry(index: $0.index, path: $0.path, size: $0.size, isPadding: $0.isPadding)
+        }
+        guard let picked = FileSelection.choose(entries, preferred: fileIndex, episode: episode),
+              let rawFile = handle.files.first(where: { $0.index == picked.index }) else { return }
+        handle.setFilePriorities([NSNumber(value: picked.index): NSNumber(value: 2)], user: prewarmUser)
+        let span = FileSpan(offset: rawFile.offset, length: rawFile.size,
+                            pieceLength: Int64(max(1, handle.pieceLength)), pieceCount: handle.pieceCount)
+        let headEnd = min(span.lastPiece, span.firstPiece + 1)
+        var pieces = Array(span.firstPiece...headEnd)
+        if span.lastPiece > headEnd { pieces.append(span.lastPiece) }
+        // 1 s+ deadlines stay behind the active episode's 0 ms playhead.
+        handle.setDeadlines(pieces.enumerated().map { NSNumber(value: 1000 + $0.offset * 200) },
+                            pieces: pieces.map { NSNumber(value: $0) })
+        #endif
+    }
+
+    #if canImport(LibTorrentEngine)
+    private func releasePrewarm(keeping: Set<String>) {
+        guard let p = prewarmed, !keeping.contains(p.key) else { return }
+        prewarmed = nil
+        _ = TorrentEngine.shared.release(p.handle, user: prewarmUser, deleteFiles: false)
+    }
+
+    /// Lets the next `start` claim the pre-warmed torrent for 30 s, then lets it go.
+    private func expirePrewarmSoon() {
+        guard let key = prewarmed?.key else { return }
+        prewarmExpiry?.cancel()
+        prewarmExpiry = Task {
+            try? await Task.sleep(for: .seconds(30))
+            guard !Task.isCancelled, prewarmed?.key == key else { return }
+            releasePrewarm(keeping: [])
+        }
+    }
+    #endif
+
     /// Stops the current stream, keeping or deleting its files per the cache
     /// limit. Resume data for a kept stream is always saved before this
     /// returns; `waitForTeardown` is accepted for callers that quit right after.
     public func stop(waitForTeardown: Bool = false) async {
         #if canImport(LibTorrentEngine)
+        // Quitting lets it go now; otherwise the next episode may be about to start from it.
+        if waitForTeardown { releasePrewarm(keeping: []) } else { expirePrewarmSoon() }
         guard let current = active else { return }
         active = nil
         current.sampler?.cancel()
@@ -593,6 +683,8 @@ public actor TorrentStreamer {
         let length = stream.length
         let pieceLength = stream.span.pieceLength
         let fileExtension = (stream.fileName as NSString).pathExtension
+        let resumeFraction = Self.resumeFraction.flatMap { ($0 > 0.03 && $0 < 0.97) ? $0 : nil }
+        let resumeOffset: Int64? = resumeFraction.map { min(max(0, Int64(Double(length) * $0)), max(0, length - 1)) }
         var layout = MediaLayout.unknown(fileLength: length, fallbackTail: 1024 * 1024)
         var layoutKnown = false
         var durationFromTail = false
@@ -614,8 +706,14 @@ public actor TorrentStreamer {
                     if let duration = layout.duration {
                         stream.setBitrate(ReadAheadPlan.bitrate(fileLength: length, duration: duration))
                     }
-                    let headBytes = max(settings.minimumPrebufferBytes, layout.headIndexEnd, pieceLength)
-                    stream.requestStart(headBytes: headBytes, tail: layout.tail)
+                    let floor = max(settings.minimumPrebufferBytes, layout.headIndexEnd, pieceLength)
+                    if let resumeOffset {
+                        let minHeader = max(layout.headIndexEnd, pieceLength)
+                        stream.requestResumeStart(headBytes: minHeader, resumeOffset: resumeOffset,
+                                                  resumeBytes: floor, tail: layout.tail)
+                    } else {
+                        stream.requestStart(headBytes: floor, tail: layout.tail)
+                    }
                 }
             }
             // An MP4 index at the end gives the running time once it's in.
@@ -635,17 +733,33 @@ public actor TorrentStreamer {
                 bitrate: layout.bitrate(fileLength: length), downloadRate: Double(s.downloadRate),
                 fileLength: length, minimum: floor, maximum: max(floor, settings.maximumPrebufferBytes),
                 stallFreeSeconds: settings.stallFreeSeconds)
-            let head = min(stream.span.contiguousBytes(from: 0, have: have), target)
             let tailBytes = Int64(layout.tail?.count ?? 0)
             let tailHave = layout.tail.map { stream.span.haveBytes(in: $0, have: have) } ?? 0
             let tailDone = tailHave >= tailBytes
-            let wanted = target + tailBytes
-            let haveTotal = head + tailHave
+            let head: Int64
+            let wanted: Int64
+            let haveTotal: Int64
+            let ready: Bool
+            if let resumeOffset {
+                let minHeader = min(length, max(layout.headIndexEnd, pieceLength))
+                let headerHave = min(contiguous, minHeader)
+                let resumeTarget = min(target, max(0, length - resumeOffset))
+                let resumeHave = min(stream.span.contiguousBytes(from: resumeOffset, have: have), resumeTarget)
+                head = resumeHave
+                wanted = minHeader + resumeTarget + tailBytes
+                haveTotal = headerHave + resumeHave + tailHave
+                ready = layoutKnown && headerHave >= minHeader && resumeHave >= resumeTarget && tailDone
+            } else {
+                head = min(contiguous, target)
+                wanted = target + tailBytes
+                haveTotal = head + tailHave
+                ready = layoutKnown && head >= target && tailDone
+            }
             status(.buffering(TorrentBufferProgress(
                 fraction: wanted > 0 ? min(1, Double(haveTotal) / Double(wanted)) : 0,
                 peers: s.peers, bytesPerSecond: Double(s.downloadRate),
                 bufferedBytes: haveTotal, targetBytes: wanted, waitingForIndex: head >= target && !tailDone)))
-            if layoutKnown && head >= target && tailDone { return }
+            if ready { return }
             if Date().timeIntervalSince(lastSample) >= 1 {
                 lastSample = Date()
                 StreamMetrics.shared.sample([

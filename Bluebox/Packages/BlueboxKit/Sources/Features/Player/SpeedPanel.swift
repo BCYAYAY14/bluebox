@@ -11,7 +11,7 @@ struct SpeedPanel: View {
     /// Time left in the video at normal speed, when known.
     var remaining: TimeInterval? = nil
     let onSet: (Float) -> Void
-    #if os(iOS)
+    #if os(iOS) || os(tvOS)
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     #endif
 
@@ -50,7 +50,7 @@ struct SpeedPanel: View {
 
     /// A phone on its side: the card has no room for the hint.
     private var short: Bool {
-        #if os(iOS)
+        #if os(iOS) || os(tvOS)
         verticalSizeClass == .compact
         #else
         false

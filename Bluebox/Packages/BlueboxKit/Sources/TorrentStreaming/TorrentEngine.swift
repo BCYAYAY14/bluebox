@@ -74,14 +74,14 @@ final class TorrentEngine: @unchecked Sendable {
         var isSatisfied = true
     }
 
-    #if os(iOS)
+    #if os(iOS) || os(tvOS)
     static let lowMemory = true
     #else
     static let lowMemory = false
     #endif
 
     static var stateDirectory: URL {
-        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        AppFolders.support
             .appending(path: "Torrent", directoryHint: .isDirectory)
     }
 
@@ -97,6 +97,9 @@ final class TorrentEngine: @unchecked Sendable {
         let state = try? Data(contentsOf: Self.stateFile)
         let started = BBTorrentSession(configuration: configuration(), state: state)
         _ = started.setSetting("unchoke_slots_limit", integer: unchokeSlots())
+        // Re-request stalled blocks sooner when a seek is waiting on a slow peer.
+        _ = started.setSetting("piece_timeout", integer: 8)
+        _ = started.setSetting("request_timeout", integer: 15)
         current = started
         torrentLog.notice("engine: libtorrent \(BBTorrentSession.libtorrentVersion, privacy: .public) started (\(state == nil ? "cold" : "warm", privacy: .public) DHT)")
         startWatching()
@@ -148,6 +151,8 @@ final class TorrentEngine: @unchecked Sendable {
         let (configuration, slots) = lock.withLock { (configuration(), unchokeSlots()) }
         session.apply(configuration)
         _ = session.setSetting("unchoke_slots_limit", integer: slots)
+        _ = session.setSetting("piece_timeout", integer: 8)
+        _ = session.setSetting("request_timeout", integer: 15)
     }
 
     /// Call under the lock. Not uploading means sending no peer any pieces

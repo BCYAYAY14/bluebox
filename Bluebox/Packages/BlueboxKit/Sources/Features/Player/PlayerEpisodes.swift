@@ -159,8 +159,8 @@ struct EpisodesPanel: View {
                     }
                     .padding(.horizontal, 10)
                     .frame(minHeight: PanelMetrics.control)
-                    .background(.white.opacity(0.08), in: Capsule())
-                    .contentShape(Capsule())
+                    .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: Radius.chip, style: .continuous))
+                    .contentShape(RoundedRectangle(cornerRadius: Radius.chip, style: .continuous))
                 }
                 .accessibilityIdentifier("episodesSeasonMenu")
             } else if model.season != nil {

@@ -34,11 +34,24 @@ final class TorrentStream: StreamableFile, @unchecked Sendable {
     static let readTimeout: TimeInterval = 60
     /// After this long without the piece, the swarm is nudged.
     static let nudgeAfter: TimeInterval = 8
+    /// Faster nudge while blocked on a seek's target piece.
+    static let seekNudgeAfter: TimeInterval = 3
+    /// Shortest gap between nudges during steady playback vs an active seek.
+    static let nudgeCooldown: TimeInterval = 15
+    static let seekNudgeCooldown: TimeInterval = 6
 
     private let lock = NSLock()
     private var waiters: [Int: [UUID: CheckedContinuation<Void, Error>]] = [:]
     private var readers: [UUID: Int64] = [:]
     private var readerPieces: [UUID: Int] = [:]
+    /// The active playback reader (ignoring tail index reads); older readers
+    /// superseded by a seek are kept out of `planDeadlines` until they close.
+    private var primaryReader: UUID?
+    private var supersededReaders: Set<UUID> = []
+    /// While non-nil, we are waiting on a seek's first piece: deadlines stay
+    /// tight on `seekFocusPieces` instead of widening to the 30 s read-ahead.
+    private var seekTargetPiece: Int?
+    private var seekFocusPieces: Set<Int> = []
     private var bitrate: Double
     private var cache: [Int: Data] = [:]
     private var cacheOrder: [Int] = []
@@ -65,7 +78,7 @@ final class TorrentStream: StreamableFile, @unchecked Sendable {
         span = FileSpan(offset: offset, length: file.size, pieceLength: Int64(max(1, handle.pieceLength)),
                         pieceCount: handle.pieceCount)
         bitrate = ReadAheadPlan.bitrate(fileLength: file.size, duration: nil)
-        #if os(iOS)
+        #if os(iOS) || os(tvOS)
         cacheLimit = max(3 * Int(span.pieceLength), 24 * 1024 * 1024)
         #else
         cacheLimit = max(3 * Int(span.pieceLength), 64 * 1024 * 1024)
@@ -94,8 +107,17 @@ final class TorrentStream: StreamableFile, @unchecked Sendable {
     }
 
     private func pieceArrived(_ piece: Int) {
-        let resumed = lock.withLock { waiters.removeValue(forKey: piece) }
+        let (resumed, expandReadAhead) = lock.withLock { () -> ([UUID: CheckedContinuation<Void, Error>]?, Bool) in
+            let w = waiters.removeValue(forKey: piece)
+            seekFocusPieces.remove(piece)
+            // Once the blocking seek piece lands (or the whole focus finishes),
+            // widen back from the tight focus window to the normal 30 s read-ahead.
+            let done = seekTargetPiece == piece || (seekTargetPiece != nil && seekFocusPieces.isEmpty)
+            if done { seekTargetPiece = nil }
+            return (w, done)
+        }
         resumed?.values.forEach { $0.resume() }
+        if expandReadAhead { planDeadlines() }
     }
 
     /// Waits until `piece` is downloaded and checked.
@@ -170,10 +192,11 @@ final class TorrentStream: StreamableFile, @unchecked Sendable {
                     StreamMetrics.shared.event("read-timeout", ["piece": piece, "offset": offset])
                     throw TorrentStreamError.stalled
                 }
+                let urgent = lock.withLock { seekTargetPiece == piece || seekFocusPieces.contains(piece) }
                 do {
-                    try await waitForPiece(piece, timeout: Self.nudgeAfter)
+                    try await waitForPiece(piece, timeout: urgent ? Self.seekNudgeAfter : Self.nudgeAfter)
                 } catch TorrentStreamError.stalled {
-                    nudge(reason: "read waited \(Int(Date().timeIntervalSince(began)))s for piece \(piece)")
+                    nudge(reason: "read waited \(Int(Date().timeIntervalSince(began)))s for piece \(piece)", urgent: urgent)
                 }
                 waited = true
             }
@@ -203,28 +226,104 @@ final class TorrentStream: StreamableFile, @unchecked Sendable {
     func readerStarted(_ reader: UUID, at offset: Int64) {
         noteActivity()
         let piece = span.piece(at: offset)
-        let isSeek = lock.withLock { () -> Bool in
+        let tail = isTailRead(offset)
+        let pieceReady = have(piece)
+        let (isSeek, rate) = lock.withLock { () -> (Bool, Double) in
+            let activeOthers = readers.filter { $0.key != reader && !supersededReaders.contains($0.key) && !isTailRead($0.value) }
+            let currentPiece = primaryReader.flatMap { readerPieces[$0] } ?? mainReaderPiece
+            let seek = !tail && ReadAheadPlan.isSeek(offset: offset, piece: piece, span: span,
+                                                     activeOffsets: Array(activeOthers.values),
+                                                     primaryPiece: currentPiece, havePiece: pieceReady)
             readers[reader] = offset
             readerPieces[reader] = piece
-            // A read far from every other reader is a seek (or the index at the end).
-            let others = readers.filter { $0.key != reader }.values
-            return !others.contains { abs($0 - offset) < 8 * span.pieceLength }
+            if seek {
+                // Old connections often linger briefly while AVPlayer/VLC tears them down;
+                // stop giving them deadlines so they don't split bandwidth with the seek.
+                for id in activeOthers.keys { supersededReaders.insert(id) }
+                primaryReader = reader
+                mainReaderPiece = piece
+            } else if !tail, primaryReader == nil {
+                primaryReader = reader
+                mainReaderPiece = piece
+            }
+            return (seek, bitrate)
         }
-        if isSeek && !isTailRead(offset) {
+        if isSeek {
+            focusSeek(at: offset, piece: piece, rate: rate, logEvent: true)
+            if pieceReady { planDeadlines() }
+            return
+        }
+        planDeadlines()
+    }
+
+    /// Moves sequential order and focus onto a seek point. When the target piece
+    /// isn't downloaded yet, deadlines stay tight on the focus window until it
+    /// lands so libtorrent doesn't dilute peer slots with pieces 30 s ahead.
+    private func focusSeek(at offset: Int64, piece: Int, rate: Double, logEvent: Bool) {
+        handle.clearDeadlines()
+        handle.setSequential(from: piece, to: span.lastPiece)
+        let haveMap = pieceSnapshot()
+        if haveMap(piece) {
+            lock.withLock {
+                seekTargetPiece = nil
+                seekFocusPieces = []
+            }
+            return
+        }
+        let focus = ReadAheadPlan.focusPieces(span: span, offset: offset, bitrate: rate, have: haveMap)
+        lock.withLock {
+            seekTargetPiece = piece
+            seekFocusPieces = Set(focus)
+        }
+        if !focus.isEmpty {
+            let deadlines = ReadAheadPlan.focusDeadlines(pieces: focus)
+            handle.focus(on: focus.map { NSNumber(value: $0) })
+            handle.setDeadlines(deadlines.map { NSNumber(value: $0.milliseconds) },
+                                pieces: deadlines.map { NSNumber(value: $0.piece) })
+        }
+        if logEvent { StreamMetrics.shared.event("seek", ["toMB": Int(offset / 1_048_576)]) }
+    }
+
+    /// Pre-fetches around `fraction` (0…1) before AVPlayer/VLC even opens a new
+    /// HTTP range. `committed` (seek tap / scrub release) reprioritizes at once;
+    /// uncommitted (lingering while scrubbing) gently warms the next couple of pieces.
+    func hintSeek(fraction: Double, committed: Bool) {
+        guard length > 0, fraction.isFinite else { return }
+        noteActivity()
+        let clamped = min(max(fraction, 0), 1)
+        let offset = min(max(0, Int64(Double(length) * clamped)), max(0, length - 1))
+        let piece = span.piece(at: offset)
+        guard !have(piece) else { return }
+        if committed {
             let rate = lock.withLock { () -> Double in
                 mainReaderPiece = piece
                 return bitrate
             }
-            handle.clearDeadlines()
-            handle.setSequential(from: piece, to: span.lastPiece)
-            // Everything into the next few seconds after the seek point first.
-            if !have(piece) {
-                let window = span.pieces(covering: offset..<min(length, offset + max(span.pieceLength, Int64(rate * 4))))
-                handle.focus(on: window.map { NSNumber(value: $0) })
-                StreamMetrics.shared.event("seek", ["toMB": Int(offset / 1_048_576)])
-            }
+            focusSeek(at: offset, piece: piece, rate: rate, logEvent: false)
+        } else {
+            let busy = lock.withLock { seekTargetPiece != nil }
+            guard !busy else { return }
+            let end = min(span.lastPiece, piece + 1)
+            let missing = (piece...end).filter { !have($0) }
+            guard !missing.isEmpty else { return }
+            handle.setDeadlines(missing.enumerated().map { NSNumber(value: 50 + $0.offset * 50) },
+                                pieces: missing.map { NSNumber(value: $0) })
         }
-        planDeadlines()
+    }
+
+    /// Warms a future jump target (e.g. Skip Intro's end) in the background at a
+    /// lower deadline than the active playhead so it never slows current playback.
+    func prefetch(fraction: Double, seconds: Double = 4) {
+        guard length > 0, fraction.isFinite else { return }
+        let clamped = min(max(fraction, 0), 1)
+        let offset = min(max(0, Int64(Double(length) * clamped)), max(0, length - 1))
+        let (busy, rate) = lock.withLock { (seekTargetPiece != nil, bitrate) }
+        guard !busy else { return }
+        let pieces = ReadAheadPlan.focusPieces(span: span, offset: offset, bitrate: rate,
+                                               seconds: seconds, maxPieces: 3, have: pieceSnapshot())
+        guard !pieces.isEmpty else { return }
+        handle.setDeadlines(pieces.enumerated().map { NSNumber(value: 500 + $0.offset * 100) },
+                            pieces: pieces.map { NSNumber(value: $0) })
     }
 
     func readerAdvanced(_ reader: UUID, to offset: Int64) {
@@ -233,7 +332,8 @@ final class TorrentStream: StreamableFile, @unchecked Sendable {
             readers[reader] = offset
             guard readerPieces[reader] != piece else { return false }
             readerPieces[reader] = piece
-            return true
+            if primaryReader == reader { mainReaderPiece = piece }
+            return !supersededReaders.contains(reader)
         }
         if moved { planDeadlines() }
     }
@@ -243,6 +343,10 @@ final class TorrentStream: StreamableFile, @unchecked Sendable {
             lastActivity = Date()
             readers[reader] = nil
             readerPieces[reader] = nil
+            supersededReaders.remove(reader)
+            if primaryReader == reader {
+                primaryReader = readers.first { !supersededReaders.contains($0.key) && !isTailRead($0.value) }?.key
+            }
         }
     }
 
@@ -251,25 +355,34 @@ final class TorrentStream: StreamableFile, @unchecked Sendable {
         offset > length - max(16 * 1024 * 1024, length / 50)
     }
 
-    /// Where playback is: the furthest-back reader that isn't reading the index.
+    /// Where playback is: the furthest-back active reader that isn't reading the index.
     var playhead: Int64? {
         lock.withLock {
-            let positions = readers.values.filter { !isTailRead($0) }
+            let positions = readers.filter { !supersededReaders.contains($0.key) && !isTailRead($0.value) }.values
             return positions.min()
         }
     }
 
-    /// Deadlines for the next `readAheadSeconds` of every reader.
+    /// Deadlines for the next adaptive read-ahead window of every active reader.
+    /// While blocked on a seek's first piece, only tail reads are added so the
+    /// tight seek focus isn't diluted by pieces 30 s ahead.
     func planDeadlines() {
-        let (positions, rate) = lock.withLock { (Array(readers.values), bitrate) }
-        guard !positions.isEmpty else { return }
+        let (positions, rate, seeking) = lock.withLock { () -> ([Int64], Double, Bool) in
+            let active = readers.filter { !supersededReaders.contains($0.key) }.values
+            return (Array(active), bitrate, seekTargetPiece != nil)
+        }
+        let targets = seeking ? positions.filter(isTailRead) : positions
+        guard !targets.isEmpty else { return }
         let have = pieceSnapshot()
+        let windowSeconds = ReadAheadPlan.adaptiveWindowSeconds(
+            downloadRate: Double(handle.status().downloadRate), bitrate: rate, base: Self.readAheadSeconds)
         var best: [Int: Int] = [:]
-        for position in positions {
+        for position in targets {
             let tail = isTailRead(position)
             let plan = ReadAheadPlan.deadlines(span: span, position: position, bitrate: rate,
-                                               seconds: tail ? 2 : Self.readAheadSeconds,
+                                               seconds: tail ? 2 : windowSeconds,
                                                minimumBytes: tail ? 0 : 4 * span.pieceLength,
+                                               maxPieces: 128,
                                                have: have)
             for (piece, ms) in plan { best[piece] = min(best[piece] ?? .max, ms) }
         }
@@ -303,11 +416,43 @@ final class TorrentStream: StreamableFile, @unchecked Sendable {
         handle.setSequential(from: span.firstPiece, to: span.lastPiece)
     }
 
+    /// Resume start: only the container header, index tail, and the resume
+    /// offset's window are focused instead of prebuffering megabytes at 0:00.
+    func requestResumeStart(headBytes: Int64, resumeOffset: Int64, resumeBytes: Int64, tail: Range<Int64>?) {
+        let have = pieceSnapshot()
+        var seen = Set<Int>()
+        var pieces: [Int] = []
+        var deadlines: [Int] = []
+        func add(_ p: Int, ms: Int) {
+            guard !have(p), seen.insert(p).inserted else { return }
+            pieces.append(p)
+            deadlines.append(ms)
+        }
+        for (i, p) in span.pieces(covering: 0..<max(1, min(length, headBytes))).enumerated() {
+            add(p, ms: i * 30)
+        }
+        if let tail, !tail.isEmpty {
+            for p in span.pieces(covering: tail) { add(p, ms: 60) }
+        }
+        let clampedResume = min(max(0, resumeOffset), max(0, length - 1))
+        let resumeEnd = min(length, clampedResume + max(span.pieceLength, resumeBytes))
+        for (i, p) in span.pieces(covering: clampedResume..<resumeEnd).enumerated() {
+            add(p, ms: 80 + i * 40)
+        }
+        if !pieces.isEmpty {
+            handle.setDeadlines(deadlines.map { NSNumber(value: $0) }, pieces: pieces.map { NSNumber(value: $0) })
+            handle.focus(on: pieces.map { NSNumber(value: $0) })
+        }
+        let startPiece = span.piece(at: clampedResume)
+        handle.setSequential(from: startPiece, to: span.lastPiece)
+    }
+
     /// Re-announces to trackers, the DHT and LSD, and adds fallback trackers;
-    /// at most every 15 s.
-    func nudge(reason: String) {
+    /// at most every 15 s (or 6 s while blocked on a seek's target piece).
+    func nudge(reason: String, urgent: Bool = false) {
+        let cooldown = urgent ? Self.seekNudgeCooldown : Self.nudgeCooldown
         let go = lock.withLock { () -> Bool in
-            guard Date().timeIntervalSince(lastNudge) > 15 else { return false }
+            guard Date().timeIntervalSince(lastNudge) > cooldown else { return false }
             lastNudge = Date()
             return true
         }

@@ -226,8 +226,14 @@ struct FixMatchSheet: View {
 
                 if needsEpisodeNumbers {
                     Section {
+                        #if os(tvOS)
+                        // tvOS has no stepper: pick from lists instead.
+                        Picker("Season", selection: $season) { ForEach(0...99, id: \.self) { Text(verbatim: "\($0)").tag($0) } }
+                        Picker("Episode", selection: $episode) { ForEach(1...999, id: \.self) { Text(verbatim: "\($0)").tag($0) } }
+                        #else
                         Stepper("Season \(season)", value: $season, in: 0...99)
                         Stepper("Episode \(episode)", value: $episode, in: 1...999)
+                        #endif
                     } footer: {
                         Text("The file's name doesn't say which episode it is.")
                     }

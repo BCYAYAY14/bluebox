@@ -40,7 +40,7 @@ public enum SoundCues {
     }
 
     /// Compiled once (NSRegularExpression is safe to share between threads).
-    private nonisolated(unsafe) static let speaker = try? NSRegularExpression(pattern: #"^(\s*[-–—]?\s*)([A-Z][A-Z0-9 .'#&-]{0,30}):\s*"#)
+    private static let speaker = try? NSRegularExpression(pattern: #"^(\s*[-–—]?\s*)([A-Z][A-Z0-9 .'#&-]{0,30}):\s*"#)
 
     /// "DEB: Where were you?" and "- MAN #2: Run!" lose the name; a time
     /// ("At 10:30") or a lower-case word before the colon isn't a speaker.

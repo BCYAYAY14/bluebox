@@ -107,7 +107,16 @@ extension AppModel {
     }
 
     /// Downloads a found subtitle (the right file out of a ZIP) to the caches folder; returns its file URL.
+    /// Reuses an existing cached file for the same result to skip re-downloading and save API quota.
     func downloadSubtitle(_ result: OnlineSubtitle) async throws -> URL {
+        let dir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appending(path: "Subtitles", directoryHint: .isDirectory)
+        let preferredFormat = SubtitleFileName.extensions.contains(result.format) ? result.format : "srt"
+        let cachedURL = dir.appending(path: Self.subtitleFileName(result, format: preferredFormat))
+        if FileManager.default.fileExists(atPath: cachedURL.path),
+           let attrs = try? FileManager.default.attributesOfItem(atPath: cachedURL.path),
+           let size = attrs[.size] as? Int, size > 0 {
+            return cachedURL
+        }
         let data: Data, format: String
         switch result.source {
         case .openSubtitles(let r):
@@ -124,7 +133,6 @@ extension AppModel {
             data = file.data
             format = SubtitleFileName.extensions.contains(file.format) ? file.format : result.format
         }
-        let dir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appending(path: "Subtitles", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let url = dir.appending(path: Self.subtitleFileName(result, format: format))
         try data.write(to: url, options: .atomic)

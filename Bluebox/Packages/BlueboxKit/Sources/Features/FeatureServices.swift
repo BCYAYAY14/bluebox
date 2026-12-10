@@ -151,6 +151,10 @@ enum EpisodeNotifications {
     /// that opens Bluebox without a title; `thread` groups them.
     static func post(id: String, title: String, body: String, key: MediaKey?, series: MediaKey?,
                      category: String = EpisodeNotifications.category, thread: String? = nil, sound: Bool = true) async {
+        #if os(tvOS)
+        // tvOS shows no alerts, only a badge on the app's icon.
+        return
+        #else
         guard await isAuthorized() else { return }
         let content = UNMutableNotificationContent()
         content.title = title
@@ -164,6 +168,7 @@ enum EpisodeNotifications {
         content.userInfo = info
         let request = UNNotificationRequest(identifier: id, content: content, trigger: nil)
         try? await UNUserNotificationCenter.current().add(request)
+        #endif
     }
 }
 
@@ -172,6 +177,7 @@ enum EpisodeNotifications {
 public final class NotificationRouter: NSObject, UNUserNotificationCenterDelegate, @unchecked Sendable {
     public static let shared = NotificationRouter()
 
+    #if !os(tvOS)
     /// Show alerts while Bluebox is open, too.
     public func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification)
         async -> UNNotificationPresentationOptions {
@@ -195,4 +201,5 @@ public final class NotificationRouter: NSObject, UNUserNotificationCenterDelegat
             }
         }
     }
+    #endif
 }

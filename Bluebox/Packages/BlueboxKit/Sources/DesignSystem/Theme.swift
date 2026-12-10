@@ -199,6 +199,10 @@ public enum Radius {
     public static let card: CGFloat = 6
     /// Buttons, fields, chips' inner radius.
     public static let control: CGFloat = 8
+    /// Chips: filters, categories, choices. Square-cornered rather than capsules.
+    public static let chip: CGFloat = 8
+    /// Small tags inside rows (release tags, ratings, maturity).
+    public static let tag: CGFloat = 4
     /// Large hero cards (iPhone Home), panels.
     public static let hero: CGFloat = 14
     public static let sheet: CGFloat = 16
@@ -246,6 +250,10 @@ public enum Motion {
     }
     public static let hover = Animation.easeOut(duration: 0.18)
     public static let press = Animation.snappy(duration: 0.2)
+    /// Apple TV focus moving onto or off a button or poster.
+    public static func focus(_ reduceMotion: Bool) -> Animation {
+        reduceMotion ? .easeOut(duration: 0.12) : .smooth(duration: 0.25)
+    }
     /// Card zoom on hover: a quick, soft spring.
     public static func cardZoom(_ reduceMotion: Bool) -> Animation {
         reduceMotion ? .easeOut(duration: 0.15) : .smooth(duration: 0.3)

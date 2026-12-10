@@ -42,8 +42,7 @@ public struct VLCVideoSurface: View {
     public var body: some View {
         GeometryReader { geo in
             let fitted = Self.fittedSize(video: engine.snapshot.presentationSize, in: geo.size)
-            PiPVideoView(engine.player, controller: pip.map { p in Binding(get: { p.controller }, set: { p.controller = $0 }) },
-                         startsAutomaticallyFromInline: true)
+            videoView
                 .id(generation)
                 // Stretching is a SwiftUI transform of the fitted picture, never
                 // libvlc_video_set_aspect_ratio: that call waits on the video
@@ -55,6 +54,16 @@ public struct VLCVideoSurface: View {
         }
         .background(Color.black)
         .allowsHitTesting(false)
+    }
+
+    @ViewBuilder private var videoView: some View {
+        #if os(tvOS)
+        // SwiftVLC has no Picture in Picture on tvOS (nor does the Apple TV need it).
+        VideoView(engine.player)
+        #else
+        PiPVideoView(engine.player, controller: pip.map { p in Binding(get: { p.controller }, set: { p.controller = $0 }) },
+                     startsAutomaticallyFromInline: true)
+        #endif
     }
 
     /// The picture's own shape fitted inside `box` (VLC draws it this way);
@@ -72,10 +81,21 @@ public struct VLCVideoSurface: View {
 @Observable
 @MainActor
 public final class VLCPictureInPicture {
+    #if os(tvOS)
+    /// Never set: there's no VLC Picture in Picture on tvOS.
+    private var controller: NoPiPController?
+    private struct NoPiPController {
+        var isPossible: Bool { false }
+        var isActive: Bool { false }
+        func toggle() {}
+        func stop() {}
+    }
+    #else
     /// Set by `VLCVideoSurface` once its native view exists.
     var controller: PiPController? {
         didSet { controller?.onRestoreUserInterface = { done in done(true) } }
     }
+    #endif
 
     public init() {}
 

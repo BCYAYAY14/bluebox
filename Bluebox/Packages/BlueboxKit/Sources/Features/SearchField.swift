@@ -28,6 +28,8 @@ struct SearchQueryField: View {
     @Binding var query: String
     let results: PagedTitles
     let onSubmit: (String) -> Void
+    /// 640 on wide pages; a narrow one has the field span its results.
+    var maxWidth: CGFloat = 640
     @State private var text = ""
     @FocusState private var focused: Bool
 
@@ -61,7 +63,7 @@ struct SearchQueryField: View {
         .background(Palette.surface, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: Radius.control, style: .continuous)
             .strokeBorder(focused ? Palette.brand.opacity(0.8) : Palette.separator, lineWidth: focused ? 1.5 : 1))
-        .frame(maxWidth: 640)
+        .frame(maxWidth: maxWidth)
         .padding(.top, Spacing.s)
         .task(id: text) { await SearchDebounce.publish(text, to: $query) }
         // A recent search picked on the page fills the field.

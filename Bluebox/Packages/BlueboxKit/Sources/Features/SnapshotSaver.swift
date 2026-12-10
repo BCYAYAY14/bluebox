@@ -21,7 +21,9 @@ enum SnapshotSaver {
     }
 
     static func save(_ image: CGImage, title: String, at seconds: TimeInterval) async throws -> String {
-        #if os(iOS)
+        #if os(tvOS)
+        throw Failure.encode  // an Apple TV has no photo library to add to
+        #elseif os(iOS)
         let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
         guard status == .authorized || status == .limited else { throw Failure.denied }
         try await PHPhotoLibrary.shared().performChanges {

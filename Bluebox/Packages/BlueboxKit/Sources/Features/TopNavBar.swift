@@ -37,7 +37,7 @@ extension View {
     /// The navigation bar's background for a page: hidden at the top,
     /// solid chrome once content runs under it.
     @ViewBuilder func scrolledNavigationBar(_ scrolled: Bool) -> some View {
-        #if os(iOS)
+        #if os(iOS) || os(tvOS)
         toolbarBackground(Palette.chrome, for: .navigationBar)
             .toolbarBackgroundVisibility(scrolled ? .visible : .hidden, for: .navigationBar)
             .animation(Motion.appear, value: scrolled)
@@ -272,6 +272,7 @@ struct TopNavBar: View {
         case .myList, .library: "My List"
         case .watching: "Continue Watching"
         case .downloads: "Downloads"
+        case .settings: "Settings"
         case .source(let id): sources.first { $0.id == id }?.name ?? "Sources"
         }
     }
@@ -484,7 +485,7 @@ struct CompactHomeHeader: View {
             .font(.subheadline.weight(.medium))
             .padding(.horizontal, 14)
             .frame(minHeight: 34)
-            .overlay(Capsule().strokeBorder(.white.opacity(0.45), lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: Radius.chip, style: .continuous).strokeBorder(.white.opacity(0.45), lineWidth: 1))
             .frame(minHeight: 44)
             .contentShape(Rectangle())
             .opacity(categoriesOpen ? 0.8 : 1)
