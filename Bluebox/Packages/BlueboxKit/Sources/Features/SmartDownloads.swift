@@ -304,7 +304,10 @@ extension AppModel {
             .filter { !pending.contains($0.id) }
         guard !old.isEmpty else { return }
         deleteDownloads(old)
-        showToast(AppToast(old.count == 1 ? "Removed a watched film" : "Removed \(old.count) watched films",
-                           message: old.map(\.title).prefix(3).joined(separator: ", "), style: .info))
+        // Each film once: two copies of one film (two qualities) read "Big Buck Bunny, Big Buck Bunny".
+        var seen = Set<String>()
+        let titles = old.map(\.title).filter { seen.insert($0).inserted }
+        showToast(AppToast(titles.count == 1 ? "Removed a watched film" : "Removed \(titles.count) watched films",
+                           message: titles.prefix(3).joined(separator: ", "), style: .info))
     }
 }

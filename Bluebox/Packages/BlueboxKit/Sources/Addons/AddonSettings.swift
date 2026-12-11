@@ -193,6 +193,27 @@ public struct InstalledAddon: Codable, Sendable, Hashable, Identifiable {
     /// It offers lists but no streams, so release searches leave it out.
     /// Optional so settings saved before it read as nil (streams).
     public var catalogsOnly: Bool?
+    /// The profiles that use it, by ID (DECISIONS.md, add-ons per profile,
+    /// question 7 A: installed once, chosen per profile). Nil, as for every
+    /// add-on from before this choice: every profile but Kids ones.
+    public var profiles: Set<String>?
+
+    /// Whether the profile in `scope` uses it; with no scope (Settings
+    /// listing them all), yes.
+    public func isUsed(by scope: AddonProfileScope?) -> Bool {
+        guard let scope else { return true }
+        if let profiles { return profiles.contains(scope.id) }
+        return !scope.isKids
+    }
+
+    /// Turns it on or off for one profile. `all` is every profile on the
+    /// device, so an add-on still following the default (`profiles` nil)
+    /// starts from who it's used by now.
+    public mutating func setUsed(_ used: Bool, by profile: AddonProfileScope, all: [AddonProfileScope]) {
+        var ids = profiles ?? Set(all.filter { !$0.isKids }.map(\.id))
+        if used { ids.insert(profile.id) } else { ids.remove(profile.id) }
+        profiles = ids
+    }
 
     public init(id: String, kind: Kind, name: String, isEnabled: Bool = true, version: String? = nil,
                 summary: String? = nil, types: [String] = ["movie", "series"], catalogs: [AddonCatalog]? = nil,
@@ -245,7 +266,17 @@ public struct ResolvedAddon: Sendable, Hashable, Identifiable {
 }
 
 /// Everything about release finding except the debrid key, which lives in the Keychain.
+/// The profile watching, for choosing its add-ons (`InstalledAddon.isUsed(by:)`).
+public struct AddonProfileScope: Sendable, Equatable, Hashable {
+    public var id: String
+    public var isKids: Bool
+    public init(id: String, isKids: Bool) { self.id = id; self.isKids = isKids }
+}
+
 public struct AddonSettings: Codable, Sendable, Equatable {
+    /// The profile watching: release searches and Home's catalogues use only
+    /// its add-ons. Set by the app on each profile switch; never saved.
+    public var profileScope: AddonProfileScope?
     public var isEnabled = true
     /// Your add-ons in the order they're asked. Ties between equally good releases go to the earlier one.
     public var addons: [InstalledAddon] = [.preset(.torrentio), .preset(.stremthru)]
@@ -276,6 +307,9 @@ public struct AddonSettings: Codable, Sendable, Equatable {
     public var prefetchReleases = true
     /// Torrents tried at once on Play.
     public var raceWidth = 3
+    /// A release that won't start, or fails while playing, is followed by the
+    /// next-best one, saying why (Settings › Playback). Off: only the first.
+    public var tryNextRelease = true
     /// Least to buffer before playing, in MB.
     public var minimumPrebufferMB = 3
     /// Most to buffer before playing, in MB.
@@ -318,7 +352,7 @@ public struct AddonSettings: Codable, Sendable, Equatable {
         case isEnabled, addons, providers, debrid, shareKeyWithCommunityHosts, stremthruHost, hiddenQualities, sort
         case preferredResolution, rememberShowChoices, checkDebridCache, addonTimeoutSeconds
         case maxPeers, streamingPort, extraTrackers, streamCacheLimitBytes
-        case prefetchReleases, raceWidth, minimumPrebufferMB, maximumPrebufferMB, uploadLimitKBps
+        case prefetchReleases, raceWidth, minimumPrebufferMB, maximumPrebufferMB, uploadLimitKBps, tryNextRelease
     }
 
     /// Missing or unreadable values fall back to the defaults, so a setting
@@ -360,6 +394,7 @@ public struct AddonSettings: Codable, Sendable, Equatable {
         streamCacheLimitBytes = value(.streamCacheLimitBytes, d.streamCacheLimitBytes)
         prefetchReleases = value(.prefetchReleases, d.prefetchReleases)
         raceWidth = value(.raceWidth, d.raceWidth)
+        tryNextRelease = value(.tryNextRelease, d.tryNextRelease)
         minimumPrebufferMB = value(.minimumPrebufferMB, d.minimumPrebufferMB)
         maximumPrebufferMB = value(.maximumPrebufferMB, d.maximumPrebufferMB)
         uploadLimitKBps = (try? c.decodeIfPresent(Int.self, forKey: .uploadLimitKBps)) ?? nil
@@ -386,6 +421,7 @@ public struct AddonSettings: Codable, Sendable, Equatable {
         try c.encode(streamCacheLimitBytes, forKey: .streamCacheLimitBytes)
         try c.encode(prefetchReleases, forKey: .prefetchReleases)
         try c.encode(raceWidth, forKey: .raceWidth)
+        try c.encode(tryNextRelease, forKey: .tryNextRelease)
         try c.encode(minimumPrebufferMB, forKey: .minimumPrebufferMB)
         try c.encode(maximumPrebufferMB, forKey: .maximumPrebufferMB)
         try c.encodeIfPresent(uploadLimitKBps, forKey: .uploadLimitKBps)
@@ -434,7 +470,8 @@ public struct AddonSettings: Codable, Sendable, Equatable {
     /// release searches leave them out.
     public func resolvedAddons(debridKey: String, includingCatalogsOnly: Bool = false) -> [ResolvedAddon] {
         var seen = Set<URL>()
-        return addons.filter { $0.isEnabled && (includingCatalogsOnly || $0.catalogsOnly != true) }.compactMap { addon -> ResolvedAddon? in
+        let used = addons.filter { $0.isEnabled && $0.isUsed(by: profileScope) && (includingCatalogsOnly || $0.catalogsOnly != true) }
+        return used.compactMap { addon -> ResolvedAddon? in
             let base: URL?
             switch addon.kind {
             case .preset(let preset): base = AddonPresetURL.base(for: preset, settings: self, debridKey: debridKey)

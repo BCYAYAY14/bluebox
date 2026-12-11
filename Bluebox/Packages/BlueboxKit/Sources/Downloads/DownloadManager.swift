@@ -50,6 +50,8 @@ public final class DownloadManager: NSObject, @unchecked Sendable {
     /// Orders index writes (never taken while holding `lock`).
     private let saveLock = NSLock()
     private var records: [String: DownloadRecord] = [:]
+    /// The profile watching: new downloads are its (`DownloadRecord.owners`).
+    private var owner: String?
     /// The downloads of each title or episode, so per-key lookups (an
     /// episode row asks at every redraw) don't walk every record. Kept in
     /// step with `records` where one is added or removed; a record's key
@@ -259,6 +261,32 @@ public final class DownloadManager: NSObject, @unchecked Sendable {
 
     public func record(id: String) -> DownloadRecord? { lock.withLock { records[id] } }
 
+    /// The profile that downloads from now on are for (set on each profile switch).
+    public func setOwner(_ profile: String?) { lock.withLock { owner = profile } }
+
+    /// A profile lets go of downloads (DECISIONS.md, downloads per profile,
+    /// 8 A). One nobody else has is deleted, files and all; one someone else
+    /// has stays for them. `everyone` is every profile on the device, for a
+    /// download from before profiles had their own (no `owners`: everyone's).
+    /// Returns the IDs that were deleted.
+    @discardableResult
+    public func release(_ ids: [String], by profile: String, everyone: Set<String>) -> [String] {
+        var gone: [String] = []
+        let kept = lock.withLock { () -> Bool in
+            var kept = false
+            for id in ids {
+                guard let r = records[id] else { continue }
+                var left = r.owners ?? everyone
+                left.remove(profile)
+                if left.isEmpty { gone.append(id) } else { records[id]?.owners = left; kept = true }
+            }
+            return kept
+        }
+        if kept { save() }
+        if !gone.isEmpty { delete(gone) }
+        return gone
+    }
+
     public func record(for variant: MediaVariant) -> DownloadRecord? {
         lock.withLock { records[DownloadRecord.id(for: variant)] }
     }
@@ -372,6 +400,21 @@ public final class DownloadManager: NSObject, @unchecked Sendable {
         if let resource, !isTorrent, !["http", "https"].contains(resource.url.scheme?.lowercased() ?? "") {
             throw DownloadError.notDownloadable
         }
+        // Another profile has it already: it's this one's as well, stored once.
+        let shared = lock.withLock { () -> DownloadRecord? in
+            guard let owner, let r = records[id], var owners = r.owners, !owners.contains(owner) else { return nil }
+            owners.insert(owner)
+            records[id]?.owners = owners
+            return records[id]
+        }
+        if let shared {
+            save()
+            // Finished or on its way: nothing more to do. Paused or failed: resumed below.
+            switch shared.state {
+            case .completed, .queued, .downloading: return shared
+            case .paused, .failed: break
+            }
+        }
         if let existing = lock.withLock({ records[id] }) {
             switch existing.state {
             case .completed: throw DownloadError.alreadyDownloaded
@@ -395,6 +438,7 @@ public final class DownloadManager: NSObject, @unchecked Sendable {
                                    subtitleFiles: [], artworkURL: artworkURL,
                                    order: max(last + 1, Date().timeIntervalSince1970))
             if automatic { r.isAutomatic = true }
+            if let owner { r.owners = [owner] }
             r.replaces = replaces
             if let mobileData { r.allowsMobileData = mobileData }
             if let old = records[id] { unindexLocked(old) }

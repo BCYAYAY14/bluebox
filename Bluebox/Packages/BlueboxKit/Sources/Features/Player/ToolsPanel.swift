@@ -9,16 +9,19 @@ enum ToolsPage: String, CaseIterable {
     case picture, sound, audioDelay, sleep, skip, shortcuts
 }
 
-/// Tools: nine tiles that show their state. Settings (Picture, Sound, Audio
-/// delay, Sleep timer, Skip intros) open as a page inside the card; actions
-/// (Repeat A–B, Save frame, Jump to time, Stats) just run. Subtitles live in
+/// Tools: a list of rows that show their state (DECISIONS.md, player tools,
+/// question 2 A). Picture, Sound, Sleep Timer and Skip Intros open a page
+/// inside the card; Audio Delay steps with − and + in its row (its page, for
+/// fine tuning, opens from the row itself); Stats is a switch; Repeat A–B,
+/// Save Frame, Jump to Time and Switch Release just run. Subtitles live in
 /// Audio & Subtitles.
 struct ToolsPanel: View {
     @Environment(AppModel.self) private var app
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let session: PlayerSession
     let skip: SkipController
-    /// Tiles per row (three: the card stays narrow beside the video).
+    /// Columns of rows: two on a phone on its side, where one column of ten
+    /// rows didn't fit the short card and had to scroll; one elsewhere.
     let columns: Int
     let statsShown: Bool
     let onToggleStats: () -> Void
@@ -73,28 +76,41 @@ struct ToolsPanel: View {
                     .accessibilityLabel("Keyboard Shortcuts")
                 }
             }
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: columns), spacing: 6) {
-                ToolTile(symbol: "crop", title: "Picture", value: pictureValue, isOn: !session.videoFraming.isDefault || !session.videoAdjustments.isDefault) { open(.picture) }
-                ToolTile(symbol: "waveform", title: "Sound", value: soundValue, isOn: soundOn) { open(.sound) }
-                ToolTile(symbol: "timer", title: "Audio Delay", value: session.supportsAudioDelay ? Self.delayLabel(session.audioDelay) : "VLC only",
-                         isOn: session.audioDelay != 0) { open(.audioDelay) }
-                ToolTile(symbol: "moon.zzz", title: "Sleep Timer", value: sleepValue, isOn: session.sleepTimer != .off) { open(.sleep) }
-                ToolTile(symbol: "forward.end", title: "Skip Intros", value: app.settings.skipIntroMode.title,
-                         isOn: app.settings.skipIntroMode != .off) { open(.skip) }
-                ToolTile(symbol: "repeat", title: "Repeat A–B", value: loopValue, isOn: session.loopStart != nil, shortcut: "L", action: onLoop)
-                ToolTile(symbol: "camera", title: "Save Frame", value: Self.actionHint("S", touch: "Save"), isOn: false, shortcut: "S", action: onSnapshot)
-                ToolTile(symbol: "clock.arrow.circlepath", title: "Jump to Time", value: Self.actionHint("J", touch: "Go to…"), isOn: false,
-                         shortcut: "J", action: onJump)
-                ToolTile(symbol: "info.circle", title: "Stats", value: statsShown ? "On" : "Off", isOn: statsShown, action: onToggleStats)
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: columns), spacing: 2) {
+                ToolRow(symbol: "crop", title: "Picture", value: pictureValue,
+                        isOn: !session.videoFraming.isDefault || !session.videoAdjustments.isDefault, opensPage: true) { open(.picture) }
+                ToolRow(symbol: "waveform", title: "Sound", value: soundValue, isOn: soundOn, opensPage: true) { open(.sound) }
+                ToolRow(symbol: "timer", title: "Audio Delay",
+                        value: session.supportsAudioDelay ? Self.delayLabel(session.audioDelay) : "VLC only",
+                        isOn: session.audioDelay != 0, opensPage: !session.supportsAudioDelay) { open(.audioDelay) } accessory: {
+                    if session.supportsAudioDelay { delayStepper }
+                }
+                ToolRow(symbol: "moon.zzz", title: "Sleep Timer", value: sleepValue, isOn: session.sleepTimer != .off, opensPage: true) { open(.sleep) }
+                ToolRow(symbol: "forward.end", title: "Skip Intros", value: app.settings.skipIntroMode.title,
+                        isOn: app.settings.skipIntroMode != .off, opensPage: true) { open(.skip) }
+                ToolRow(symbol: "repeat", title: "Repeat A–B", value: loopValue, isOn: session.loopStart != nil, shortcut: "L", action: onLoop)
+                ToolRow(symbol: "camera", title: "Save Frame", value: nil, isOn: false, shortcut: "S", action: onSnapshot)
+                ToolRow(symbol: "clock.arrow.circlepath", title: "Jump to Time", value: nil, isOn: false,
+                        shortcut: "J", action: onJump)
+                ToolRow(symbol: "info.circle", title: "Stats", value: nil, isOn: statsShown, action: onToggleStats) {
+                    Toggle("Stats", isOn: Binding(get: { statsShown }, set: { _ in onToggleStats() }))
+                        .labelsHidden().toggleStyle(.switch).tint(Palette.brand)
+                        .controlSize(.small)
+                }
                 if let onChooseRelease {
-                    ToolTile(symbol: "arrow.triangle.2.circlepath", title: "Switch Release", value: "Choose…", isOn: false, action: onChooseRelease)
+                    ToolRow(symbol: "arrow.triangle.2.circlepath", title: "Switch Release", value: nil, isOn: false, opensPage: true,
+                            action: onChooseRelease)
                 }
             }
         }
     }
 
-    static func actionHint(_ key: String, touch: String) -> String {
-        PanelMetrics.showsShortcuts ? key : touch
+    /// Audio delay's − and +, 50 ms a press, right in its row.
+    private var delayStepper: some View {
+        HStack(spacing: 4) {
+            ToolStepButton(symbol: "minus", label: "Sound 50 ms earlier") { session.setAudioDelay(session.audioDelay - 0.05) }
+            ToolStepButton(symbol: "plus", label: "Sound 50 ms later") { session.setAudioDelay(session.audioDelay + 0.05) }
+        }
     }
 
     static func delayLabel(_ s: TimeInterval) -> String {
@@ -155,41 +171,100 @@ struct ToolsPanel: View {
     }
 }
 
-/// One tile: a glyph, the tool's name and its state underneath (blue when on).
-struct ToolTile: View {
+/// One tool as a row: its glyph, name and state (blue when on), then a
+/// chevron when it opens a page, its shortcut on the Mac, or a quick control
+/// of its own (`accessory`) beside the row's button.
+struct ToolRow<Accessory: View>: View {
     let symbol: String
     let title: String
-    let value: String
+    let value: String?
     let isOn: Bool
+    var opensPage = false
     var shortcut: String?
     let action: () -> Void
+    @ViewBuilder var accessory: Accessory
     @State private var hovering = false
     @Environment(\.isEnabled) private var isEnabled
 
+    init(symbol: String, title: String, value: String?, isOn: Bool, opensPage: Bool = false, shortcut: String? = nil,
+         action: @escaping () -> Void, @ViewBuilder accessory: () -> Accessory) {
+        self.symbol = symbol; self.title = title; self.value = value; self.isOn = isOn
+        self.opensPage = opensPage; self.shortcut = shortcut; self.action = action; self.accessory = accessory()
+    }
+
+    /// Rows are a little shorter on a phone on its side, so two columns of
+    /// five fit the card; still a full-width target.
+    static var height: CGFloat {
+        #if os(macOS)
+        30
+        #else
+        PanelMetrics.dense ? 40 : 44
+        #endif
+    }
+
     var body: some View {
-        Button(action: action) {
-            VStack(alignment: .leading, spacing: 2) {
-                Image(systemName: symbol).font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(isOn ? Palette.brandBright : Palette.textPrimary)
-                    .frame(height: 18)
-                Text(ui: title).font(.caption.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.85)
-                    .padding(.top, 3)
-                Text(value).font(.caption2.weight(.medium)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.8)
-                    .foregroundStyle(isOn ? Palette.brandBright : Palette.textSecondary)
+        HStack(spacing: 6) {
+            Button(action: action) {
+                HStack(spacing: 10) {
+                    Image(systemName: symbol).font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(isOn ? Palette.brandBright : Palette.textPrimary)
+                        .frame(width: 20)
+                    Text(ui: title).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.85)
+                    Spacer(minLength: 4)
+                    if let value {
+                        Text(value).font(.caption.weight(.medium)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.8)
+                            .foregroundStyle(isOn ? Palette.brandBright : Palette.textSecondary)
+                    }
+                    if let shortcut { KeyCap(shortcut) }
+                    if opensPage {
+                        Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Palette.textTertiary)
+                    }
+                }
+                .padding(.leading, 8)
+                .padding(.trailing, opensPage || shortcut != nil ? 8 : 2)
+                .frame(maxWidth: .infinity, minHeight: Self.height, alignment: .leading)
+                .contentShape(Rectangle())
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 8).padding(.vertical, 7)
-            .background(RoundedRectangle(cornerRadius: PlayerCardMetrics.tileRadius, style: .continuous)
-                .fill(hovering && isEnabled ? Color(white: 0.18) : Palette.elevated))
-            .contentShape(RoundedRectangle(cornerRadius: PlayerCardMetrics.tileRadius, style: .continuous))
+            .buttonStyle(PanelPressStyle())
+            .accessibilityLabel(title)
+            .accessibilityValue(value ?? (isOn ? "On" : ""))
+            .accessibilityAddTraits(isOn ? .isSelected : [])
+            .help(shortcut.map { "\(title) (\($0))" } ?? title)
+            accessory
         }
-        .buttonStyle(PanelPressStyle())
+        .padding(.trailing, Accessory.self == EmptyView.self ? 0 : 6)
+        .background(RoundedRectangle(cornerRadius: PlayerCardMetrics.tileRadius, style: .continuous)
+            .fill(hovering && isEnabled ? Color(white: 0.18) : .clear))
         .onHover { hovering = $0 }
         .animation(Motion.hover, value: hovering)
-        .accessibilityLabel(title)
-        .accessibilityValue(value)
-        .accessibilityAddTraits(isOn ? .isSelected : [])
-        .help(shortcut.map { "\(title) (\($0))" } ?? title)
+    }
+}
+
+extension ToolRow where Accessory == EmptyView {
+    init(symbol: String, title: String, value: String?, isOn: Bool, opensPage: Bool = false, shortcut: String? = nil,
+         action: @escaping () -> Void) {
+        self.init(symbol: symbol, title: title, value: value, isOn: isOn, opensPage: opensPage, shortcut: shortcut,
+                  action: action) { EmptyView() }
+    }
+}
+
+/// A small round − or + inside a tool's row.
+struct ToolStepButton: View {
+    let symbol: String
+    let label: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: symbol).font(.caption.weight(.bold))
+                .frame(width: 30, height: 26)
+                .background(.white.opacity(0.1), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                .frame(height: ToolRow<EmptyView>.height)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(PanelPressStyle())
+        .buttonRepeatBehavior(.enabled)
+        .accessibilityLabel(label)
     }
 }
 
@@ -420,6 +495,9 @@ struct EqualizerEditor: View {
     @Binding var settings: EqualizerSettings
     let onCommit: () -> Void
     @State private var dragging: Int?
+    /// A cancelled drag never calls `onEnded`: `dragging` stayed on its band,
+    /// and the next drag, wherever it started, moved that band. This resets.
+    @GestureState private var dragLive = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -451,6 +529,13 @@ struct EqualizerEditor: View {
                 .simultaneousGesture(DragGesture(minimumDistance: 0).onEnded { _ in onCommit() })
                 #endif
         }
+    }
+
+    /// Lifted or cancelled, whichever is seen first: saved once.
+    private func endDrag() {
+        guard dragging != nil else { return }
+        dragging = nil
+        onCommit()
     }
 
     static func dB(_ v: Double) -> String { abs(v) < 0.05 ? "0 dB" : String(format: v > 0 ? "+%.1f dB" : "−%.1f dB", abs(v)) }
@@ -498,6 +583,7 @@ struct EqualizerEditor: View {
                 .contentShape(Rectangle())
                 #if !os(tvOS)
                 .gesture(DragGesture(minimumDistance: 0)
+                    .updating($dragLive) { _, live, _ in live = true }
                     .onChanged { v in
                         let i = dragging ?? Int(((v.startLocation.x - inset) / max(w - inset * 2, 1) * CGFloat(bands - 1)).rounded())
                         let band = min(max(i, 0), bands - 1)
@@ -508,7 +594,8 @@ struct EqualizerEditor: View {
                         n.isOn = true
                         settings = n
                     }
-                    .onEnded { _ in dragging = nil; onCommit() })
+                    .onEnded { _ in endDrag() })
+                .onChange(of: dragLive) { _, live in if !live { endDrag() } }
                 #endif
             }
             .frame(height: 120)

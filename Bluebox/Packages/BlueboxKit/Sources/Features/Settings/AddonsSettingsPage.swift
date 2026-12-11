@@ -11,6 +11,7 @@
 
 import Addons
 import DesignSystem
+import Domain
 import Persistence
 import SwiftUI
 
@@ -38,7 +39,13 @@ struct AddonsSettingsPage: View {
     /// Torrents & Debrid › Add-ons, for search hits on this page (`SettingsSearchIndex.Entry.subpage`).
     nonisolated static let title = "Add-ons"
     @Environment(AppModel.self) private var app
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var health: [String: AddonHealth] = [:]
+    /// The profiles for each add-on's "Used by" row: none when there's only one.
+    private var profiles: [Profile] {
+        let all = app.profiles.filter { !$0.isRemoved }
+        return all.count > 1 ? all : []
+    }
     @State private var link = ""
     @State private var adding = false
     @State private var addResult: (ok: Bool, message: String)?
@@ -71,7 +78,8 @@ struct AddonsSettingsPage: View {
                         .accessibilityIdentifier("pasteAddonLink")
                     } else {
                         AddonSettingsRow(addon: addon, health: health[addon.id],
-                                         isOn: Binding { addon.isEnabled } set: { app.setAddon(addon.id, enabled: $0) })
+                                         isOn: Binding { addon.isEnabled } set: { app.setAddon(addon.id, enabled: $0) },
+                                         profiles: profiles) { id, used in app.setAddon(addon.id, usedBy: id, used) }
                             .contextMenu { menu(addon) }
                             .settingsRow(addon.name)  // the presets are in the search index by name
                     }
@@ -86,7 +94,8 @@ struct AddonsSettingsPage: View {
             } footer: {
                 Text((settings.addons.contains(where: settings.needsLink)
                       ? "Add-ons added by link keep their link in this device's Keychain, and it follows to your other devices only with Sync API Keys on (Settings › Account). "
-                      : "") + "Every add-on that's on is asked at once; a slow one is skipped for a few minutes after repeated timeouts. When two releases are equally good, the add-on higher in the list wins.")
+                      : "") + "Every add-on that's on is asked at once; a slow one is skipped for a few minutes after repeated timeouts. When two releases are equally good, the add-on higher in the list wins."
+                     + (profiles.isEmpty ? "" : " Each add-on is used only by the profiles lit up beside it. Kids profiles start with none."))
             }
 
             let withCatalogs = settings.addons.filter { !($0.catalogs ?? []).isEmpty }
@@ -162,9 +171,10 @@ struct AddonsSettingsPage: View {
                 Task {
                     do {
                         try await app.setAddonLink(addon.id, link: text)
-                        linkResult = (true, "\(addon.name) is ready.")
+                        withAnimation(Motion.standard(reduceMotion)) { linkResult = (true, "\(addon.name) is ready.") }
                     } catch {
-                        linkResult = (false, (error as? LocalizedError)?.errorDescription ?? UserFacingError.message(for: error, context: .addons))
+                        let message = (error as? LocalizedError)?.errorDescription ?? UserFacingError.message(for: error, context: .addons)
+                        withAnimation(Motion.standard(reduceMotion)) { linkResult = (false, message) }
                     }
                 }
             }
@@ -214,6 +224,10 @@ struct AddonSettingsRow: View {
     let addon: InstalledAddon
     let health: AddonHealth?
     @Binding var isOn: Bool
+    /// With more than one profile, a "Used by" row of their badges: tap one
+    /// to give it the add-on or take it away (DECISIONS.md, add-ons per profile, 7 A).
+    var profiles: [Profile] = []
+    var onUse: (String, Bool) -> Void = { _, _ in }
 
     var body: some View {
         Toggle(isOn: $isOn) {
@@ -225,10 +239,33 @@ struct AddonSettingsRow: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(addon.name).lineLimit(1)
                     Text(subtitle).font(.caption).foregroundStyle(Palette.textSecondary).lineLimit(2)
+                    if !profiles.isEmpty { usedBy.padding(.top, 4) }
                 }
             }
         }
         .accessibilityValue(addon.isEnabled ? (health?.summary() ?? "Not used yet") : "Off")
+    }
+
+    private var usedBy: some View {
+        HStack(spacing: 6) {
+            Text("Used by").font(.caption).foregroundStyle(Palette.textTertiary)
+            ForEach(profiles) { profile in
+                let used = addon.isUsed(by: AddonProfileScope(id: profile.id, isKids: profile.isKids))
+                Button { onUse(profile.id, !used) } label: {
+                    ProfileBadge(symbol: profile.symbol, color: profile.color, size: 20)
+                        .saturation(used ? 1 : 0)
+                        .opacity(used ? 1 : 0.35)
+                        .padding(2)
+                        .contentShape(Rectangle())
+                }
+                // Borderless, so a tap on one badge in a Form row isn't taken as a tap on all of them.
+                .buttonStyle(.borderless)
+                .help(profile.name)
+                .accessibilityLabel(Text(verbatim: profile.name))
+                .accessibilityValue(used ? Text("Uses it") : Text("Doesn't use it"))
+                .accessibilityAddTraits(used ? .isSelected : [])
+            }
+        }
     }
 
     private var subtitle: String {

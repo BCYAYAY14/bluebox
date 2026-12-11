@@ -29,6 +29,11 @@ struct PlaybackStatsInput: Equatable {
     var events: [PlaybackEvent] = []
     var stalls = 0
     var stalledFor: TimeInterval = 0
+    /// This device and its screen can show HDR (`AVPlayer.eligibleForHDRPlayback`).
+    var screenShowsHDR: Bool?
+    /// The file's average bitrate (its size over its length), to set against
+    /// what's arriving: a stream reading well below it will stall.
+    var fileBitrate: Double?
 
     struct PiecesAhead: Equatable {
         var bytes: Int64
@@ -88,6 +93,7 @@ enum PlaybackStats {
             row("Resolution", resolution),
             row("Frame rate", d.frameRate.map(PlaybackDiagnostics.formatFrameRate)),
             row("Dynamic range", [d.dynamicRange?.rawValue, d.colour].compactMap { $0 }.joined(separator: " · ")),
+            row("On this screen", onScreen(d.dynamicRange, eligible: i.screenShowsHDR), word: true),
             row("Bit depth", d.bitDepth.map { "\($0)-bit" }),
         ])
         let channels = d.audioChannels.map(PlaybackDiagnostics.channelLayout)
@@ -106,6 +112,7 @@ enum PlaybackStats {
             row("Source", i.source, word: true),
             row("Container", d.container),
             row("Bitrate", d.bitrate.map(PlaybackDiagnostics.formatBitrate)),
+            row("File bitrate", i.fileBitrate.map(PlaybackDiagnostics.formatBitrate)),
             row("Read", d.readRate.map { bytes(Int64($0)) + "/s" }),
             row("Read so far", d.readBytes.map(bytes)),
         ])
@@ -277,6 +284,18 @@ enum PlaybackStats {
     static func position(_ i: PlaybackStatsInput) -> String {
         let p = PlaybackEventLog.clock(i.snapshot.position)
         return i.snapshot.duration.map { "\(p) / \(PlaybackEventLog.clock($0))" } ?? p
+    }
+
+    /// Whether an HDR video is shown as HDR here; nothing for SDR or unknown.
+    static func onScreen(_ range: PlaybackDiagnostics.DynamicRange?, eligible: Bool?) -> String? {
+        guard let range, range != .sdr, let eligible else { return nil }
+        return eligible ? "HDR" : "Shown as SDR"
+    }
+
+    /// Bits per second over the whole file, when its size and length are known.
+    static func fileBitrate(size: Int64?, duration: TimeInterval?) -> Double? {
+        guard let size, size > 0, let duration, duration > 1 else { return nil }
+        return Double(size) * 8 / duration
     }
 
     static func sampleRate(_ hz: Int) -> String {

@@ -2,6 +2,44 @@
 
 What changed in each Bluebox release, newest first. Each version ships as one build for iPhone, iPad and Mac, on the [Releases](https://github.com/BCYAYAY14/bluebox/releases) page and through the AltStore source.
 
+## 1.3.2 (11 December 2026)
+
+### Wrapped
+- Your year in Bluebox as a story from 1 December: your hours, top shows and film, the actor you saw most, your genre, months, time of day and longest binge, with a slide that names your kind of watcher.
+- Guess your hours and your top show before you find out, with confetti on the big moments and haptics and sounds on iPhone.
+- The year is drawn as a bloom that travels between slides, and the last slide is a card to share as a picture, in Poster, Ticket or Bloom style.
+- Everything is worked out on the device, and How This Is Worked Out says how; Wrapped can be switched off per profile, or hidden from its card.
+- Last year's Wrapped stays in My Bluebox until the next one.
+
+### Explore and smarter picks
+- Search opens on Explore before you type, with chips for where to look, genre, minimum rating, years and sort, plus mood chips.
+- One search covers the catalogue, your media servers and your add-ons, and each result says what can play it.
+- Home's picks weigh your taste with some variety, rotate daily, leave out titles under a Minimum Rating for Picks, and say why each was picked; Personal Recommendations off stops all of it.
+
+### Getting started
+- First launch has a welcome: new or already a Bluebox user, a name and avatar, sources to add with a tap, a few titles you like and notifications, every step skippable.
+- A Finish Setting Up checklist sits on Home and in the profile menu, and the AI notice appears when the subtitle tools first open rather than at launch.
+
+### Profiles
+- Add-ons belong to profiles: each shows who uses it, and a new one starts on only for the profile that added it.
+- Downloads belong to profiles too, with Mine and Everyone's; a file two profiles download is stored once and stays until neither has it.
+
+### Player
+- A Tools list, volume and brightness along the screen edges, stream badges for resolution, HDR and audio, and an offer to try the next release that says why the last one failed.
+- On iPhone, the play button stays after seeking, seeking no longer jumps back, and closing an episode animates cleanly.
+- When a release fails, the player keeps trying the next ones (including when one fails as it opens), says it's trying rather than showing an error, and starts each episode with a clean list of what was tried.
+- Closing the player can't be overtaken by a second close or a new title, nothing resumes while it closes, and the edge sliders keep up with brightness swipes and mute.
+
+### Everywhere else
+- Watch history, My List and lists sync down to your other devices again; they had been uploading but not coming back.
+- Menus stay on screen, opening above or below whichever has room.
+- Downloads is tidier, with one progress bar, storage in words, two-line queue rows and simpler Download Rules.
+- My Bluebox's hourly chart reads properly on a phone, and auto-downloads skip episodes you've already watched.
+- The Apple TV app (beta) gets roomier menus, chips, cards and episode rows.
+- The website's guides are click-through, and their Settings paths open Bluebox at the named setting.
+- Smoother everywhere: loading, filters, chips, settings rows, the setup checklist and player panels fade and move instead of cutting, all following Reduce Motion.
+- Faster: Explore no longer reloads after every film, Search asks add-ons in parallel and shows media server results sooner, Wrapped is worked out once, My Bluebox's poster wall rests when out of sight, and Downloads no longer rebuilds on every progress tick.
+
 ## 1.3.1 (11 December 2026)
 
 ### Apple TV (beta)

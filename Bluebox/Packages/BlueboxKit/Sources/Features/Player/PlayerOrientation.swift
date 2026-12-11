@@ -47,6 +47,27 @@ public enum PlayerOrientation {
         apply(.portrait)
     }
 
+    /// Closing: back to portrait, returning once the window has turned (or
+    /// after `limit`). The cover is dismissed after this, so it slides away
+    /// upright; dismissing it while the window turned underneath had the cover
+    /// sliding down a landscape frame that was itself rotating.
+    static func leavePlayerAndSettle(limit: Duration = .milliseconds(900)) async {
+        guard isPhone, playerUp else { leavePlayer(); return }
+        let wasLandscape = activeScene?.effectiveGeometry.interfaceOrientation.isLandscape == true
+        leavePlayer()
+        guard wasLandscape else { return }
+        let clock = ContinuousClock()
+        let deadline = clock.now + limit
+        while clock.now < deadline, activeScene?.effectiveGeometry.interfaceOrientation.isLandscape == true {
+            try? await Task.sleep(for: .milliseconds(30))
+        }
+        // The geometry reports portrait as the turn begins; let the turn itself play out.
+        try? await Task.sleep(for: rotationDuration)
+    }
+
+    /// About as long as the system's rotation animation.
+    private static let rotationDuration: Duration = .milliseconds(380)
+
     /// The rotate button: landscape ⇄ portrait.
     static func toggle() {
         guard playerUp, isPhone else { return }

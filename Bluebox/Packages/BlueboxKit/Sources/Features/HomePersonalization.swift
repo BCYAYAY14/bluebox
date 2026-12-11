@@ -43,7 +43,8 @@ struct WatchedTitle: Hashable, Sendable {
     /// The movie or series key.
     let key: MediaKey
     let lastWatched: Date
-    /// 2 finished (a film, or three or more episodes of a show), 1 past 25%, 0 not really watched.
+    /// 2 finished (a film, or three or more episodes of a show), 1 past 25%, 0 not really watched,
+    /// −0.5 given up on (`TasteRules.abandonedBase`).
     let base: Double
 }
 
@@ -53,21 +54,30 @@ enum TasteRules {
     static let seriesFinishedEpisodes = 3
 
     /// Progress records grouped by title (episodes by their show), newest first.
-    static func watched(_ records: [WatchProgress], policy: ProgressPolicy = .standard) -> [WatchedTitle] {
-        var groups: [MediaKey: (date: Date, completed: Int, pastQuarter: Bool)] = [:]
+    /// With `now`, a film stopped between 25% and 60% and left for 14 days
+    /// counts as given up on (`abandonedBase`); shows are never, since
+    /// stopping an episode partway isn't giving up the show.
+    static func watched(_ records: [WatchProgress], policy: ProgressPolicy = .standard, now: Date? = nil) -> [WatchedTitle] {
+        var groups: [MediaKey: (date: Date, completed: Int, pastQuarter: Bool, furthest: Double)] = [:]
         for p in records {
             let key = p.key.seriesKey ?? p.key
             let done = isFinished(p, policy: policy)
             let quarter = done || (p.fraction ?? 0) >= 0.25
-            var g = groups[key] ?? (p.updatedAt, 0, false)
+            var g = groups[key] ?? (p.updatedAt, 0, false, 0)
             g.date = max(g.date, p.updatedAt)
             if done { g.completed += 1 }
             g.pastQuarter = g.pastQuarter || quarter
+            g.furthest = max(g.furthest, done ? 1 : p.fraction ?? 0)
             groups[key] = g
         }
         return groups.map { key, g in
             let finished = key.isSeries ? g.completed >= seriesFinishedEpisodes : g.completed > 0
-            return WatchedTitle(key: key, lastWatched: g.date, base: finished ? 2 : g.pastQuarter ? 1 : 0)
+            var base: Double = finished ? 2 : g.pastQuarter ? 1 : 0
+            if let now, !finished, !key.isSeries, g.pastQuarter, g.furthest < abandonedBelow,
+               now.timeIntervalSince(g.date) >= abandonedAfter {
+                base = abandonedBase
+            }
+            return WatchedTitle(key: key, lastWatched: g.date, base: base)
         }
         .sorted { ($0.lastWatched, $0.key.rawValue) > ($1.lastWatched, $1.key.rawValue) }
     }
@@ -113,9 +123,12 @@ enum TasteRules {
         return out
     }
 
-    /// Enough history for personal rows: at least two titles that count.
+    /// Enough history for personal rows: at least two titles that count,
+    /// watched or liked without watching (the first-run taste picks are likes).
     static func hasEnoughHistory(_ watched: [WatchedTitle], ratings: [MediaKey: RatingEntry]) -> Bool {
-        watched.filter { weight(base: $0.base, rating: ratings[$0.key]?.rating) > 0 }.count >= 2
+        let seen = Set(watched.map(\.key))
+        let liked = ratings.filter { !seen.contains($0.key) && weight(base: 0, rating: $0.value.rating) > 0 }.count
+        return watched.filter { weight(base: $0.base, rating: ratings[$0.key]?.rating) > 0 }.count + liked >= 2
     }
 }
 
@@ -136,37 +149,75 @@ enum TopPicks {
 
     /// Σ affinity over the title's genres ÷ √(number of genres), + 0.3 × (rating − 6),
     /// + a small bonus when it came out in the last 30 days. Also the genre that
-    /// matched best, for the reason.
+    /// matched best, for the reason. The rating is weighed by its vote count
+    /// (`QualityBar.weighted`), so a 9.0 from a handful of votes doesn't win.
     static func score(_ t: Title, affinity: [Int: Double], now: Date) -> (score: Double, taste: Double, genre: Int?) {
         let gs = Array(Set(t.genreIDs))
         let taste = gs.isEmpty ? 0 : gs.reduce(0) { $0 + (affinity[$1] ?? 0) } / Double(gs.count).squareRoot()
         let genre = gs.filter { (affinity[$0] ?? 0) > 0 }
             .max { (affinity[$0] ?? 0, -$0) < (affinity[$1] ?? 0, -$1) }
-        let rating = ratingWeight * ((t.voteAverage ?? 6) - 6)
+        let rating = ratingWeight * ((QualityBar.weighted(t) ?? 6) - 6)
         var isNew = false
         if let d = t.releaseDate { isNew = d <= now && now.timeIntervalSince(d) <= 30 * 86_400 }
         return (taste + rating + (isNew ? newBonus : 0), taste, genre)
     }
 
+    /// Near-ties reshuffle by up to this much each day (`DailySeed`).
+    static let dailyJitter = 0.3
+    /// Every eighth pick is a stretch: something well rated from a genre you rarely watch.
+    static let stretchEvery = 8
+    static let stretchRating = 7.5
+    static let stretchReason = "Something different"
+
     /// The best-scoring candidates you haven't watched, hidden or started, that
     /// match your taste, at most two from one franchise, each with a reason.
+    /// With a `seed`, near-ties change order day to day. Every eighth place
+    /// goes to a stretch pick when there's one. `minimumRating` (Settings ›
+    /// Features) leaves out titles rated under it, after weighting.
     static func picks(candidates: [Title], affinity: [Int: Double], excluded: Set<MediaKey>,
-                      genreNames: [Int: String], now: Date, limit: Int = 20) -> [ScoredPick] {
+                      genreNames: [Int: String], now: Date, limit: Int = 20,
+                      minimumRating: Double? = nil, seed: UInt64? = nil) -> [ScoredPick] {
         var seen = Set<MediaKey>()
         var scored: [(Title, Double, Int)] = []
+        var stretches: [(Title, Double)] = []
         for t in candidates where !excluded.contains(t.key) && seen.insert(t.key).inserted {
+            guard QualityBar.passes(t, minimum: minimumRating) else { continue }
             let s = score(t, affinity: affinity, now: now)
-            guard s.taste > 0, let genre = s.genre else { continue }
-            scored.append((t, s.score, genre))
+            let jitter = seed.map { DailySeed.unit($0, t.key) * dailyJitter } ?? 0
+            if s.taste > 0, let genre = s.genre {
+                scored.append((t, s.score + jitter, genre))
+            } else if s.taste == 0, !t.genreIDs.contains(where: { (affinity[$0] ?? 0) < 0 }),
+                      let q = QualityBar.weighted(t), q >= stretchRating {
+                // Nothing you like and nothing you've turned down: room to stretch.
+                stretches.append((t, q + jitter))
+            }
         }
         scored.sort { ($0.1, $1.0.name) > ($1.1, $0.0.name) }
+        stretches.sort { ($0.1, $1.0.name) > ($1.1, $0.0.name) }
         var perFranchise: [String: Int] = [:]
         var out: [ScoredPick] = []
-        for (t, s, g) in scored where out.count < limit {
+        var stretch = stretches.makeIterator()
+        func take(_ t: Title) -> Bool {
             let f = franchise(t.name)
-            guard perFranchise[f, default: 0] < Self.perFranchise else { continue }
+            guard perFranchise[f, default: 0] < Self.perFranchise else { return false }
             perFranchise[f, default: 0] += 1
-            out.append(ScoredPick(title: t, score: s, reason: reason(genre: g, names: genreNames)))
+            return true
+        }
+        for (t, s, g) in scored where out.count < limit {
+            // Only among enough picks that one stretch doesn't crowd them.
+            if out.count % stretchEvery == stretchEvery - 1, scored.count >= stretchEvery {
+                while let (st, sq) = stretch.next() {
+                    guard take(st) else { continue }
+                    out.append(ScoredPick(title: st, score: sq, reason: stretchReason))
+                    break
+                }
+                if out.count >= limit { break }
+            }
+            guard take(t) else { continue }
+            let why = QualityBar.isHiddenGem(t)
+                ? "Hidden gem · \(String(format: "%.1f", t.voteAverage ?? 0))"
+                : reason(genre: g, names: genreNames)
+            out.append(ScoredPick(title: t, score: s, reason: why))
         }
         return out
     }
@@ -550,23 +601,23 @@ struct HomeHistory: Sendable {
     let records: [WatchProgress]
     let ratings: [MediaKey: RatingEntry]
     let watched: [WatchedTitle]
-    /// Privacy & Features › Rows Based on Your Taste. Off: no Top Picks, no
+    /// Settings › Features › Personal Recommendations. Off: no Top Picks, no
     /// Because You Watched, and genre rows in the usual order. Discovery rows
     /// still leave out what you've watched (that's not taste, just not repeating).
     let tasteRows: Bool
 
-    init(records: [WatchProgress], ratings: [MediaKey: RatingEntry], tasteRows: Bool = true) {
+    init(records: [WatchProgress], ratings: [MediaKey: RatingEntry], tasteRows: Bool = true, now: Date = Date()) {
         self.records = records
         self.ratings = ratings
         self.tasteRows = tasteRows
-        watched = TasteRules.watched(records)
+        watched = TasteRules.watched(records, now: now)
     }
 
     /// Enough history for the personal rows, and they're wanted.
     var allowsPersonalRows: Bool { tasteRows && TasteRules.hasEnoughHistory(watched, ratings: ratings) }
 
-    /// Watched past 25% (films and shows), for leaving out of discovery rows.
-    var watchedKeys: Set<MediaKey> { Set(watched.filter { $0.base > 0 }.map(\.key)) }
+    /// Watched past 25% (films and shows, given up on or not), for leaving out of discovery rows.
+    var watchedKeys: Set<MediaKey> { Set(watched.filter { $0.base != 0 }.map(\.key)) }
     var dislikedKeys: Set<MediaKey> { Set(ratings.filter { RatingThumb($0.value.rating) == .down }.map(\.key)) }
     var discoveryExcluded: Set<MediaKey> { watchedKeys.union(dislikedKeys) }
 

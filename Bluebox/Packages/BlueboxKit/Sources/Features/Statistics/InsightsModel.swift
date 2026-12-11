@@ -101,7 +101,7 @@ extension AppModel {
 
     /// TMDB's genre names: the catalogue's (usually cached), filled in with
     /// the standard list so an offline device still names them.
-    private func statisticsGenreNames() async -> [Int: String] {
+    func statisticsGenreNames() async -> [Int: String] {
         var names = StatisticsGenres.standard
         if let listed = try? await metadata.genres() {
             for g in listed { names[g.id] = g.name }

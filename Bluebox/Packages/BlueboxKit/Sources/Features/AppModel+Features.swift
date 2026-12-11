@@ -355,6 +355,8 @@ extension AppModel {
         for raw in features.tracker.pendingDownloads {
             let key = MediaKey(rawValue: raw)
             if !downloads.records(for: key).isEmpty { continue }  // already queued or saved
+            // Already watched, here or (once synced) on another device: nothing to download.
+            if (try? await store.progress(for: key))?.isCompleted == true { continue }
             guard let series = key.seriesKey, let (s, e) = key.episodeNumbers,
                   await downloadableVariant(for: key) != nil else { left.append(raw); continue }
             let show = await title(for: series)

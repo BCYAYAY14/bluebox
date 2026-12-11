@@ -25,11 +25,13 @@
 <h4>Start</h4><ul>
 <li><a href="./">Home</a></li>
 <li><a href="install.html">Install</a></li>
+<li><a href="updates.html">Updates &amp; uninstall</a></li>
 </ul>
 <h4>Using Bluebox</h4><ul>
 <li><a href="sources.html">Sources</a></li>
 <li><a href="player.html">The player</a></li>
 <li><a href="remote.html" aria-current="page">iPhone remote</a></li>
+<li><a href="apple-tv.html">Apple TV</a></li>
 <li><a href="watch-party.html">Watch Party</a></li>
 <li><a href="profiles.html">Profiles &amp; Kids</a></li>
 <li><a href="sync.html">Sync &amp; accounts</a></li>
@@ -46,7 +48,7 @@
 <h1>iPhone remote</h1>
 <p class="lede">Use your iPhone as a touch-pad remote for Bluebox on your Mac: browse, open a title, play, skip and pick tracks, without looking up from the couch.</p>
 <figure class="shot"><img src="images/remote.png" alt="The iPhone remote, with Skip Intro, in front of a title page on the Mac" width="1920" height="1080" loading="lazy"></figure>
-<nav class="toc" aria-label="On this page"><b>On this page</b><ol><li><a href="#setup">Set it up</a></li><li><a href="#screen">What the remote shows</a></li><li><a href="#gestures">Gestures</a></li><li><a href="#playing">While something plays</a></li><li><a href="#remote-troubleshooting">If it won&#x27;t connect</a></li></ol></nav>
+<nav class="toc" aria-label="On this page"><b>On this page</b><ol><li><a href="#setup">Set it up</a></li><li><a href="#screen">What the remote shows</a></li><li><a href="#gestures">Gestures</a></li><li><a href="#playing">While something plays</a></li><li><a href="#apple-tv">With an Apple TV</a></li><li><a href="#remote-troubleshooting">If it won&#x27;t connect</a></li></ol></nav>
 <h2 id="setup">Set it up<a class="anchor" href="#setup" aria-label="Link to this section">#</a></h2>
 <p>The remote talks to your Mac through your own Supabase project, so both devices need to be signed in to the same account. They don't need to be on the same Wi-Fi.</p>
 <ol>
@@ -55,6 +57,7 @@
   <li><strong>On the iPhone:</strong> check that <span class="path">Settings › Privacy &amp; Features › Use This Device as a Remote</span> is on (it is by default).</li>
   <li>On the iPhone, tap the <strong>Play On</strong> button in the top bar and pick your Mac. The remote opens straight away. <strong>Open Remote</strong> in the same menu opens it again later.</li>
 </ol>
+<div class="note"><p><strong>Apple TV:</strong> the remote can control the Apple TV app too. Turn on Allow Remote Control of This Device on the TV and pick it in Play On; menus on the TV stay with the Siri Remote. See <a href="apple-tv.html#tv-remote">Apple TV</a>.</p></div>
 <p>With your Mac chosen in Play On, pressing Play on the iPhone plays on the Mac, and a title you open on the iPhone opens on the Mac too. Choose <strong>This iPhone</strong> to play on the phone again.</p>
 <div class="note"><p>Set up your Supabase project yourself before version 1.0.15? Run setup again (or <strong>Check Setup</strong>) so it adds the private channel policies the remote needs, then turn off <span class="path">Realtime › Settings › Allow public access</span> in the Supabase dashboard. See <a href="sync.html#public-realtime">Turn off public Realtime</a>.</p></div>
 
@@ -90,6 +93,14 @@
 </ul>
 <p>The remote shows whether it's connected. Commands are confirmed by the Mac and sent again if one is lost; if the Mac stops answering, the remote says so and offers Try Again.</p>
 
+<h2 id="apple-tv">With an Apple TV<a class="anchor" href="#apple-tv" aria-label="Link to this section">#</a></h2>
+<p>The <a href="install.html#apple-tv">Apple TV app</a> (beta) joins the same remote once it's signed in to your account and <span class="path">Settings › Privacy &amp; Features › Allow Remote Control of This Device</span> is on. From the iPhone you can:</p>
+<ul>
+  <li>use <strong>Play On</strong> to start a title on the TV, and open Home, Search or a title page there;</li>
+  <li>drive the player as you would on the Mac: pause, seek, skip, and pick subtitles, audio and episodes.</li>
+</ul>
+<p>Moving around the TV's menus stays with the Siri Remote, or Apple's own remote in Control Centre: tvOS doesn't let an app move its highlight for it.</p>
+
 <h2 id="remote-troubleshooting">If it won't connect<a class="anchor" href="#remote-troubleshooting" aria-label="Link to this section">#</a></h2>
 <ol>
   <li><strong>“No Mac to Control”:</strong> the Mac isn't announcing itself. On the Mac, check Allow Remote Control of This Device is on, Bluebox is open, and you're signed in. The Mac shows up within a few seconds once it is.</li>
@@ -99,7 +110,7 @@
   <li><strong>Not answering</strong> after the Mac slept: wake it and tap Try Again. The remote reconnects on its own when the iPhone opens Bluebox again.</li>
 </ol>
 <p>More in the FAQ: <a href="faq.html#remote-not-connecting">The remote won't connect</a>.</p>
-<nav class="next" aria-label="Pages"><a href="player.html"><small>Previous</small>The player</a><a class="r" href="watch-party.html"><small>Next</small>Watch Party</a></nav>
+<nav class="next" aria-label="Pages"><a href="player.html"><small>Previous</small>The player</a><a class="r" href="apple-tv.html"><small>Next</small>Apple TV</a></nav>
 </main>
 </div>
 <footer><div class="f">

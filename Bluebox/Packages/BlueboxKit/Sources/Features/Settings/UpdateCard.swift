@@ -54,7 +54,7 @@ struct UpdateCard: View {
         .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Palette.surface))
         .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Palette.edge))
         .padding(.vertical, Spacing.xs)
-        .animation(Motion.standard(reduceMotion), value: updater.state)
+        .animation(Motion.standard(reduceMotion), value: updater.state.phase)
         .animation(Motion.standard(reduceMotion), value: showsNotes)
         // Seeing it here clears the dot on the profile button and in the sidebar.
         .task(id: updater.update?.version) { updater.markSeen() }
@@ -142,6 +142,7 @@ struct UpdateCard: View {
         switch updater.state {
         case .downloading(_, let p):
             ProgressView(value: p.fraction ?? 0).progressViewStyle(.linear).tint(Palette.brand)
+                .animation(Motion.progress, value: p.fraction)
         case .verifying, .installing:
             ProgressView().progressViewStyle(.linear).tint(Palette.brand)
         default:

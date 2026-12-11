@@ -11,6 +11,7 @@ import TorrentStreaming
 struct TorrentsSettingsPage: View {
     @Environment(AppModel.self) private var app
     @Environment(\.settingsReveal) private var reveal
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// A debrid key being typed or pasted; saved with `SettingsKeyField`, then cleared.
     @State private var debridKey = ""
     @State private var savingKey = false
@@ -34,7 +35,8 @@ struct TorrentsSettingsPage: View {
         let settings = app.addonSettings
         SettingsForm(.torrents) {
             Section {
-                Toggle("Find Releases with Add-ons", isOn: setting(\.isEnabled))
+                // Animated, so the sections it shows and hides ease in and reflow.
+                Toggle("Find Releases with Add-ons", isOn: setting(\.isEnabled).animation(Motion.standard(reduceMotion)))
                     .settingsRow("Find Releases with Add-ons")
             } footer: {
                 Text(app.addonsCanStreamTorrents
@@ -96,7 +98,7 @@ struct TorrentsSettingsPage: View {
     @ViewBuilder private var debridSection: some View {
         let settings = app.addonSettings
         Section {
-            SettingsPicker("Service", selection: setting(\.debrid),
+            SettingsPicker("Service", selection: setting(\.debrid).animation(Motion.standard(reduceMotion)),
                            options: DebridProvider.allCases.map { .init($0.title, value: $0) })
                 .settingsRow("Debrid Service")
             if settings.debrid.requiresKey {
@@ -167,10 +169,12 @@ struct TorrentsSettingsPage: View {
                 .settingsRow("Same Group Next Episode")
             Toggle("Find Releases Early", isOn: setting(\.prefetchReleases))
                 .settingsRow("Find Releases Early")
+            Toggle("Try the Next Release", isOn: setting(\.tryNextRelease))
+                .settingsRow("Try the Next Release")
         } header: {
             Text("Releases")
         } footer: {
-            Text("Play picks cached debrid links first, then the healthiest release at your resolution that this device can play. Find Releases Early searches as soon as a movie's page opens.")
+            Text("Play picks cached debrid links first, then the healthiest release at your resolution that this device can play. Find Releases Early searches as soon as a movie's page opens. Try the Next Release plays the next-best one when a release won't start or fails while playing, and says why.")
         }
     }
 
@@ -230,7 +234,7 @@ struct TorrentsSettingsPage: View {
         testing = true
         defer { testing = false }
         let result = await app.testAddons()
-        health = SourceHealthText(ok: result.ok, message: result.message)
+        withAnimation(Motion.standard(reduceMotion)) { health = SourceHealthText(ok: result.ok, message: result.message) }
     }
 }
 

@@ -205,7 +205,7 @@ struct NewHotView: View {
     /// and room below so cards don't butt against it.
     private func chips(inset: CGFloat, select: @escaping (NewHotModel.Section?) -> Void) -> some View {
         ScrollView(.horizontal) {
-            HStack(spacing: Spacing.s) {
+            HStack(spacing: Spacing.chipGap) {
                 CategoryChip("Coming Soon", selected: comingSoon) { select(nil) }
                     .accessibilityIdentifier("chip.comingSoon")
                 ForEach(NewHotModel.Section.allCases) { s in
@@ -239,12 +239,20 @@ private struct NewHotCard: View {
     let width: CGFloat
     @State private var onList = false
 
+    #if os(tvOS)
+    // A 1920-point screen: a larger picture, and room for a long title beside
+    // My List and Info ("Sprite Fri…" at 520).
+    private static let artCap: CGFloat = 720, detailsCap: CGFloat = 820, entryGap: CGFloat = Spacing.xxxl
+    #else
+    private static let artCap: CGFloat = 520, detailsCap: CGFloat = 520, entryGap: CGFloat = Spacing.l
+    #endif
+
     private var gutter: CGFloat { compact ? 40 : 72 }
     private var available: CGFloat { width - gutter - Spacing.m }
     /// Wide windows put the details beside the backdrop: stacked, one entry
     /// filled a Mac window or an iPad held sideways.
     private var sideBySide: Bool { available >= 640 }
-    private var artWidth: CGFloat { sideBySide ? min((available - Spacing.l) * 0.5, 520) : min(available, 760) }
+    private var artWidth: CGFloat { sideBySide ? min((available - Spacing.l) * 0.5, Self.artCap) : min(available, 760) }
 
     var body: some View {
         HStack(alignment: .top, spacing: Spacing.m) {
@@ -252,7 +260,7 @@ private struct NewHotCard: View {
             if sideBySide {
                 HStack(alignment: .top, spacing: Spacing.l) {
                     artwork
-                    details.frame(maxWidth: 520, alignment: .leading)
+                    details.frame(maxWidth: Self.detailsCap, alignment: .leading)
                 }
             } else {
                 VStack(alignment: .leading, spacing: Spacing.m) {
@@ -262,7 +270,7 @@ private struct NewHotCard: View {
                 .frame(width: artWidth, alignment: .leading)
             }
         }
-        .padding(.bottom, Spacing.l)
+        .padding(.bottom, Self.entryGap)
         .task(id: "\(title.key)-\(app.libraryRevision)-\(app.currentProfileID)") {
             onList = (try? await app.store.isOnWatchlist(title.key)) ?? false
         }

@@ -32,6 +32,9 @@ public struct Title: Hashable, Codable, Sendable, Identifiable {
     public let releaseDate: Date?
     public let genreIDs: [Int]
     public let voteAverage: Double?
+    /// How many people rated it (TMDB only): a 9.0 from 40 votes isn't a 9.0
+    /// from 40,000, so recommendations weigh the average by it.
+    public let voteCount: Int?
     public let poster: Artwork?
     public let backdrop: Artwork?
 
@@ -42,12 +45,19 @@ public struct Title: Hashable, Codable, Sendable, Identifiable {
 
     public init(
         key: MediaKey, kind: TitleKind, name: String, overview: String = "", releaseDate: Date? = nil,
-        genreIDs: [Int] = [], voteAverage: Double? = nil, poster: Artwork? = nil, backdrop: Artwork? = nil
+        genreIDs: [Int] = [], voteAverage: Double? = nil, voteCount: Int? = nil, poster: Artwork? = nil, backdrop: Artwork? = nil
     ) {
         self.key = key; self.kind = kind; self.name = name; self.overview = overview
         self.releaseDate = releaseDate; self.genreIDs = genreIDs; self.voteAverage = voteAverage
-        self.poster = poster; self.backdrop = backdrop
+        self.voteCount = voteCount; self.poster = poster; self.backdrop = backdrop
     }
+}
+
+/// A TMDB keyword ("time travel", "heist"): what a title is about, finer than its genres.
+public struct Keyword: Hashable, Codable, Sendable, Identifiable {
+    public let id: Int
+    public let name: String
+    public init(id: Int, name: String) { self.id = id; self.name = name }
 }
 
 public struct CreditPerson: Hashable, Codable, Sendable, Identifiable {
@@ -121,17 +131,21 @@ public struct TitleDetail: Hashable, Codable, Sendable {
     /// The language it was made in, ISO 639-1 ("ja"; TMDB only): the likely
     /// spoken language when an audio track carries none.
     public let originalLanguage: String?
+    /// What it's about (TMDB only), for learning taste beyond genres.
+    /// Optional so details saved before it still read.
+    public let keywords: [Keyword]?
 
     public init(
         title: Title, tagline: String? = nil, runtimeMinutes: Int? = nil, genres: [Genre] = [],
         cast: [CreditPerson] = [], crew: [CreditPerson] = [], logo: Artwork? = nil,
         seasons: [SeasonSummary] = [], related: [Title] = [], certification: String? = nil, imdbID: String? = nil,
-        collection: CollectionRef? = nil, originalLanguage: String? = nil
+        collection: CollectionRef? = nil, originalLanguage: String? = nil, keywords: [Keyword]? = nil
     ) {
         self.title = title; self.tagline = tagline; self.runtimeMinutes = runtimeMinutes; self.genres = genres
         self.cast = cast; self.crew = crew; self.logo = logo; self.seasons = seasons; self.related = related
         self.certification = certification; self.imdbID = imdbID; self.collection = collection
         self.originalLanguage = originalLanguage
+        self.keywords = keywords
     }
 }
 

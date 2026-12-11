@@ -37,7 +37,7 @@ import Testing
         let skip = SkipController()
         for page in [nil] + ToolsPage.allCases.map(Optional.some) {
             let card = ScrollView {
-                ToolsPanel(session: session, skip: skip, columns: 3, statsShown: false, initialPage: page,
+                ToolsPanel(session: session, skip: skip, columns: 1, statsShown: false, initialPage: page,
                            onToggleStats: {}, onLoop: {}, onSnapshot: {}, onJump: {})
                     .padding(PlayerCardMetrics.padding)
             }

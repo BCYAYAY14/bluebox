@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Apple TV · Bluebox docs</title>
+<meta name="description" content="Bluebox on Apple TV (beta): getting around with the Siri Remote, sending keys and sources from the iPhone, the Top Shelf, controlling the TV from your iPhone, and what happens when tvOS clears its storage.">
+<meta name="theme-color" content="#000000">
+<meta property="og:title" content="Apple TV · Bluebox docs">
+<meta property="og:description" content="Bluebox on Apple TV (beta): getting around with the Siri Remote, sending keys and sources from the iPhone, the Top Shelf, controlling the TV from your iPhone, and what happens when tvOS clears its storage.">
+<meta property="og:image" content="https://raw.githubusercontent.com/BCYAYAY14/bluebox/main/icon.png">
+<link rel="icon" href="https://raw.githubusercontent.com/BCYAYAY14/bluebox/main/icon.png">
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<header class="top"><div class="top-in">
+  <a class="brand" href="./"><img src="https://raw.githubusercontent.com/BCYAYAY14/bluebox/main/icon.png" alt=""><span>Bluebox</span></a>
+  <nav aria-label="Main"><a href="install.html">Install</a><a href="sources.html" aria-current="page">Docs</a><a href="faq.html">FAQ</a><a href="https://github.com/BCYAYAY14/bluebox">GitHub</a></nav>
+  <div class="search" role="search">
+    <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6.5 1a5.5 5.5 0 0 1 4.38 8.82l3.65 3.65-1.06 1.06-3.65-3.65A5.5 5.5 0 1 1 6.5 1zm0 1.5a4 4 0 1 0 0 8 4 4 0 0 0 0-8z"/></svg>
+    <input id="q" type="search" placeholder="Search the docs" aria-label="Search the docs" autocomplete="off" aria-controls="results">
+    <div class="results" id="results" role="listbox"></div>
+  </div>
+  <button class="menu" aria-label="Menu" aria-expanded="false" aria-controls="side"><svg viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg></button>
+</div></header>
+<div class="wrap">
+<aside class="side" id="side">
+<h4>Start</h4><ul>
+<li><a href="./">Home</a></li>
+<li><a href="install.html">Install</a></li>
+<li><a href="updates.html">Updates &amp; uninstall</a></li>
+</ul>
+<h4>Using Bluebox</h4><ul>
+<li><a href="sources.html">Sources</a></li>
+<li><a href="player.html">The player</a></li>
+<li><a href="remote.html">iPhone remote</a></li>
+<li><a href="apple-tv.html" aria-current="page">Apple TV</a></li>
+<li><a href="watch-party.html">Watch Party</a></li>
+<li><a href="profiles.html">Profiles &amp; Kids</a></li>
+<li><a href="sync.html">Sync &amp; accounts</a></li>
+</ul>
+<h4>Help</h4><ul>
+<li><a href="privacy.html">Privacy &amp; security</a></li>
+<li><a href="faq.html">FAQ</a></li>
+<li><a href="topics.html">All topics</a></li>
+</ul>
+<h4>Elsewhere</h4><ul><li><a href="https://github.com/BCYAYAY14/bluebox">GitHub</a></li><li><a href="https://github.com/BCYAYAY14/bluebox/releases/latest">Latest release</a></li><li><a href="https://github.com/BCYAYAY14/bluebox/blob/main/CHANGELOG.md">Changelog</a></li></ul>
+</aside>
+<main class="doc">
+<p class="eyebrow">Using Bluebox</p>
+<h1>Apple TV</h1>
+<p class="lede">Bluebox on the big screen: the same Home, library and player, driven with the Siri Remote, with your keys sent over from the iPhone instead of typed with a remote.</p>
+<div class="note warn"><p><strong>Beta: not yet tried on a real Apple TV.</strong> Everything on this page has only run on Apple's tvOS simulator. If you try it, please <a href="https://github.com/BCYAYAY14/bluebox/issues">say how it went</a>.</p></div>
+<nav class="toc" aria-label="On this page"><b>On this page</b><ol><li><a href="#tv-install">Install it</a></li><li><a href="#tv-around">Getting around</a></li><li><a href="#tv-keys">Keys and sources from the iPhone</a></li><li><a href="#tv-player">The player and the Siri Remote</a></li><li><a href="#top-shelf">Top Shelf</a></li><li><a href="#tv-remote">Control the TV from your iPhone</a></li><li><a href="#tv-library">When tvOS clears its storage</a></li><li><a href="#tv-missing">What the Apple TV doesn't do</a></li></ol></nav>
+
+<h2 id="tv-install">Install it<a class="anchor" href="#tv-install" aria-label="Link to this section">#</a></h2>
+<p>The Apple TV app is sideloaded from a Mac or PC with Sideloadly, or from Linux with atvloadly. Follow <a href="install.html#apple-tv">the Apple TV steps on the Install page</a>; they end with sending your keys from the iPhone.</p>
+
+<h2 id="tv-around">Getting around<a class="anchor" href="#tv-around" aria-label="Link to this section">#</a></h2>
+<ul>
+  <li><strong>The tabs</strong> are along the top, as in the TV's own apps: <strong>Home</strong>, <strong>New &amp; Hot</strong>, <strong>My Library</strong>, <strong>Search</strong> and <strong>Settings</strong>. They hide as a page scrolls; swipe up to get them back.</li>
+  <li><strong>Posters and cards</strong> lift and shine as you move over them. Click to open a title.</li>
+  <li><strong>A title page</strong> opens on a full-screen picture with <strong>Resume</strong> (or Play) in focus, so one click starts watching. Move down for episodes and more.</li>
+  <li><strong>Menu</strong> (or ‹ on newer remotes) goes back.</li>
+  <li><strong>Settings</strong> shows a large icon for the section in focus beside the list. Its pages are the same as on the iPhone, without Downloads, Mobile Data and Notifications.</li>
+</ul>
+
+<h2 id="tv-keys">Keys and sources from the iPhone<a class="anchor" href="#tv-keys" aria-label="Link to this section">#</a></h2>
+<p>Nobody wants to type a debrid key with a remote. The iPhone sends what it has over your local network:</p>
+<ol class="fix">
+  <li>On the Apple TV, open <strong>Settings › Account &amp; Sync</strong>. It shows <strong>Get Your Keys from iPhone</strong>.</li>
+  <li>On the iPhone, on the same network, choose <span class="path">Settings › Account &amp; Sync › Send to Apple TV</span>. The TV shows up there.</li>
+  <li>Both screens show a 6-digit number. If they match, tap <strong>It Matches, Send</strong> on the iPhone.</li>
+  <li>The TV lists what arrived. Choose <strong>Use These Keys</strong>.</li>
+</ol>
+<p>What comes over: your debrid service and key, TMDB, OMDb, OpenSubtitles and Subdl keys, your account's server (so the TV can sign in and sync), your Jellyfin, Emby, Plex and WebDAV servers with their sign-in, and add-ons added by link.</p>
+<div class="note"><p><strong>Is it safe?</strong> The two devices agree a key and both show a number made from it, as Bluetooth pairing does. Someone else on the network would have to make both numbers match without knowing either side's half: a one-in-a-million chance. Nothing is sent until you've seen the numbers match, and the TV asks before using what arrived.</p></div>
+<p><strong>Sources only:</strong> on the TV, <span class="path">Settings › Sources › Send Sources from iPhone</span> does the same pairing for media servers and add-ons. Folders and .torrent files stay on the iPhone and Mac: the TV has no files to open.</p>
+<p><strong>No iPhone?</strong> Type each key on its own page in the TV's Settings: Torrents &amp; Debrid, Catalog &amp; Ratings and Subtitles.</p>
+
+<h2 id="tv-player">The player and the Siri Remote<a class="anchor" href="#tv-player" aria-label="Link to this section">#</a></h2>
+<p>Every file plays in the same Bluebox player, whichever engine plays it, so an MKV looks the same as an MP4.</p>
+<div class="tablewrap"><table>
+  <tr><th>On the remote</th><th>What it does</th></tr>
+  <tr><td>Click the clickpad, or Play/Pause</td><td>Play or pause. With Skip Intro showing, a click skips.</td></tr>
+  <tr><td>Left or right</td><td>Skip back or forward</td></tr>
+  <tr><td>Swipe down</td><td>Show the tabs under the progress line: <strong>Audio &amp; Subtitles</strong>, <strong>Episodes</strong>, <strong>Chapters</strong>, <strong>Playback Speed</strong> and <strong>Tools</strong></td></tr>
+  <tr><td>Menu (or ‹)</td><td>Steps back: out of a card, then the tabs, then the bar, then out of the player</td></tr>
+</table></div>
+<p>The progress line shows the time gone and the time left, in your theme colour, as the TV's own player does.</p>
+
+<h2 id="top-shelf">Top Shelf<a class="anchor" href="#top-shelf" aria-label="Link to this section">#</a></h2>
+<p>Put Bluebox in the top row of the Home Screen (press and hold its icon, then move it) and the Top Shelf above shows <strong>Continue Watching</strong> and <strong>My List</strong> with their posters. Choosing one opens the title in Bluebox, or resumes it.</p>
+
+<h2 id="tv-remote">Control the TV from your iPhone<a class="anchor" href="#tv-remote" aria-label="Link to this section">#</a></h2>
+<p>The <a href="remote.html">iPhone remote</a> works with the Apple TV as it does with a Mac, through your own Supabase project:</p>
+<ol class="fix">
+  <li>Sign in to the same account on the iPhone and the TV (<a href="sync.html">Sync and accounts</a>). Send to Apple TV brings the server over, so you only sign in.</li>
+  <li>On the TV, turn on <span class="path">Settings › Privacy &amp; Features › Allow Remote Control of This Device</span>.</li>
+  <li>On the iPhone, tap <strong>Play On</strong> and pick the Apple TV.</li>
+</ol>
+<p>Then pressing Play on the iPhone plays on the TV, a title or page you open on the iPhone opens on the TV, and the remote drives the player: pause, skip, scrub and tracks. Menus and Settings on the TV stay with the Siri Remote.</p>
+
+<h2 id="tv-library">When tvOS clears its storage<a class="anchor" href="#tv-library" aria-label="Link to this section">#</a></h2>
+<p>An Apple TV has no storage an app can keep for good: when it runs short, tvOS can clear Bluebox's library. Bluebox expects this. When it finds its library gone, it shows <strong>Getting your library back</strong> and brings back your profiles, lists and progress from your account, or from Trakt if that's what you use.</p>
+<p>Without an account or Trakt there's nowhere to bring it back from, so on Apple TV it's worth <a href="sync.html">setting up sync</a>. Your keys are in the Keychain and aren't cleared.</p>
+
+<h2 id="tv-missing">What the Apple TV doesn't do<a class="anchor" href="#tv-missing" aria-label="Link to this section">#</a></h2>
+<ul>
+  <li><strong>Downloads.</strong> There's nowhere to keep them, so there's no Downloads tab. Offline messages don't point to downloads.</li>
+  <li><strong>Folders and .torrent files</strong>, since tvOS has no files to open. Media servers, WebDAV and add-ons work.</li>
+  <li><strong>Generated subtitles</strong> and <strong>Sync to the Audio</strong>.</li>
+  <li><strong>Picture in picture</strong> for files VLC plays, Spotlight, sharing and the clipboard.</li>
+</ul>
+<nav class="next" aria-label="Pages"><a href="remote.html"><small>Previous</small>iPhone remote</a><a class="r" href="watch-party.html"><small>Next</small>Watch Party</a></nav>
+</main>
+</div>
+<footer><div class="f">
+  <a href="https://github.com/BCYAYAY14/bluebox">Source on GitHub</a>
+  <a href="https://github.com/BCYAYAY14/bluebox/releases/latest">Releases</a>
+  <a href="https://github.com/BCYAYAY14/bluebox/blob/main/CHANGELOG.md">Changelog</a>
+  <a href="https://github.com/BCYAYAY14/bluebox/blob/main/SECURITY.md">Security</a>
+  <a href="https://github.com/BCYAYAY14/bluebox/blob/main/LICENSE">MIT licence</a>
+  <span>Bluebox plays what you bring. It doesn't host or index anything.</span>
+</div></footer>
+<script src="topics.js"></script>
+<script src="site.js"></script>
+</body></html>

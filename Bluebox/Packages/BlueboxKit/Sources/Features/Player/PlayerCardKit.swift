@@ -8,7 +8,7 @@ enum PlayerPanelKind: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 
     /// The card's width before it's fitted to the stage.
-    func width(compact: Bool) -> CGFloat {
+    @MainActor func width(compact: Bool) -> CGFloat {
         #if os(tvOS)
         // Read from across the room: TV text is about twice the size.
         switch self {
@@ -23,7 +23,8 @@ enum PlayerPanelKind: String, CaseIterable, Identifiable {
         case .tracks: compact ? 400 : 360
         case .episodes: 520
         case .speed: compact ? 320 : 300
-        case .tools: compact ? 360 : 320
+        // A phone on its side: two columns of rows, so the list fits the short card.
+        case .tools: compact ? (PanelMetrics.dense ? 540 : 360) : 320
         case .chapters: 300
         }
         #endif

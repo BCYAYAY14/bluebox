@@ -78,7 +78,7 @@ struct AddonCatalogReader: Sendable {
         let out = await concurrentMap(titles, limit: 8) { t -> Title in
             guard t.key.imdbID != nil, let key = await bridge.key(for: t.key, toTMDB: true) else { return t }
             return Title(key: key, kind: t.kind, name: t.name, overview: t.overview, releaseDate: t.releaseDate,
-                         genreIDs: t.genreIDs, voteAverage: t.voteAverage, poster: t.poster, backdrop: t.backdrop)
+                         genreIDs: t.genreIDs, voteAverage: t.voteAverage, voteCount: t.voteCount, poster: t.poster, backdrop: t.backdrop)
         }
         var seen = Set<MediaKey>()
         return out.filter { seen.insert($0.key).inserted }

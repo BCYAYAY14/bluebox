@@ -63,6 +63,8 @@ struct SearchResultsSections: View {
     @Environment(\.isDownloaded) private var isDownloaded
     let sections: SearchSections
     let results: PagedTitles
+    /// Where each title plays or is listed (one search for everything).
+    var searchTags: [MediaKey: [SearchTag]] = [:]
     let width: CGFloat
     /// The people search hasn't answered: its row holds its place as a skeleton.
     var peopleLoading = false
@@ -128,6 +130,7 @@ struct SearchResultsSections: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(t.name).font(.title3.weight(.bold)).foregroundStyle(Palette.textPrimary).lineLimit(2)
                         Text(TitleGrid.meta(t)).font(.subheadline).foregroundStyle(Palette.textSecondary)
+                        SearchTagsLine(tags: searchTags[t.key] ?? [])
                         if !t.overview.isEmpty {
                             Text(t.overview).font(.caption).foregroundStyle(Palette.textTertiary).lineLimit(2)
                                 .frame(maxWidth: 460, alignment: .leading)
@@ -174,6 +177,7 @@ struct SearchResultsSections: View {
                                            isDownloaded: isDownloaded(t.key))
                                 Text(t.name).font(.caption.weight(.semibold)).lineLimit(1)
                                 Text(t.year.map(String.init) ?? " ").font(.caption2).foregroundStyle(Palette.textSecondary)
+                                SearchTagsLine(tags: searchTags[t.key] ?? [])
                             }
                             .frame(width: posterWidth, alignment: .leading)
                             .accessibilityElement(children: .ignore)
@@ -318,5 +322,30 @@ private struct PersonPortrait: View {
 
     static func initials(_ name: String) -> String {
         name.split(separator: " ").prefix(2).compactMap(\.first).map(String.init).joined()
+    }
+}
+
+/// A result's sources, under its year: blue "▶ Plex" where it plays, grey
+/// "Cinemeta" where it's only listed. Nothing for a title only TMDB has.
+struct SearchTagsLine: View {
+    let tags: [SearchTag]
+
+    var body: some View {
+        if !tags.isEmpty {
+            HStack(spacing: 4) {
+                ForEach(tags, id: \.self) { tag in
+                    Text(verbatim: tag.text)
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(tag.plays ? Palette.brandBright : Palette.textSecondary)
+                        .lineLimit(1)
+                        .padding(.horizontal, 5).padding(.vertical, 1)
+                        .background((tag.plays ? Palette.brand.opacity(0.18) : Color.white.opacity(0.08)),
+                                    in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(verbatim: tags.map { $0.text.replacingOccurrences(of: "▶ ", with: "") }.joined(separator: ", ")))
+        }
     }
 }

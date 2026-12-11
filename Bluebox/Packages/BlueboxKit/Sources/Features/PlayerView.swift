@@ -1,4 +1,5 @@
 import AVFoundation
+import Addons
 import DesignSystem
 import Domain
 import Downloads
@@ -85,6 +86,13 @@ struct PlayerView: View {
     @State private var showsRotatePrompt = false
     @State private var zoomBase: Double?
     @State private var panBase: CGPoint?
+    /// True only while the system still runs the pinch, pan or swipe. One that
+    /// is cancelled (Control Centre, a call) never calls `onEnded`, and a
+    /// `zoomBase` left set turned off swipes for the rest of the film; these
+    /// reset either way, and clear what the gesture left behind.
+    @GestureState private var zoomLive = false
+    @GestureState private var panLive = false
+    @GestureState private var swipeLive = false
     @State private var importingSubtitle = false
     @State private var searchingSubtitles = false
     /// iPhone/iPad screen lock: hides every control but Unlock.
@@ -117,8 +125,17 @@ struct PlayerView: View {
     #else
     /// The swipe under way (Settings › Playback › Swipe Gestures).
     @State private var swipe: PlayerSwipe?
+    /// iPhone: the screen's brightness, for the left edge's slider (read
+    /// again each time the controls show: Control Centre may have moved it).
+    @State private var brightness = 0.5
     @State private var swipeSeekTarget: Double?
     #endif
+    /// An edge slider is being dragged (iPhone): the controls stay up.
+    @State private var adjustingLevel = false
+    /// 4K, the HDR kind, Atmos or 5.1 (`StreamBadges`), read once each stream plays.
+    @State private var streamBadges: [String] = []
+    /// The badges show beside the title for a few seconds each time the controls do.
+    @State private var badgesShown = false
     @State private var showElapsedTime = false
     @FocusState private var focused: Bool
 
@@ -193,7 +210,9 @@ struct PlayerView: View {
                 if styleOpen { closeStyle(); return true }
                 return false
             }
-            window.onWindowClose = { Task { await app.closePlayer() } }
+            // The window is already going: nothing to wait for on the way out.
+            window.onWindowClose = { Task { await app.closePlayer(animated: false) } }
+            window.isClosing = { app.isClosingPlayer }
             window.onReturnInWindow = {
                 // Only while the pill shows: a skip nobody can see jumps the film for no visible reason.
                 if skip.pillShown(controlsShown: controlsShown) {
@@ -201,7 +220,11 @@ struct PlayerView: View {
                 }
             }
         }
-        .onDisappear { window.detach() }
+        .onAppear { app.leavePlayerFullScreen = { [window] in await window.leaveFullScreenForClosing() } }
+        .onDisappear {
+            window.detach()
+            app.leavePlayerFullScreen = nil
+        }
         #elseif os(iOS)
         // iPhone: landscape while the player is up, portrait again as it closes.
         .onAppear {
@@ -275,11 +298,11 @@ struct PlayerView: View {
             stage
             if styleOpen, styleAllowed {
                 SubtitleStyleInspector(style: Bindable(app).subtitleStyle, session: session, onClose: closeStyle)
-                    .transition(reduceMotion ? .opacity : .move(edge: .trailing))
+                    .transition(Motion.slide(from: .trailing, reduceMotion))
             } else if let party, panelOpen {
                 PartyPanel(party: party)
                     .frame(width: PartyPanel.width)
-                    .transition(reduceMotion ? .opacity : .move(edge: .trailing))
+                    .transition(Motion.slide(from: .trailing, reduceMotion))
             }
         }
     }
@@ -312,7 +335,8 @@ struct PlayerView: View {
     }
 
     /// The error card or the end-of-film card is up.
-    private var showsCard: Bool { session.error != nil || showsEndCard }
+    /// Not while recovery is still looking for another release: that says so instead.
+    private var showsCard: Bool { (session.error != nil && !session.isRecovering) || showsEndCard }
 
     /// A film (or an episode with nothing queued after it) played to the end.
     private var showsEndCard: Bool {
@@ -326,6 +350,7 @@ struct PlayerView: View {
         AnyView(stageCore
         #if !os(tvOS)  // pinch and pan need touch
         .simultaneousGesture(MagnifyGesture()
+            .updating($zoomLive) { _, live, _ in live = true }
             .onChanged { v in
                 guard !locked, !subtitleEditing else { return }
                 let base = zoomBase ?? session.videoFraming.zoom
@@ -339,6 +364,7 @@ struct PlayerView: View {
             }
             .onEnded { _ in zoomBase = nil })
         .simultaneousGesture(DragGesture(minimumDistance: 12)
+            .updating($panLive) { _, live, _ in live = true }
             .onChanged { v in
                 guard !locked, session.videoFraming.zoom > 1, !subtitleEditing, scrubFraction == nil else { return }
                 let base = panBase ?? CGPoint(x: session.videoFraming.panX, y: session.videoFraming.panY)
@@ -346,6 +372,12 @@ struct PlayerView: View {
                 session.videoFraming.setPan(x: base.x - v.translation.width / 300, y: base.y - v.translation.height / 300)
             }
             .onEnded { _ in panBase = nil })
+        .onChange(of: zoomLive) { _, live in if !live { zoomBase = nil } }
+        .onChange(of: panLive) { _, live in if !live { panBase = nil } }
+        #endif
+        #if os(iOS)
+        // Whichever of this and `onEnded` comes first finishes the swipe, once.
+        .onChange(of: swipeLive) { _, live in if !live { endSwipe() } }
         #endif
         )
     }
@@ -503,7 +535,19 @@ struct PlayerView: View {
                 .transition(.opacity)
                 .accessibilityElement(children: .contain)
             }
-            if let error = session.error { errorOverlay(error).zIndex(4) }
+            // A release failed and recovery is finding the next (it can take a
+            // while): no error card, and no Try Again to restart the dead one.
+            if session.error != nil, session.isRecovering {
+                HStack(spacing: 10) {
+                    ProgressView().controlSize(.small).tint(Palette.brandBright)
+                    Text("Trying the next release…").font(.callout.weight(.semibold))
+                }
+                .padding(.horizontal, 16).padding(.vertical, 12)
+                .playerNoticeSurface()
+                .transition(.opacity)
+                .accessibilityElement(children: .combine)
+                .zIndex(4)
+            } else if let error = session.error { errorOverlay(error).zIndex(4) }
             else if showsEndCard { endCard.zIndex(4) }
             if app.networkSwitchedToCellularDuringPlayback, !locked {
                 MobileDataBanner(
@@ -531,7 +575,7 @@ struct PlayerView: View {
                 .id(toast.kind)
                 .padding(.horizontal, Spacing.l)
                 .frame(maxHeight: .infinity, alignment: .top).padding(.top, 70)
-                .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.94, anchor: .top)))
+                .transition(Motion.pop(reduceMotion, scale: 0.94, anchor: .top))
                 .zIndex(5)
             }
         }
@@ -671,6 +715,11 @@ struct PlayerView: View {
                 withAnimation(Motion.disappear) { showsStylePreview = false }
             }
         }
+        // Stream badges and the next-release notice (`StreamDetailWatchers`).
+        .modifier(StreamDetailWatchers(session: session, attempts: app.releaseAttempts, switches: app.releaseSwitches,
+                                       controlsVisible: controlsVisible, badges: $streamBadges, shown: $badgesShown) { reason in
+            flash("Trying another release. \(reason).", symbol: "arrow.triangle.2.circlepath", kind: "nextRelease")
+        })
         // How long it's been loading, for the loading words.
         .onChange(of: session.slowSnapshot.status == .loading || session.slowSnapshot.status == .buffering, initial: true) { _, waiting in
             loadingSince = waiting ? (loadingSince ?? Date()) : nil
@@ -1005,6 +1054,7 @@ struct PlayerView: View {
     /// the way); up and down on the left sets brightness, on the right volume.
     private var swipeGesture: some Gesture {
         DragGesture(minimumDistance: 16, coordinateSpace: .local)
+            .updating($swipeLive) { _, live, _ in live = true }
             .onChanged { v in
                 // A pinch's fingers also drag: while one is under way they neither seek nor set volume.
                 guard !locked, !subtitleEditing, panel == nil, scrubFraction == nil, zoomBase == nil,
@@ -1014,7 +1064,8 @@ struct PlayerView: View {
                     guard boostedFrom == nil, let kind = PlayerSwipe.kind(startLocation: v.startLocation, translation: v.translation, in: stageSize)
                     else { return }
                     let start = switch kind {
-                    case .seek: session.position
+                    // From where a seek still landing is headed, like the skip buttons.
+                    case .seek: session.displayPosition
                     case .brightness: ScreenBrightness.level
                     case .volume: Double(session.volume)
                     }
@@ -1032,6 +1083,9 @@ struct PlayerView: View {
                 case .brightness:
                     let level = PlayerSwipe.level(from: swipe.start, dy: v.translation.height, height: stageSize.height)
                     ScreenBrightness.set(level)
+                    #if os(iOS)
+                    brightness = level  // the edge slider follows, rather than jumping back on its next touch
+                    #endif
                     flash("Brightness \(Int((level * 100).rounded()))%", symbol: "sun.max.fill", level: level, kind: "brightness")
                 case .volume:
                     let level = PlayerSwipe.level(from: swipe.start, dy: v.translation.height, height: stageSize.height)
@@ -1040,13 +1094,17 @@ struct PlayerView: View {
                           symbol: Self.volumeSymbol(Float(level)), level: level, kind: "volume")
                 }
             }
-            .onEnded { _ in
-                if swipe?.kind == .seek, let target = swipeSeekTarget {
-                    Task { await session.seek(to: target) }
-                }
-                swipe = nil
-                swipeSeekTarget = nil
-            }
+            .onEnded { _ in endSwipe() }
+    }
+
+    /// Lifting the finger seeks to where a sideways swipe got to. Also called
+    /// when the swipe is cancelled (`swipeLive` resets), so nothing is left set.
+    private func endSwipe() {
+        if swipe?.kind == .seek, let target = swipeSeekTarget {
+            Task { await session.seek(to: target) }
+        }
+        swipe = nil
+        swipeSeekTarget = nil
     }
     #endif
 
@@ -1070,6 +1128,7 @@ struct PlayerView: View {
             VStack(spacing: 6) {
                 Image(systemName: flash.forward ? "goforward" : "gobackward").font(.title.weight(.semibold))
                 Text("\(flash.seconds) seconds").font(.footnote.weight(.semibold)).monospacedDigit()
+                    .contentTransition(.numericText())
             }
             .frame(width: 130, height: 130)
             .background(.black.opacity(0.45), in: Circle())
@@ -1331,6 +1390,35 @@ struct PlayerView: View {
         }
     }
 
+    #if os(iOS)
+    /// Brightness on the left edge, volume on the right, between the top and
+    /// bottom bars; out of the way while the timeline is dragged.
+    private func edgeSliders(height: CGFloat) -> some View {
+        HStack {
+            EdgeLevelSlider(symbol: brightness < 0.5 ? "sun.min.fill" : "sun.max.fill", label: "Brightness", level: brightness,
+                            onChange: { level in
+                                brightness = level
+                                ScreenBrightness.set(level)
+                                lastInteraction = Date()
+                            },
+                            onEditing: { adjustingLevel = $0 })
+            Spacer(minLength: 0)
+            EdgeLevelSlider(symbol: Self.volumeSymbol(session.volume, muted: session.isMuted), label: "Volume",
+                            level: session.isMuted ? 0 : Double(session.volume),
+                            onChange: { level in
+                                session.setVolume(Float(level))
+                                lastInteraction = Date()
+                            },
+                            onEditing: { adjustingLevel = $0 })
+        }
+        .frame(height: min(height * 0.42, 180))
+        .padding(.horizontal, Spacing.s)
+        .opacity(scrubFraction == nil ? 1 : 0)
+        .allowsHitTesting(scrubFraction == nil)
+        .onAppear { brightness = ScreenBrightness.level }
+    }
+    #endif
+
     private static func volumeSymbol(_ volume: Float, muted: Bool = false) -> String {
         if muted || volume < 0.005 { return "speaker.slash.fill" }
         return volume < 0.34 ? "speaker.wave.1.fill" : volume < 0.67 ? "speaker.wave.2.fill" : "speaker.wave.3.fill"
@@ -1380,6 +1468,12 @@ struct PlayerView: View {
                     .padding(.horizontal, short ? Spacing.l : Spacing.l)
                     .padding(.top, short ? Spacing.s : Spacing.m)
                     .padding(.bottom, short ? Spacing.xs : Spacing.m)
+                    #if os(iOS)
+                    // On its side only: upright, the centre buttons reach the edges.
+                    if platform == .phone, geo.size.width > geo.size.height {
+                        edgeSliders(height: geo.size.height)
+                    }
+                    #endif
                 }
             }
         }
@@ -1613,13 +1707,21 @@ struct PlayerView: View {
                 VStack(spacing: 1) {
                     Text(title).font(.headline).lineLimit(1)
                     if let sub { Text(sub).font(.subheadline).foregroundStyle(Palette.textSecondary).lineLimit(1) }
+                    if badgesShown {
+                        StreamBadgeRow(badges: streamBadges).padding(.top, 3).transition(.opacity)
+                    }
                 }
                 .multilineTextAlignment(.center)
             } else {
-                (Text(title).font(.subheadline.weight(.bold))
-                 + Text(sub.map { "  ·  \($0)" } ?? "").font(.subheadline.weight(.medium)).foregroundStyle(Palette.textSecondary))
-                    .lineLimit(1)
-                    .truncationMode(.tail)
+                HStack(spacing: Spacing.s) {
+                    (Text(title).font(.subheadline.weight(.bold))
+                     + Text(sub.map { "  ·  \($0)" } ?? "").font(.subheadline.weight(.medium)).foregroundStyle(Palette.textSecondary))
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                    if badgesShown {
+                        StreamBadgeRow(badges: streamBadges).fixedSize().transition(.opacity)
+                    }
+                }
             }
         }
         .accessibilityElement(children: .combine)
@@ -1782,11 +1884,13 @@ struct PlayerView: View {
             // Fixed width, so the timeline doesn't shift when 9:59 becomes 10:00.
             // Tapping toggles between remaining (−XX:XX) and elapsed (XX:XX).
             Button {
-                showElapsedTime.toggle()
+                withAnimation(Motion.snappy(reduceMotion)) { showElapsedTime.toggle() }
                 lastInteraction = Date()
             } label: {
+                // The digits roll on the tap; the clock's own ticks aren't animated, so they don't.
                 Text(showElapsedTime ? Formatters.duration(shown) : remaining)
                     .font(.footnote.weight(.semibold)).monospacedDigit()
+                    .contentTransition(.numericText())
                     .frame(minWidth: duration >= 3600 ? 64 : 48, alignment: .trailing)
                     .contentShape(Rectangle())
             }
@@ -1966,7 +2070,7 @@ struct PlayerView: View {
                     .padding(.horizontal, 4)
                     .accessibilityLabel("Volume")
                     .accessibilityValue("\(Int((level * 100).rounded())) percent")
-                    .transition(.opacity.combined(with: .move(edge: .leading)))
+                    .transition(Motion.slide(from: .leading, reduceMotion))
             }
         }
         .onHover { h in withAnimation(Motion.snappy(reduceMotion)) { volumeExpanded = h } }
@@ -2038,7 +2142,7 @@ struct PlayerView: View {
         }
         .frame(width: min(width, stageSize.width - 24))
         .playerCardSurface()
-        .transition(reduceMotion ? .opacity : .scale(scale: 0.94, anchor: .bottom).combined(with: .opacity))
+        .transition(Motion.pop(reduceMotion, scale: 0.94, anchor: .bottom))
         #if os(tvOS)
         .focusSection()
         #else  // Menu on the Siri Remote goes through tvExit, which hands focus back to the tab
@@ -2073,7 +2177,7 @@ struct PlayerView: View {
         case .tools:
             let item = session.item
             let canPickRelease = item.map { canChooseRelease(for: $0.key) } ?? false
-            ToolsPanel(session: session, skip: skip, columns: 3, statsShown: statsShown, initialPage: toolsStartPage,
+            ToolsPanel(session: session, skip: skip, columns: PanelMetrics.dense ? 2 : 1, statsShown: statsShown, initialPage: toolsStartPage,
                        onToggleStats: { statsShown.toggle() },
                        onLoop: cycleLoop,
                        onSnapshot: { Task { await saveSnapshot() } },
@@ -2246,10 +2350,12 @@ struct PlayerView: View {
             })
         }
         actions.append(.init(id: "close", title: "Close") { Task { await app.closePlayer() } })
+        // Other releases were tried on the way here: list them, each with why.
+        let tried = app.releaseAttempts
+        let message = PlayerErrorText.message(for: error, offline: app.settings.isOffline, canTryAnother: canTryAnother)
         return PlayerMessageCard(symbol: "exclamationmark.triangle.fill",
-                                 title: PlayerErrorText.title(for: item),
-                                 message: PlayerErrorText.message(for: error, offline: app.settings.isOffline,
-                                                                  canTryAnother: canTryAnother),
+                                 title: tried.isEmpty ? PlayerErrorText.title(for: item) : "None of the releases played",
+                                 message: tried.isEmpty ? message : ReleaseAttempt.list(tried),
                                  actions: actions)
     }
 
@@ -2279,7 +2385,8 @@ struct PlayerView: View {
 
     /// Loads the same release again, from where it was.
     private func retryPlayback() {
-        guard let item = session.item, let resource = session.currentResource else { return }
+        // Recovery is opening another release: restarting the dead one would undo it.
+        guard !session.isRecovering, let item = session.item, let resource = session.currentResource else { return }
         let position = session.position
         Task { await session.start(item, resource: resource, resume: true, startAt: position > 1 ? position : nil) }
     }
@@ -2320,7 +2427,7 @@ struct PlayerView: View {
             guard !Task.isCancelled else { return }
             let idle = Date().timeIntervalSince(lastInteraction) > 3
             if idle, controlsVisible, scrubFraction == nil, panel == nil, !styleOpen, app.party?.chatOpen != true,
-               !hoveringControls, !subtitleEditing, boostedFrom == nil, !tvHoldsControls {
+               !hoveringControls, !subtitleEditing, boostedFrom == nil, !tvHoldsControls, !adjustingLevel {
                 withAnimation(Motion.disappear) { controlsVisible = false }
                 #if os(macOS)
                 window.hidePointer()
@@ -2628,6 +2735,7 @@ extension View {
 struct SubtitleSearchSheet: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let key: MediaKey
     /// The release playing (file or release name), to rank matches.
     var release: String?
@@ -2716,6 +2824,9 @@ struct SubtitleSearchSheet: View {
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
                 }
+                // Searching fades into the results, and a language chip into its matches.
+                .animation(Motion.standard(reduceMotion), value: results?.count)
+                .animation(Motion.standard(reduceMotion), value: selectedLanguage)
             }
             .safeAreaInset(edge: .bottom) {
                 VStack(spacing: 4) {
@@ -2927,5 +3038,56 @@ private struct PlayerFocus: ViewModifier {
             .focusEffectDisabled()
             .focused(focused)
         #endif
+    }
+}
+
+/// When the stream badges are read and shown, and the notice when a release
+/// fails while playing and the next one opens (DECISIONS.md, player tools,
+/// questions 4 A and 5 A). A modifier of its own: in the player's body these
+/// took its long modifier chain past what the type checker manages.
+private struct StreamDetailWatchers: ViewModifier {
+    let session: PlayerSession
+    let attempts: [ReleaseAttempt]
+    /// `AppModel.releaseSwitches`: bumped once recovery has another release to open.
+    let switches: Int
+    let controlsVisible: Bool
+    @Binding var badges: [String]
+    @Binding var shown: Bool
+    let onNextRelease: (String) -> Void
+
+    func body(content: Content) -> some View {
+        content
+            // Once the video plays (the engines fill their track details in
+            // with the first frames), and again for each new stream.
+            // AVPlayer fills some in later, so they're read again a few seconds on.
+            .task(id: "\(session.currentResource?.url.absoluteString ?? "")|\(session.slowSnapshot.status == .playing)") {
+                guard session.slowSnapshot.status == .playing else { return }
+                for wait in [1, 4] {
+                    try? await Task.sleep(for: .seconds(wait))
+                    guard !Task.isCancelled else { return }
+                    let name = session.currentResource.map { ($0.variant.displayName as NSString).lastPathComponent }
+                    let read = StreamBadges.make(session.engine.diagnostics(), releaseName: name)
+                    if read != badges { badges = read }
+                }
+            }
+            // The last stream's badges don't stay up over the next one.
+            .onChange(of: session.currentResource?.url) { badges = [] }
+            // The badges come with the controls and leave after a few seconds, so
+            // they're seen as a video starts without crowding the top bar.
+            .task(id: "\(controlsVisible)|\(badges)") {
+                guard controlsVisible, !badges.isEmpty else {
+                    if shown { withAnimation(Motion.disappear) { shown = false } }
+                    return
+                }
+                withAnimation(Motion.appear) { shown = true }
+                try? await Task.sleep(for: .seconds(5))
+                guard !Task.isCancelled else { return }
+                withAnimation(Motion.disappear) { shown = false }
+            }
+            // Recorded while this player is up: a release failed and the next one is opening.
+            .onChange(of: switches) { old, new in
+                guard new > old, let last = attempts.last else { return }
+                onNextRelease(last.reason)
+            }
     }
 }

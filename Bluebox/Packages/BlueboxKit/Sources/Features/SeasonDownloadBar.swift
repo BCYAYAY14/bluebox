@@ -102,7 +102,7 @@ struct SeasonDownloadButton: View {
             }
         }
         BlueboxMenuSection {
-            BlueboxMenuButton("Download Rules…", systemImage: "arrow.triangle.2.circlepath", subtitle: rulesSummary) { editRules() }
+            BlueboxMenuButton("Download Rules…", systemImage: "arrow.triangle.2.circlepath", subtitle: DownloadRuleSummary.unbroken(rulesSummary)) { editRules() }
         }
     }
 
@@ -120,7 +120,7 @@ private extension SeasonPackOffer {
 /// The season's download line under "Season 2 ▾", only while there's
 /// something to show:
 ///
-/// - downloading: "Downloading Season 2 · 3 of 8 · 41%" over a thin bar,
+/// - downloading: "Downloading Season 2 · 3 of 8 downloaded · 41%" over a thin bar,
 ///   with Pause and Cancel;
 /// - all saved: "Season 2 downloaded · 9.4 GB".
 ///
@@ -168,7 +168,7 @@ struct SeasonDownloadBar: View {
                         .font(.footnote.monospacedDigit())
                         .foregroundStyle(Palette.textSecondary)
                         .contentTransition(.numericText())
-                        // Ticks carry no animation of their own: this rolls "3 of 8 · 41%".
+                        // Ticks carry no animation of their own: this rolls "3 of 8 downloaded · 41%".
                         .animation(Motion.progress, value: status.detail)
                 }
                 .lineLimit(1)

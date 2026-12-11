@@ -9,11 +9,15 @@ import Foundation
 ///     bluebox://play?key=tmdb:tv:1399:s1e2                 resumes (only what's in the library)
 ///     bluebox://my-list
 ///     bluebox://search?q=heist
+///     bluebox://settings?path=Catalog%20%26%20Ratings%20›%20TMDB%20Token   (the docs' Open in Bluebox)
 public enum SystemLink: Equatable, Sendable {
     case title(key: String, episode: String?)
     case play(key: String)
     case myList
     case search(String)
+    /// A Settings path as the docs write it after "Settings ›", read by
+    /// `SettingsSearchIndex.resolve(path:)`. Only ever opens Settings at a row.
+    case settings(path: String)
 
     public static let scheme = "bluebox"
 
@@ -32,6 +36,9 @@ public enum SystemLink: Equatable, Sendable {
         case .search(let query):
             c.host = "search"
             c.queryItems = [URLQueryItem(name: "q", value: query)]
+        case .settings(let path):
+            c.host = "settings"
+            c.queryItems = [URLQueryItem(name: "path", value: path)]
         }
         return c.url!
     }
@@ -55,6 +62,9 @@ public enum SystemLink: Equatable, Sendable {
             self = .myList
         case "search":
             self = .search(String((value("q") ?? "").prefix(200)))
+        case "settings":
+            // From a web page: short, or nothing (which opens Settings where it was).
+            self = .settings(path: String((value("path") ?? "").prefix(200)))
         default:
             return nil
         }

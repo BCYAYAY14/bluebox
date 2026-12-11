@@ -238,6 +238,9 @@ struct SubtitlePositionPad: View {
     @Binding var style: SubtitleStyle
     @State private var dragY: Double?
     @State private var candidate: SubtitlePlacement?
+    /// A cancelled drag never calls `onEnded`, which left the dragged bar
+    /// drawn where it was let go. This resets either way.
+    @GestureState private var dragLive = false
     private static let barHeight = 0.14
 
     var body: some View {
@@ -265,6 +268,7 @@ struct SubtitlePositionPad: View {
                 .contentShape(Rectangle())
                 #if !os(tvOS)
                 .gesture(DragGesture(minimumDistance: 0)
+                    .updating($dragLive) { _, live, _ in live = true }
                     .onChanged { v in
                         // A touch on the bar that hasn't moved yet changes nothing, so
                         // touching it doesn't lose a place the pad can't show (a black bar).
@@ -275,10 +279,8 @@ struct SubtitlePositionPad: View {
                         dragY = y
                         candidate = placement(midY: y)
                     }
-                    .onEnded { _ in
-                        if let candidate { withAnimation(Motion.snappy(reduceMotion)) { style.place(candidate) } }
-                        dragY = nil; candidate = nil
-                    })
+                    .onEnded { _ in endDrag() })
+                .onChange(of: dragLive) { _, live in if !live { endDrag() } }
                 #endif
                 #if os(macOS)
                 .pointerStyle(dragY == nil ? .grabIdle : .grabActive)
@@ -325,6 +327,12 @@ struct SubtitlePositionPad: View {
         case .center: w / 2
         case .trailing: w - style.horizontalMargin * w - barW / 2
         }
+    }
+
+    /// Lifted or cancelled, whichever is seen first: the line goes where the bar was left, once.
+    private func endDrag() {
+        if let candidate { withAnimation(Motion.snappy(reduceMotion)) { style.place(candidate) } }
+        dragY = nil; candidate = nil
     }
 
     private func placement(midY: Double) -> SubtitlePlacement {

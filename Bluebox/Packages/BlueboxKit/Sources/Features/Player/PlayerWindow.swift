@@ -40,6 +40,9 @@ final class PlayerWindowModel {
     /// Return/Enter: triggers an active Skip Intro / Next Episode pill while
     /// blocking Return from reaching the hidden library underneath.
     @ObservationIgnored var onReturnInWindow: () -> Void = {}
+    /// True while the player closes: Esc and F then do nothing, so full screen
+    /// isn't entered again (or left twice) as the close leaves it.
+    @ObservationIgnored var isClosing: () -> Bool = { false }
 
     func attach(_ window: NSWindow?) {
         guard let window, window !== self.window else { return }
@@ -103,6 +106,21 @@ final class PlayerWindowModel {
         return false
     }
 
+    /// Closing: leaves the full screen the player entered and returns once the
+    /// window is back (or after `limit`), so the player then fades out over a
+    /// window at its own size. Leaving it in `detach` instead ran the window's
+    /// animation as the player faded, or straight after over the library.
+    func leaveFullScreenForClosing(limit: Duration = .seconds(2)) async {
+        guard enteredByPlayer, let window, isFullScreen, !isAnimating else { return }
+        window.toggleFullScreen(nil)
+        let clock = ContinuousClock()
+        let deadline = clock.now + limit
+        // `isTransitioning` turns on with willExit, a moment after the toggle.
+        while clock.now < deadline, isFullScreen || isTransitioning {
+            try? await Task.sleep(for: .milliseconds(30))
+        }
+    }
+
     /// Leaves full screen if the player entered it, and stops listening.
     func detach() {
         if enteredByPlayer, let window {
@@ -128,12 +146,12 @@ final class PlayerWindowModel {
     }
 
     func toggleFullScreen() {
-        guard let window, !isAnimating else { return }
+        guard let window, !isAnimating, !isClosing() else { return }
         window.toggleFullScreen(nil)
     }
 
     func escape() {
-        if isAnimating { return }  // a second Esc mid-animation would bounce back
+        if isAnimating || isClosing() { return }  // a second Esc mid-animation would bounce back
         if onEscapeWithCard() { return }  // a card first, then full screen, then the player
         if isFullScreen { toggleFullScreen() } else { onEscapeInWindow() }
     }

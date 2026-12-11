@@ -23,6 +23,33 @@ enum DownloadRuleSummary {
         if newEpisodes { parts.append("new episodes") }
         return parts.joined(separator: " · ")
     }
+
+    /// The card's tags: "Next 2", "1080p", "Wi‑Fi", "Deletes watched".
+    static func tags(_ rule: DownloadRule, window: DownloadWindow, newEpisodes: Bool) -> [String] {
+        guard rule.smartDownloads else {
+            return ["Smart Downloads off"] + (newEpisodes ? ["New episodes"] : [])
+        }
+        var tags = ["Next \(rule.keepNext)"]
+        if rule.quality != .best { tags.append(rule.quality.title) }
+        if let max = rule.maxEpisodeBytes { tags.append("Up to \(SettingsSizes.label(max))") }
+        switch window {
+        case .anyTime: tags.append("Wi‑Fi")
+        case .overnight: tags.append("Wi‑Fi overnight")
+        case .whileCharging: tags.append("Wi‑Fi while charging")
+        }
+        if let lang = rule.audioLanguage { tags.append(SettingsLanguages.name(lang) + " audio") }
+        tags.append(rule.deleteAfterWatching ? "Deletes watched" : "Keeps watched")
+        if newEpisodes { tags.append("New episodes") }
+        return tags
+    }
+
+    /// The same line for showing: each part's words held together with
+    /// no-break spaces, so it wraps only between parts, never inside
+    /// "delete after watching".
+    static func unbroken(_ text: String) -> String {
+        text.components(separatedBy: " · ").map { $0.replacingOccurrences(of: " ", with: "\u{00A0}") }
+            .joined(separator: " · ")
+    }
 }
 
 /// Byte sizes in Settings' pickers: "3 GB".
@@ -30,9 +57,9 @@ enum SettingsSizes {
     static func label(_ bytes: Int64) -> String { "\(bytes / 1_000_000_000) GB" }
 }
 
-/// A show's "Download Rules" card: the rule it follows ("Using defaults" or
-/// its own), in one line, with Edit. On the title page beside the season
-/// bar, and on the show's Downloads page. A plain symbol, never a sparkle.
+/// A show's "Download Rules" card: whose rules they are ("Same as Settings"
+/// or "Its own rules") and the rules as small tags, with Edit. On the title
+/// page beside the season bar, and on the show's Downloads page.
 struct ShowDownloadRulesCard: View {
     @Environment(AppModel.self) private var app
     let series: MediaKey
@@ -43,22 +70,30 @@ struct ShowDownloadRulesCard: View {
         let settings = app.downloadSettings
         let rule = settings.rule(for: series)
         let custom = rule.isCustom || app.newEpisodeSettings.autoDownloadShows[series.rawValue] != nil
-        let summary = DownloadRuleSummary.text(rule, window: settings.window, newEpisodes: app.autoDownloadsNewEpisodes(series))
+        let newEpisodes = app.autoDownloadsNewEpisodes(series)
+        let summary = DownloadRuleSummary.text(rule, window: settings.window, newEpisodes: newEpisodes)
         Button { editing = true } label: {
             HStack(spacing: Spacing.m) {
-                Image(systemName: "arrow.triangle.2.circlepath")
+                Image(systemName: "arrow.down.circle")
                     .font(.body.weight(.semibold))
                     .foregroundStyle(rule.smartDownloads ? Palette.textPrimary : Palette.textTertiary)
                     .frame(width: 24)
                     .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: 5) {
                     HStack(spacing: 6) {
                         Text("Download Rules").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.textPrimary)
-                        Text(custom ? "Custom" : "Using defaults").font(.caption).foregroundStyle(Palette.textTertiary)
+                        Text(custom ? "Its own rules" : "Same as Settings").font(.caption).foregroundStyle(Palette.textTertiary)
                     }
-                    Text(summary).font(.caption).foregroundStyle(Palette.textSecondary)
-                        .multilineTextAlignment(.leading)
-                        .fixedSize(horizontal: false, vertical: true)
+                    FlowLayout(spacing: 4) {
+                        ForEach(DownloadRuleSummary.tags(rule, window: settings.window, newEpisodes: newEpisodes), id: \.self) { tag in
+                            Text(ui: tag)
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(Palette.textSecondary)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(Palette.elevated, in: RoundedRectangle(cornerRadius: Radius.tag, style: .continuous))
+                        }
+                    }
                 }
                 Spacer(minLength: Spacing.s)
                 Text("Edit").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.brandBright)
@@ -71,7 +106,7 @@ struct ShowDownloadRulesCard: View {
         }
         .buttonStyle(PressableStyle())
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Download rules, \(custom ? "custom" : "using defaults"), \(summary)")
+        .accessibilityLabel("Download rules, \(custom ? "its own rules" : "same as Settings"), \(summary)")
         .accessibilityHint("Edits this show's download rules")
         .accessibilityIdentifier("showDownloadRules")
         .sheet(isPresented: $editing) {
@@ -101,45 +136,61 @@ struct ShowDownloadRulesSheet: View {
         let current = settings.rule(for: series)
         NavigationStack {
             SettingsForm(title: "Download Rules") {
+                // Whose rules these are, first, with Reset beside it: dimmed
+                // until the show has its own.
                 Section {
-                    Toggle("Smart Downloads", isOn: rule(\.smartDownloads, current.smartDownloads))
+                    HStack(spacing: Spacing.s) {
+                        Text(verbatim: showName).lineLimit(1)
+                        Text(isCustom ? "Its own rules" : "Same as Settings")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(Palette.textSecondary)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(Palette.elevated, in: RoundedRectangle(cornerRadius: Radius.tag, style: .continuous))
+                        Spacer(minLength: Spacing.s)
+                        Button("Reset") { resetToSettings() }
+                            .buttonStyle(.plain)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(isCustom ? Palette.brandBright : Palette.textTertiary)
+                            .disabled(!isCustom)
+                            .accessibilityHint("Follows Settings › Downloads again")
+                    }
+                }
+
+                Section {
+                    Toggle(isOn: rule(\.smartDownloads, current.smartDownloads)) {
+                        Self.labelled("Smart Downloads",
+                                      note: "Keeps the next unwatched episodes downloaded on Wi‑Fi, so there's always one to watch offline.")
+                    }
                     if current.smartDownloads {
-                        SettingsChoiceLink("Keep Next", selection: rule(\.keepNext, current.keepNext),
-                                           options: DownloadSettings.keepNextChoices.map { .init($0 == 1 ? "1 episode" : "\($0) episodes", value: $0) },
-                                           footer: "How many unwatched episodes stay downloaded ahead of where you are.")
-                        SettingsChoiceLink("Quality", selection: rule(\.quality, current.quality),
-                                           options: DownloadQuality.allCases.map { .init($0.title, value: $0) })
+                        ChoiceChipsRow(title: "Keep Next", selection: rule(\.keepNext, current.keepNext),
+                                       options: DownloadSettings.keepNextChoices.map { ("\($0)", $0) })
+                        ChoiceChipsRow(title: "Quality", selection: rule(\.quality, current.quality),
+                                       options: DownloadQuality.allCases.map { ($0.title, $0) })
                         SettingsChoiceLink("Audio", selection: audio,
                                            options: [.init("Profile's Language", value: nil)] + SettingsLanguages.options)
-                        Toggle("Delete After Watching", isOn: rule(\.deleteAfterWatching, current.deleteAfterWatching))
-                            .disabled(!settings.allowsDeleting)
+                        Toggle(isOn: rule(\.deleteAfterWatching, current.deleteAfterWatching)) {
+                            Self.labelled("Delete After Watching",
+                                          note: settings.allowsDeleting
+                                          ? "Frees the space once you've finished an episode."
+                                          : "Nothing is deleted: Settings › Downloads › Smart Downloads Can Delete Watched Downloads is off.")
+                        }
+                        .disabled(!settings.allowsDeleting)
                     }
                 } header: {
-                    Text(isCustom ? "\(showName) · its own rules" : "\(showName) · same as Settings")
-                } footer: {
-                    Text(!current.smartDownloads
-                         ? "Smart Downloads keeps the next episodes downloaded on Wi‑Fi."
-                         : settings.allowsDeleting
-                         ? "Keeps the next episodes downloaded on Wi‑Fi and, if you like, deletes the ones you've watched."
-                         : "Nothing is deleted: Settings › Downloads › Smart Downloads Can Delete Watched Downloads is off.")
+                    Text("Keep episodes ready")
                 }
 
                 Section {
-                    Toggle("Download New Episodes", isOn: Binding(get: { app.autoDownloadsNewEpisodes(series) }, set: {
+                    Toggle(isOn: Binding(get: { app.autoDownloadsNewEpisodes(series) }, set: {
                         app.setAutoDownloadNewEpisodes($0, for: series)
-                    }))
-                } footer: {
-                    Text(isCustom ? "New episodes download on Wi‑Fi as they come out."
-                                  : "New episodes download on Wi‑Fi as they come out. Everything here follows Settings › Downloads until you change it.")
-                }
-
-                if isCustom {
-                    Section {
-                        Button("Reset to Settings") { resetToSettings() }
-                            .buttonStyle(SettingsActionStyle())
-                    } footer: {
-                        Text("\(showName) has its own rules. Reset to follow Settings › Downloads again.")
+                    })) {
+                        Self.labelled("Download New Episodes", note: "On Wi‑Fi, as they come out.")
                     }
+                } header: {
+                    Text("New episodes")
+                } footer: {
+                    Text("Changing anything here gives this show its own rules. Reset brings back Settings › Downloads.")
                 }
             }
             // Smart Downloads' four rows, and Reset once the show has its own
@@ -188,8 +239,48 @@ struct ShowDownloadRulesSheet: View {
                                 deleteAfterWatching: settings.allowsDeleting ? r.deleteAfterWatching : settings.deleteWatchedEpisodes)
     }
 
+    /// A switch's name with what it does under it, in the row itself.
+    private static func labelled(_ title: LocalizedStringKey, note: LocalizedStringKey) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+            Text(note).font(.footnote).foregroundStyle(Palette.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
     private func resetToSettings() {
         app.setShowDownloadRule(nil, for: series)
         app.setAutoDownloadNewEpisodes(nil, for: series)
+    }
+}
+
+/// A short choice as chips in its row, one tap each: beside its name when
+/// they fit, wrapped under it when they don't (Quality on a narrow iPhone).
+private struct ChoiceChipsRow<Value: Hashable>: View {
+    let title: LocalizedStringKey
+    @Binding var selection: Value
+    let options: [(String, Value)]
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: Spacing.m) {
+                Text(title)
+                Spacer(minLength: Spacing.s)
+                HStack(spacing: 6) { chips }.fixedSize()
+            }
+            VStack(alignment: .leading, spacing: Spacing.s) {
+                Text(title)
+                FlowLayout(spacing: 6) { chips }
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .animation(Motion.snappy(reduceMotion), value: selection)
+    }
+
+    private var chips: some View {
+        ForEach(options.indices, id: \.self) { i in
+            CategoryChip(options[i].0, selected: options[i].1 == selection) { selection = options[i].1 }
+        }
     }
 }

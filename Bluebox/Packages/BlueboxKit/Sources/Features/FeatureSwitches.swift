@@ -24,10 +24,17 @@ public final class FeatureSwitches {
 
     /// My Bluebox statistics. Off: nothing is computed and the page is hidden.
     public var statistics: Bool { didSet { saveProfile(statistics, Key.statistics) } }
+    /// My Bluebox Wrapped: the year's story in December and January. Hidden
+    /// while Statistics is off too, since it's made from the same numbers.
+    public var wrapped: Bool { didSet { saveProfile(wrapped, Key.wrapped) } }
     /// Blur stills and hide synopses of episodes not watched yet.
     public var spoilerGuard: Bool { didSet { saveProfile(spoilerGuard, Key.spoilerGuard) } }
-    /// Top Picks, Because You Watched and genre rows ordered by taste on Home.
+    /// Personal Recommendations: Top Picks, Because You Watched, genre rows
+    /// ordered by taste on Home, and Explore's personal rows and their reasons.
     public var tasteRows: Bool { didSet { saveProfile(tasteRows, Key.tasteRows) } }
+    /// Minimum Rating for Picks: recommendations rated under it (after
+    /// weighing by votes) are left out. 0 is Any.
+    public var minimumPickRating: Double { didSet { saveProfileValue(minimumPickRating, Key.minimumPickRating) } }
 
     // MARK: The account's
 
@@ -57,9 +64,11 @@ public final class FeatureSwitches {
     /// off where it reaches out (notifications) or lets another device in.
     public enum Defaults {
         public static let statistics = true
+        public static let wrapped = true
         public static let releaseAlerts = false
         public static let spoilerGuard = false
         public static let tasteRows = true
+        public static let minimumPickRating = 0.0
         public static let liveActivity = true
         public static let allowRemoteControl = false
         public static let useAsRemote = true
@@ -69,8 +78,10 @@ public final class FeatureSwitches {
     /// switches are suffixes after `bluebox.profile.<id>`.
     public enum Key {
         public static let statistics = "statistics"
+        public static let wrapped = "wrapped"
         public static let spoilerGuard = "spoilerGuard"
         public static let tasteRows = "tasteRows"
+        public static let minimumPickRating = "minimumPickRating"
         public static let releaseAlerts = "bluebox.features.releaseAlerts"
         public static let liveActivity = "bluebox.features.liveActivity"
         public static let allowRemoteControl = "bluebox.features.allowRemoteControl"
@@ -82,14 +93,16 @@ public final class FeatureSwitches {
     /// Account switches that sync (settings sync's preference keys).
     static let syncedKeys: Set<String> = [Key.releaseAlerts]
     /// Profile switches that sync (settings sync's profile suffixes).
-    static let syncedProfileSuffixes = [Key.statistics, Key.spoilerGuard, Key.tasteRows].map { ".\($0)" }
+    static let syncedProfileSuffixes = [Key.statistics, Key.wrapped, Key.spoilerGuard, Key.tasteRows, Key.minimumPickRating].map { ".\($0)" }
 
     public init(prefs: PreferencesStore, profileID: String = Profile.defaultID) {
         self.prefs = prefs
         self.profileID = profileID
         statistics = prefs.value(Bool.self, for: Key.profile(profileID, Key.statistics)) ?? Defaults.statistics
+        wrapped = prefs.value(Bool.self, for: Key.profile(profileID, Key.wrapped)) ?? Defaults.wrapped
         spoilerGuard = prefs.value(Bool.self, for: Key.profile(profileID, Key.spoilerGuard)) ?? Defaults.spoilerGuard
         tasteRows = prefs.value(Bool.self, for: Key.profile(profileID, Key.tasteRows)) ?? Defaults.tasteRows
+        minimumPickRating = prefs.value(Double.self, for: Key.profile(profileID, Key.minimumPickRating)) ?? Defaults.minimumPickRating
         releaseAlerts = prefs.value(Bool.self, for: Key.releaseAlerts) ?? Defaults.releaseAlerts
         liveActivity = prefs.value(Bool.self, for: Key.liveActivity) ?? Defaults.liveActivity
         allowRemoteControl = prefs.value(Bool.self, for: Key.allowRemoteControl) ?? Defaults.allowRemoteControl
@@ -100,8 +113,10 @@ public final class FeatureSwitches {
     func loadProfile(_ id: String) {
         profileID = id
         reload(\.statistics, Key.profile(id, Key.statistics), Defaults.statistics)
+        reload(\.wrapped, Key.profile(id, Key.wrapped), Defaults.wrapped)
         reload(\.spoilerGuard, Key.profile(id, Key.spoilerGuard), Defaults.spoilerGuard)
         reload(\.tasteRows, Key.profile(id, Key.tasteRows), Defaults.tasteRows)
+        reload(\.minimumPickRating, Key.profile(id, Key.minimumPickRating), Defaults.minimumPickRating)
     }
 
     /// Re-reads every stored switch: another device changed some (settings sync).
@@ -116,8 +131,10 @@ public final class FeatureSwitches {
     /// Every switch back to its default (this profile's, the account's and this device's).
     public func resetToDefaults() {
         statistics = Defaults.statistics
+        wrapped = Defaults.wrapped
         spoilerGuard = Defaults.spoilerGuard
         tasteRows = Defaults.tasteRows
+        minimumPickRating = Defaults.minimumPickRating
         releaseAlerts = Defaults.releaseAlerts
         liveActivity = Defaults.liveActivity
         allowRemoteControl = Defaults.allowRemoteControl
@@ -126,8 +143,8 @@ public final class FeatureSwitches {
 
     /// Assigns only when the value differs, so observers don't redraw and
     /// `didSet` doesn't write the same value back.
-    private func reload(_ path: ReferenceWritableKeyPath<FeatureSwitches, Bool>, _ key: String, _ fallback: Bool) {
-        let v = prefs.value(Bool.self, for: key) ?? fallback
+    private func reload<V: Codable & Equatable & Sendable>(_ path: ReferenceWritableKeyPath<FeatureSwitches, V>, _ key: String, _ fallback: V) {
+        let v = prefs.value(V.self, for: key) ?? fallback
         guard self[keyPath: path] != v else { return }
         loading = true
         defer { loading = false }
@@ -138,6 +155,9 @@ public final class FeatureSwitches {
         if !loading { prefs.set(value, for: key) }
     }
     private func saveProfile(_ value: Bool, _ name: String) {
+        if !loading { prefs.set(value, for: Key.profile(profileID, name)) }
+    }
+    private func saveProfileValue(_ value: Double, _ name: String) {
         if !loading { prefs.set(value, for: Key.profile(profileID, name)) }
     }
 }

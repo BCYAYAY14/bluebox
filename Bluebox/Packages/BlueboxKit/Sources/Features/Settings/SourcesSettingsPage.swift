@@ -16,6 +16,10 @@ struct SourcesSettingsPage: View {
     @State private var addingPlex = false
     /// Apple TV: Send Sources from iPhone's pairing sheet.
     @State private var receivingSources = false
+    #if os(tvOS)
+    /// The row whose actions are open (Apple TV, where a row is pressed for them).
+    @State private var actionsFor: String?
+    #endif
     @State private var confirmRemoveServer: SourceRow?
 
     struct SourceRow: Identifiable {
@@ -34,10 +38,18 @@ struct SourcesSettingsPage: View {
             Section {
                 ForEach($sources) { $row in
                     VStack(alignment: .leading, spacing: 4) {
+                        #if os(tvOS)
+                        // One thing to aim at: the row says On or Off and opens its actions.
+                        tvRow(row.name, detail: capabilitySummary(row), value: row.enabled ? "On" : "Off", id: "source.\(row.id.rawValue)") {
+                            BlueboxMenuButton(row.enabled ? "Turn Off" : "Turn On", systemImage: row.enabled ? "pause.circle" : "play.circle") {
+                                setEnabled(!row.enabled, row: $row)
+                            }
+                            sourceActions(row)
+                        }
+                        #else
                         HStack(spacing: Spacing.s) {
                             Toggle(isOn: Binding(get: { row.enabled }, set: { on in
-                                row.enabled = on
-                                Task { for id in [row.id] + row.merged { await app.setSourceEnabled(id, on) } }
+                                setEnabled(on, row: $row)
                             })) {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(row.name)
@@ -48,6 +60,7 @@ struct SourcesSettingsPage: View {
                             // After the switch, outside the row's toggle.
                             rowMenu(row.name) { sourceActions(row) }
                         }
+                        #endif
                         if let h = row.health {
                             Label(h.message, systemImage: h.ok ? "checkmark.circle" : "exclamationmark.triangle")
                                 .font(.caption).foregroundStyle(h.ok ? Palette.brand : Palette.warning)
@@ -116,6 +129,11 @@ struct SourcesSettingsPage: View {
 
             Section {
                 ForEach(links, id: \.url) { item in
+                    #if os(tvOS)
+                    tvRow(item.title, detail: Redactor.redact(item.url), value: nil, id: "link.\(item.url.absoluteString)") {
+                        BlueboxMenuButton("Remove", systemImage: "trash", role: .destructive) { removeLink(item) }
+                    }
+                    #else
                     HStack(spacing: Spacing.s) {
                         VStack(alignment: .leading) {
                             Text(item.title)
@@ -127,6 +145,7 @@ struct SourcesSettingsPage: View {
                         }
                     }
                     .contextMenu { Button("Remove", role: .destructive) { removeLink(item) } }
+                    #endif
                 }
                 Button("Add Link…") { addingLink = true }
                     .settingsRow("Add Link")
@@ -194,6 +213,56 @@ struct SourcesSettingsPage: View {
         }
     }
 
+    private func setEnabled(_ on: Bool, row: Binding<SourceRow>) {
+        row.wrappedValue.enabled = on
+        let ids = [row.wrappedValue.id] + row.wrappedValue.merged
+        Task { for id in ids { await app.setSourceEnabled(id, on) } }
+    }
+
+    #if os(tvOS)
+    /// A source or link on the TV: the whole row is pressed for its actions,
+    /// with no small switch or ⋯ to aim at (the Apple TV polish page, question 3).
+    private func tvRow(_ name: String, detail: String, value: LocalizedStringKey?, id: String,
+                       @BlueboxMenuBuilder _ entries: @escaping @MainActor () -> [BlueboxMenuEntry]) -> some View {
+        Button { actionsFor = id } label: {
+            HStack(spacing: Spacing.l) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: name)
+                    Text(verbatim: detail).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
+                Spacer(minLength: Spacing.l)
+                if let value { Text(value).foregroundStyle(.secondary) }
+                Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(.tertiary)
+            }
+        }
+        .buttonStyle(TVSourceRowStyle())
+        .blueboxMenu(isPresented: Binding(get: { actionsFor == id }, set: { actionsFor = $0 ? id : nil }),
+                     title: name, content: entries)
+        .accessibilityIdentifier(id)
+    }
+
+    /// A row, not a link: white words (not the list's theme-coloured ones),
+    /// turning dark on the white of the focused row, like the menu it opens.
+    private struct TVSourceRowStyle: ButtonStyle {
+        func makeBody(configuration: Configuration) -> some View { RowBody(configuration: configuration) }
+        struct RowBody: View {
+            let configuration: Configuration
+            @Environment(\.isFocused) private var focused
+            @Environment(\.accessibilityReduceMotion) private var reduceMotion
+            var body: some View {
+                configuration.label
+                    .foregroundStyle(focused ? Color.black : Palette.textPrimary)
+                    .padding(.horizontal, Spacing.l).padding(.vertical, Spacing.s)
+                    .background(RoundedRectangle(cornerRadius: Radius.control, style: .continuous)
+                        .fill(.white.opacity(focused ? 1 : 0)))
+                    .scaleEffect(focused && !reduceMotion ? (configuration.isPressed ? 1 : 1.02) : 1)
+                    .animation(Motion.focus(reduceMotion), value: focused)
+                    .padding(.horizontal, -Spacing.l)  // the words stay lined up with the other rows
+            }
+        }
+    }
+    #endif
+
     /// ⋯ at the end of a row: its actions where they can be seen and tapped.
     private func rowMenu(_ name: String, @BlueboxMenuBuilder _ entries: @escaping @MainActor () -> [BlueboxMenuEntry]) -> some View {
         BlueboxMenu(name, content: entries) {
@@ -244,6 +313,10 @@ struct SourcesSettingsPage: View {
         for s in await app.registry.all() {
             // The debrid library only means something once a debrid service is set up.
             if s.id == SidebarSource.debridLibraryID && app.debridLibraryName == nil { continue }
+            #if os(tvOS)
+            // Apple TV keeps no downloads (tvOS can clear its storage at any time).
+            if s.id == SourceID("downloads") { continue }
+            #endif
             rows.append(SourceRow(id: s.id, name: s.displayName, kind: s.kind, capabilities: s.capabilities,
                                   enabled: await app.registry.isEnabled(s.id)))
         }
@@ -346,7 +419,7 @@ struct TorrentRow: View {
         VStack(alignment: .leading, spacing: 4) {
             Text(item.title).lineLimit(1)
             if let status {
-                if case .downloading = status.phase { ProgressView(value: status.fraction).tint(Palette.brand) }
+                if case .downloading = status.phase { ProgressView(value: status.fraction).tint(Palette.brand).animation(Motion.progress, value: status.fraction) }
                 Text(detail(status)).font(.caption).foregroundStyle(Palette.textSecondary).lineLimit(2)
             }
         }
@@ -371,6 +444,7 @@ struct TorrentRow: View {
 struct AddTorrentSheet: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let onDone: () async -> Void
     @State private var magnet = ""
     @State private var error: String?
@@ -399,6 +473,9 @@ struct AddTorrentSheet: View {
             }
             .formStyle(.grouped)
             .navigationTitle("Add Torrent")
+            // A sheet's error and progress ease in rather than popping into the form.
+            .animation(Motion.standard(reduceMotion), value: error)
+            .animation(Motion.standard(reduceMotion), value: working)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
@@ -436,6 +513,7 @@ struct AddTorrentSheet: View {
 struct AddMediaServerSheet: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let flavour: JellyfinSource.Flavour
     @State private var server = ""
     @State private var username = ""
@@ -467,6 +545,7 @@ struct AddMediaServerSheet: View {
             }
             .formStyle(.grouped)
             .navigationTitle(flavour == .emby ? Text("Add Emby Server") : Text("Add Jellyfin Server"))
+            .animation(Motion.standard(reduceMotion), value: error)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
@@ -496,6 +575,7 @@ struct AddMediaServerSheet: View {
 struct AddWebDAVSheet: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var server = ""
     @State private var username = ""
     @State private var password = ""
@@ -524,6 +604,7 @@ struct AddWebDAVSheet: View {
             }
             .formStyle(.grouped)
             .navigationTitle("Add WebDAV Folder")
+            .animation(Motion.standard(reduceMotion), value: error)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
@@ -555,6 +636,7 @@ struct AddWebDAVSheet: View {
 struct AddPlexSheet: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.openURL) private var openURL
     @State private var server = ""
     @State private var token = ""
@@ -602,6 +684,9 @@ struct AddPlexSheet: View {
             }
             .formStyle(.grouped)
             .navigationTitle("Add Plex Server")
+            .animation(Motion.standard(reduceMotion), value: signInError)
+            .animation(Motion.standard(reduceMotion), value: connectError)
+            .animation(Motion.standard(reduceMotion), value: pin == nil)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
             }
@@ -642,6 +727,7 @@ struct AddPlexSheet: View {
 struct AddLinkSheet: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let onDone: () async -> Void
     @State private var urlText = ""
     @State private var title = ""
@@ -666,6 +752,7 @@ struct AddLinkSheet: View {
             }
             .formStyle(.grouped)
             .navigationTitle("Add Link")
+            .animation(Motion.standard(reduceMotion), value: error)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {

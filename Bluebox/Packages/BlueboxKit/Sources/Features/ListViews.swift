@@ -225,15 +225,22 @@ struct ListDetailView: View {
             let saved = ViewMemory.string(memoryKey, profile: app.currentProfileID).flatMap(MyListSort.init(rawValue:))
             sort = saved.flatMap { MyListSort.options(smart: isSmart).contains($0) ? $0 : nil } ?? .manual
         }
-        rearrange()
-        loaded = true
+        if loaded {
+            rearrange()
+        } else {
+            // The first answer fades in over the skeleton rather than cutting to it.
+            withAnimation(Motion.standard(reduceMotion)) {
+                rearrange(Motion.standard(reduceMotion))
+                loaded = true
+            }
+        }
         // A failed read, or one cut short by leaving, reads again next time.
         if failed || Task.isCancelled { loadMemory.forget() } else { loadMemory.remember(key) }
     }
 
-    private func rearrange() {
+    private func rearrange(_ firstLoad: Animation? = nil) {
         let next = MyListArrangement.arrange(recent, filter: .all, sort: sort, manual: manual)
-        if next != shown { withAnimation(loaded ? Motion.snappy(reduceMotion) : nil) { shown = next } }
+        if next != shown { withAnimation(firstLoad ?? (loaded ? Motion.snappy(reduceMotion) : nil)) { shown = next } }
     }
 
     // MARK: Page

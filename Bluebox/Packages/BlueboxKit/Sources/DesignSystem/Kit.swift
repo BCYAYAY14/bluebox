@@ -384,12 +384,29 @@ public struct CategoryChip: View {
     let selected: Bool
     let action: () -> Void
     @State private var hovering = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     public init(_ title: String, systemImage: String? = nil, selected: Bool, action: @escaping () -> Void) {
         self.title = title; self.systemImage = systemImage; self.selected = selected; self.action = action
     }
 
     public var body: some View {
+        #if os(tvOS)
+        // The TV's chip: round and the size of the tab bar's, filled rather
+        // than outlined, white with dark words while focused.
+        Button(action: action) {
+            HStack(spacing: Spacing.s) {
+                Text(ui: title)
+                if let systemImage { Image(systemName: systemImage).font(.caption.weight(.bold)) }
+            }
+            .font(.callout.weight(selected ? .bold : .semibold))
+            .padding(.horizontal, 32)
+            .frame(minHeight: 66)
+        }
+        .buttonStyle(TVChipStyle(selected: selected))
+        .animation(Motion.snappy(reduceMotion), value: selected)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        #else
         Button(action: action) {
             HStack(spacing: 5) {
                 Text(ui: title)
@@ -413,9 +430,38 @@ public struct CategoryChip: View {
         .buttonStyle(PressableStyle())
         .onHover { hovering = $0 }
         .animation(Motion.hover, value: hovering)
+        // Its own animation, so the fill eases on even where the tap that chose it isn't animated.
+        .animation(Motion.snappy(reduceMotion), value: selected)
         .accessibilityAddTraits(selected ? .isSelected : [])
+        #endif
     }
 }
+
+#if os(tvOS)
+private struct TVChipStyle: ButtonStyle {
+    let selected: Bool
+    func makeBody(configuration: Configuration) -> some View {
+        ChipBody(configuration: configuration, selected: selected)
+    }
+
+    struct ChipBody: View {
+        let configuration: Configuration
+        let selected: Bool
+        @Environment(\.isFocused) private var focused
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+        var body: some View {
+            configuration.label
+                .foregroundStyle(focused ? Color.black : .white)
+                .background(Capsule().fill(focused ? .white : selected ? Palette.brand.opacity(0.45) : .white.opacity(0.12)))
+                .scaleEffect(focused && !reduceMotion ? (configuration.isPressed ? 1.02 : 1.08) : 1)
+                .shadow(color: .black.opacity(focused ? 0.5 : 0), radius: 16, y: 10)
+                .animation(Motion.focus(reduceMotion), value: focused)
+                .animation(Motion.press, value: configuration.isPressed)
+        }
+    }
+}
+#endif
 
 // MARK: - Section header
 

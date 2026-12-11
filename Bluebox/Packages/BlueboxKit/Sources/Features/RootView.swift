@@ -27,6 +27,8 @@ public enum Route: Hashable {
     case myList
     /// A list's page: My List, one of yours, or a smart list.
     case list(LibraryListID)
+    /// One of Explore's moods (Cosy, Mind-bending…).
+    case mood(Mood)
 }
 
 extension EnvironmentValues {
@@ -93,6 +95,7 @@ struct RouteDestination: View {
         case .title(let t): TitleDetailView(title: t)
         case .episode(let t, let key): TitleDetailView(title: t, focus: key)
         case .genre(let g, let kind): GenreView(genre: g, kind: kind)
+        case .mood(let mood): MoodView(mood: mood)
         case .addonCatalog(let addonID, let catalogID): AddonCatalogView(addonID: addonID, catalogID: catalogID)
         case .person(let id): PersonView(personID: id)
         case .collection(let ref): CollectionView(ref: ref)
@@ -274,6 +277,8 @@ public struct RootView: View {
             }
         }
         .overlay { ProfileFlightLayer(flight: flight).zIndex(3) }
+        // The welcome flow on a fresh install, and Finish Setting Up (Onboarding/).
+        .modifier(SetupHost())
         .onChange(of: app.profilePickerRequest) {
             if !app.profileGateOpen { profilePickerIsGate = false }
             pickerPIN = nil
@@ -373,6 +378,7 @@ public struct RootView: View {
         .modifier(UnifiedTitlebar(hidden: app.activePlayer != nil))
         .modifier(MacPlayerHost(session: app.activePlayer) { launchLayer })
         #endif
+        .wrappedStory($app.wrappedRequest)  // Home's Wrapped banner
         // Releases… from an alert (a debrid link that led to a notice clip).
         .sheet(item: $app.releasePickerRequest) { request in ReleasePickerSheet(item: request.item, canOpenSettings: true).remoteModal() }
         // A magnet, .torrent or video opened from outside: one sheet with Play.
@@ -656,7 +662,8 @@ public struct RootView: View {
                     .transition(.opacity)
             }
         }
-        .animation(reduceMotion ? nil : Motion.disappear, value: app.restoringLibrary)
+        // A fade, so it stays under Reduce Motion.
+        .animation(Motion.disappear, value: app.restoringLibrary)
         .onAppear {
             normalizeTab(compact: true)
             #if DEBUG
@@ -1167,6 +1174,12 @@ private struct ProfileMenuPanel: ViewModifier {
                 }
             }
             BlueboxMenuSection {
+                // Where Finish Setting Up goes once Home's card is closed, until it's all done.
+                if SetupStatus.shared.offersMenuItem, let left = SetupStatus.shared.checklist?.remaining {
+                    BlueboxMenuButton("Finish Setup", systemImage: "checklist", subtitle: left == 1 ? "1 thing left" : "\(left) things left") {
+                        SetupStatus.shared.showingList = true
+                    }
+                }
                 if profiles.count > 1 {
                     BlueboxMenuButton("Who's Watching?", systemImage: "person.2.crop.square.stack") { showProfilePicker() }
                 }

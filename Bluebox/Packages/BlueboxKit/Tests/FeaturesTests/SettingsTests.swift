@@ -39,7 +39,10 @@ import Testing
         app.resetAllSettings()
         #expect(app.defaultSpeed == 1)
         #expect(app.settings.upNextCountdown == 10)
-        #expect(app.addonSettings == AddonSettings())
+        // The defaults, still scoped to the watching profile (add-ons per profile).
+        var defaults = AddonSettings()
+        defaults.profileScope = app.addonProfileScope
+        #expect(app.addonSettings == defaults)
         #expect(app.debridKey == "secret")
     }
 

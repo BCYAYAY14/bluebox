@@ -109,6 +109,10 @@ struct BlueboxApp: App {
             .modifier(LaunchIntroOverlay(holdingContent: $introHoldsContent,
                                          contentReady: model != nil || launchError != nil))
             .preferredColorScheme(.dark)
+            // The sweep is over and Home is being built behind the still wordmark.
+            .onChange(of: introHoldsContent) { _, holding in
+                if !holding, let model { warmTrailers(model) }
+            }
             .task { await launch() }
             .updateStatus()
             // Links from another device (bluebox://connect…), party invites (bluebox://party…) and refused sign-in links (bluebox://auth-callback…)
@@ -306,6 +310,21 @@ struct BlueboxApp: App {
         #if os(macOS)
         appDelegate.model = m
         #endif
+        // Home is built in this update unless the intro still holds it (then the onChange above warms).
+        if !introHoldsContent { warmTrailers(m) }
+    }
+
+    /// WebKit's first web view stalls the main thread (`TrailerPlayerView.warmUp`).
+    /// Paid while Home is being built, when the window shows nothing moving,
+    /// and only when Home's hero will play a preview: Mac and iPad (iPhone's
+    /// hero has none), with Autoplay Previews on and allowed on this network.
+    @MainActor
+    private func warmTrailers(_ m: AppModel) {
+        guard m.canAutoplayPreviews, !ProcessInfo.processInfo.arguments.contains("-ui-testing") else { return }
+        #if os(iOS)
+        guard UIDevice.current.userInterfaceIdiom == .pad else { return }
+        #endif
+        TrailerPlayerView.warmUp()
     }
 }
 

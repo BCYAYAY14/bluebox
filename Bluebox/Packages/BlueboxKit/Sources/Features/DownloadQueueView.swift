@@ -21,8 +21,23 @@ struct DownloadQueueView: View {
     @State private var anyActive = false
     @State private var anyStopped = false
     @State private var anyFailed = false
+    @State private var width: CGFloat = 390
+
+    /// Rows line up with Downloads' left edge under the top bar and stop at a
+    /// readable width on a big window, so each bar stays under its words.
+    private var rowInsets: (leading: CGFloat, trailing: CGFloat) {
+        guard usesTopNav else { return (Spacing.l, Spacing.m) }
+        #if os(macOS)
+        // The Mac's list pads its rows by another 8 points.
+        let leading = Spacing.pageInset(for: width) - 8
+        #else
+        let leading = Spacing.pageInset(for: width)
+        #endif
+        return (leading, max(leading, width - leading - DownloadsLayout.column))
+    }
 
     var body: some View {
+        let insets = rowInsets
         List {
             if usesTopNav {
                 // Under the top bar (Mac, iPad) the buttons sit beside the title, as
@@ -33,7 +48,7 @@ struct DownloadQueueView: View {
                     allButton
                 }
                 .padding(.top, Spacing.s)
-                .listRowInsets(EdgeInsets(top: 0, leading: Spacing.l, bottom: Spacing.s, trailing: Spacing.l))
+                .listRowInsets(EdgeInsets(top: 0, leading: insets.leading, bottom: Spacing.s, trailing: insets.trailing))
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
                 .moveDisabled(true)
@@ -48,9 +63,11 @@ struct DownloadQueueView: View {
             }
             ForEach(ids, id: \.self) { id in
                 DownloadQueueRow(id: id)
-                    .listRowInsets(EdgeInsets(top: Spacing.s, leading: Spacing.l, bottom: Spacing.s, trailing: Spacing.m))
+                    .listRowInsets(EdgeInsets(top: Spacing.s, leading: insets.leading, bottom: Spacing.s, trailing: insets.trailing))
                     .listRowBackground(Color.clear)
                     .listRowSeparatorTint(Palette.separator)
+                    // A separator runs to the window's edge past the capped rows: spacing alone there.
+                    .listRowSeparator(usesTopNav ? .hidden : .automatic)
             }
             .onMove { from, to in
                 var order = ids
@@ -61,6 +78,7 @@ struct DownloadQueueView: View {
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         #if os(iOS)
         // Always editing, so the reorder handles show: a hold on a row opens
         // its menu, which would otherwise take the drag's long press. The
@@ -190,18 +208,22 @@ struct DownloadQueueRow: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(m.title).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.textPrimary)
                         .lineLimit(1)
-                    Text(m.progressLine).font(.caption.monospacedDigit()).foregroundStyle(Palette.textSecondary)
+                    Text(m.statusLine).font(.caption.monospacedDigit()).foregroundStyle(Palette.textSecondary)
                         .contentTransition(.numericText())
                         // Ticks carry no animation of their own: this rolls the amount, speed and time left.
-                        .animation(Motion.progress, value: m.progressLine)
+                        .animation(Motion.progress, value: m.statusLine)
                         .lineLimit(1)
-                    // A failure's reason is the one thing worth reading in full, so it wraps.
-                    Text(m.sourceLine).font(.caption)
-                        .foregroundStyle(m.tone == .stalled ? SwarmHealth.fair : Palette.textTertiary)
-                        .lineLimit(m.record.isFailed ? nil : 1)
-                        .fixedSize(horizontal: false, vertical: m.record.isFailed)
-                    bar(m).padding(.top, 5)
+                    // Why it's stuck is the one thing worth reading in full, so it wraps.
+                    if let problem = m.problem {
+                        Text(problem).font(.caption)
+                            .foregroundStyle(SwarmHealth.fair)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    // A waiting download has nothing in yet: no empty bar that reads as stuck.
+                    if m.showsBar { bar(m).padding(.top, 5) }
                 }
+                // Full width even without a bar, so the handle stays at the row's end.
+                .frame(maxWidth: .infinity, alignment: .leading)
                 #if !os(iOS)
                 // A hint that rows drag. The iPhone's list draws its own reorder handle in edit mode.
                 Image(systemName: "line.3.horizontal")
@@ -282,6 +304,23 @@ struct DownloadQueueRowModel {
             return record.expectedBytes.map(Formatters.bytes) ?? "Downloaded"
         }
     }
+
+    /// The row's second line: how far along, then where it comes from when
+    /// that tells you something ("Torrent · 42 peers", a debrid service) and a
+    /// waiting download's size. Plain links don't say "Direct" on every row.
+    var statusLine: String {
+        var parts = [progressLine]
+        if record.failureMessage == nil, stall == nil {
+            parts += sourceLine.components(separatedBy: " · ").filter { $0 != "Direct" }
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    /// Why it's stuck: a failure's reason or a stall, on its own line.
+    var problem: String? { record.failureMessage ?? stall }
+
+    /// A bar once something has come in; a waiting download has none.
+    var showsBar: Bool { record.state != .queued }
 
     /// Where it comes from, or why it's stuck: "Torrent · 42 peers",
     /// "Real-Debrid", "Direct", "No peers for 2 min", a failure's reason.

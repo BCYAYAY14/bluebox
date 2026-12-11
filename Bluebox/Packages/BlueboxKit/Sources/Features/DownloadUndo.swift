@@ -89,9 +89,10 @@ extension AppModel {
     /// file goes when the toast does.
     func deleteDownloadWithUndo(_ r: DownloadRecord, title: String? = nil, message: String? = nil) {
         let pending = PendingDownloadDeletes.shared
-        let wasRunning = r.isActive
+        // Another profile still wants it: it carries on downloading for them.
+        let wasRunning = r.isActive && !othersKeep(r)
         if wasRunning { pauseDownload(r) }
-        pending.hold([r.id]) { [weak self] _ in self?.deleteDownloads([r]) }
+        pending.hold([r.id]) { [weak self] _ in self?.removeDownloads([r]) }
         let name = r.subtitle.map { "\(r.title) · \($0)" } ?? r.title
         showToast(AppToast(title ?? (r.state == .completed ? "Download deleted" : "Download canceled"), message: message ?? name,
                            verbatim: message == nil ? .message : [], actionTitle: "Undo") { [weak self] in
@@ -119,11 +120,11 @@ extension AppModel {
         guard !records.isEmpty else { return }
         if records.count == 1 { deleteDownloadWithUndo(records[0]); return }
         let pending = PendingDownloadDeletes.shared
-        let running = records.filter(\.isActive).map(\.id)
+        let running = records.filter { $0.isActive && !othersKeep($0) }.map(\.id)
         // One pause, one delete and one resume for the lot, each a single index write.
         if !running.isEmpty { downloads.pause(running) }
         pending.hold(records.map(\.id)) { [weak self] still in
-            self?.deleteDownloads(records.filter { still.contains($0.id) })
+            self?.removeDownloads(records.filter { still.contains($0.id) })
         }
         let name = records[0].title
         showToast(AppToast(title, message: message ?? "\(name) · \(records.count) episodes", actionTitle: "Undo") { [weak self] in

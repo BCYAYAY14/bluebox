@@ -84,8 +84,11 @@ extension AppModel {
         return out
     }
 
-    /// Every rating, for Top Picks.
+    /// Every rating, for Top Picks, with the taste step's picks as "I Like This"
+    /// under them (a real rating of the same title wins).
     func ratingEntries() -> [MediaKey: RatingEntry] {
-        trakt.allRatings().mapValues { RatingEntry(rating: $0.rating, date: $0.date) }
+        TastePicks.asRatings(TastePicks.load(currentProfileID),
+                             over: trakt.allRatings().mapValues { RatingEntry(rating: $0.rating, date: $0.date) },
+                             at: TastePicks.date(currentProfileID))
     }
 }

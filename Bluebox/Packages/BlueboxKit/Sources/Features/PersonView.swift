@@ -55,7 +55,7 @@ public struct PersonView: View {
                     }
                     if let filmography {
                         if !filmography.knownFor.isEmpty { knownFor(filmography.knownFor, inset: inset) }
-                        HStack(spacing: Spacing.s) {
+                        HStack(spacing: Spacing.chipGap) {
                             ForEach(Scope.allCases) { s in
                                 CategoryChip(s.rawValue, selected: scope == s) { scope = s }
                             }
@@ -73,10 +73,14 @@ public struct PersonView: View {
                         VStack(alignment: .leading, spacing: Spacing.m) {
                             ForEach(0..<6, id: \.self) { _ in SkeletonBlock(height: 18) }
                         }
+                        // One sweep across the lines, not one per line.
+                        .shimmering()
                         .padding(.horizontal, inset)
                     }
                 }
                 .padding(.vertical, Spacing.xl)
+                // The skeleton fades into the filmography rather than cutting.
+                .animation(Motion.standard(reduceMotion), value: filmography == nil)
             }
             .reportsHeaderScroll()
         }

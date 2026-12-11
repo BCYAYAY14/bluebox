@@ -55,7 +55,7 @@ struct KeyBundle: Codable, Equatable, Sendable {
         if subdl != nil { out.append("Subdl") }
         for server in servers ?? [] { out.append(server.config.name) }
         if let count = addonLinks?.count, count > 0 {
-            out.append(count == 1 ? String(localized: "1 add-on") : String(localized: "\(count) add-ons"))
+            out.append(count == 1 ? String(localized: "1 add-on") : String(localized: "\(String(count)) add-ons"))
         }
         return out
     }

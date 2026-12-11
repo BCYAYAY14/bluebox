@@ -136,6 +136,7 @@ private struct MenuBarDownloadRow: View {
             ProgressView(value: record.fraction ?? 0)
                 .progressViewStyle(.linear)
                 .tint(record.state == .downloading ? Palette.brand : Palette.textTertiary)
+                .animation(Motion.progress, value: record.fraction)
             Text(statusLine)
                 .font(.caption.monospacedDigit())
                 .foregroundStyle(Palette.textSecondary)

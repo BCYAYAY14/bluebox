@@ -44,12 +44,13 @@
 <section class="hero">
   <img class="icon" src="https://raw.githubusercontent.com/BCYAYAY14/bluebox/main/icon.png" alt="">
   <h1>Bluebox</h1>
-  <p>A free, open-source movie and TV app for iPhone, iPad and Mac. It doesn't host anything: it plays what you bring.</p>
+  <p>A free, open-source movie and TV app for iPhone, iPad, Mac and Apple TV. It doesn't host anything: it plays what you bring.</p>
   <div class="btns">
     <a class="btn blue" href="https://github.com/BCYAYAY14/bluebox/releases/latest/download/Bluebox-mac.dmg">Download for Mac</a>
     <a class="btn" href="add.html">Get it on iPhone and iPad</a>
+    <a class="btn" href="install.html#apple-tv">Apple TV <span class="tag">Beta</span></a>
   </div>
-  <div class="meta">iOS 18 and later · macOS 15 and later on Apple silicon · MIT licence · <a href="https://github.com/BCYAYAY14/bluebox/releases/latest">Latest release</a></div>
+  <div class="meta">iOS 18 and later · macOS 15 and later on Apple silicon · tvOS 18 and later (beta) · MIT licence · <a href="https://github.com/BCYAYAY14/bluebox/releases/latest">Latest release</a></div>
 </section>
 <div class="banner"><img src="banner.png" alt="Bluebox on Mac and iPhone: Home with Sintel, and the iPhone remote"></div>
 
@@ -60,7 +61,7 @@
     <a class="card" href="sources.html"><h3>Plays what you bring</h3><p>Stremio add-ons, torrents streamed while they download, debrid services, Jellyfin, Emby, Plex, WebDAV, direct links and your own files.</p><span class="go">Sources →</span></a>
     <a class="card" href="player.html"><h3>A proper player</h3><p>Subtitles in your style, audio and subtitle tracks, chapters, skip intro and credits, picture in picture, an equaliser and speed control.</p><span class="go">The player →</span></a>
     <a class="card" href="sources.html#downloads"><h3>Downloads</h3><p>Save films and whole seasons for offline. Smart Downloads keep the next episodes ready and clear the ones you've watched.</p><span class="go">Downloads →</span></a>
-    <a class="card" href="remote.html"><h3>Your iPhone as a remote</h3><p>A touch pad that drives the whole Mac app: browse, open a title, play, skip and pick tracks.</p><span class="go">iPhone remote →</span></a>
+    <a class="card" href="remote.html"><h3>Your iPhone as a remote</h3><p>A touch pad that drives the whole Mac app: browse, open a title, play, skip and pick tracks. It starts things on the Apple TV too.</p><span class="go">iPhone remote →</span></a>
     <a class="card" href="watch-party.html"><h3>Watch Party</h3><p>Watch in step with friends, with a lobby, chat and reactions. Each person plays their own copy.</p><span class="go">Watch Party →</span></a>
     <a class="card" href="profiles.html"><h3>Profiles and Kids</h3><p>Each profile has its own lists, progress, languages and subtitle style. Maturity limits and PIN locks for children.</p><span class="go">Profiles →</span></a>
     <a class="card" href="sync.html"><h3>Optional sync</h3><p>Lists, progress and settings between your devices, through your own free Supabase project. Trakt too.</p><span class="go">Sync →</span></a>
@@ -92,19 +93,33 @@
       </ol>
       <div class="btns"><a class="btn blue" href="add.html">Open the add page</a><a class="btn" href="install.html#iphone">Full steps</a></div>
     </div>
+    <div class="card">
+      <h3>Apple TV <span class="tag">Beta</span></h3>
+      <ol>
+        <li>Download the Apple TV IPA.</li>
+        <li>On the TV, open <b>Settings › Remotes and Devices › Remote App and Devices</b>.</li>
+        <li>Install it with Sideloadly (Mac or Windows) or atvloadly (Docker), which keeps it refreshed.</li>
+      <li>On the iPhone, choose <b>Settings › Account &amp; Sync › Send to Apple TV</b>, so you don't type keys with a remote.</li>
+      </ol>
+      <p class="beta">Not yet tried on a real Apple TV. <a href="https://github.com/BCYAYAY14/bluebox/issues">Tell us how it went</a>.</p>
+      <div class="btns"><a class="btn blue" href="https://github.com/BCYAYAY14/bluebox/releases/latest/download/Bluebox-tv.ipa">Download the IPA</a><a class="btn" href="install.html#apple-tv">Full steps</a></div>
+    </div>
   </div>
 </section>
 
-<section class="section">
-  <h2>Documentation</h2>
-  <p class="sub">Everything Bluebox does, and where to find it in Settings.</p>
-  <div class="grid">
-    <a class="card" href="install.html"><h3>Install and first run</h3><p>Install, the Mac's first-launch step, what to set up first, updates.</p></a>
-    <a class="card" href="sources.html"><h3>Sources</h3><p>Add-ons, debrid, media servers, WebDAV, local files and downloads.</p></a>
-    <a class="card" href="player.html"><h3>The player</h3><p>Subtitles, audio, AirPlay, external players and keyboard shortcuts.</p></a>
-    <a class="card" href="sync.html"><h3>Sync and accounts</h3><p>Set up your own Supabase project in about two minutes.</p></a>
-    <a class="card" href="privacy.html"><h3>Privacy and security</h3><p>What leaves your device, where keys are kept, how updates are checked.</p></a>
-    <a class="card" href="topics.html"><h3>All topics</h3><p>Every section and question on one page. Press <kbd>/</kbd> to search.</p></a>
+<section class="section" id="docs">
+  <h2>What do you want to do?</h2>
+  <p class="sub">Each goes straight to the steps for it. Press <kbd>/</kbd> to search instead.</p>
+  <div class="goals">
+    <a href="install.html"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 19h16"/></svg><b>Install it</b><small>Mac, iPhone, iPad or Apple TV, step by step</small><span class="go">4–5 steps →</span></a>
+    <a href="sources.html#media-servers"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="6" rx="1.5"/><rect x="4" y="14" width="16" height="6" rx="1.5"/><path d="M8 7h.01M8 17h.01"/></svg><b>Play my own server</b><small>Jellyfin, Emby, Plex or WebDAV</small><span class="go">Sources →</span></a>
+    <a href="sources.html#debrid"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg><b>Start streams at once</b><small>Real-Debrid, TorBox and other debrid services</small><span class="go">Debrid →</span></a>
+    <a href="apple-tv.html"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8"/></svg><b>Watch on my TV</b><small>The Apple TV app, the Top Shelf and sending keys from the iPhone</small><span class="go">Apple TV →</span></a>
+    <a href="remote.html"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2" width="10" height="20" rx="2.5"/><circle cx="12" cy="9" r="2.5"/></svg><b>Use my iPhone as a remote</b><small>For Bluebox on the Mac or Apple TV</small><span class="go">iPhone remote →</span></a>
+    <a href="watch-party.html"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="9" r="3"/><circle cx="16" cy="9" r="3"/><path d="M3 20c0-3 2.5-5 5-5s5 2 5 5m-2 0c0-3 2.5-5 5-5s5 2 5 5"/></svg><b>Watch with friends</b><small>A party in step, with chat and reactions</small><span class="go">Watch Party →</span></a>
+    <a href="sync.html"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14-5l-2 2m0-4v4h4M4 13a8 8 0 0 0 14 5l2-2m0 4v-4h-4"/></svg><b>Keep my devices in step</b><small>Lists, progress and settings everywhere</small><span class="go">Sync →</span></a>
+    <a href="faq.html"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14m0 3h.01"/></svg><b>Something’s wrong</b><small>Won’t open, won’t play, no subtitles</small><span class="go">FAQ →</span></a>
+    <a href="topics.html"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg><b>Browse everything</b><small>Every section and question on one page</small><span class="go">All topics →</span></a>
   </div>
 </section>
 

@@ -126,6 +126,9 @@ struct EpisodesPanel: View {
                             row(ep).id(ep.key)
                         }
                     }
+                    // A season's episodes fade in over the last one's rather than cutting.
+                    .animation(Motion.standard(reduceMotion), value: model.season)
+                    .animation(Motion.standard(reduceMotion), value: model.episodes.first?.key)
                 }
                 .scrollIndicators(.automatic)
                 .scrollBounceBehavior(.basedOnSize)

@@ -15,6 +15,7 @@ public struct DebridLibraryView: View {
     @State private var fixingMatch: FixMatchRequest?
     @State private var gate = QuickActionGate()
     @Environment(\.pushRoute) private var pushRoute
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     public init() {}
 
@@ -44,10 +45,14 @@ public struct DebridLibraryView: View {
                         LazyVGrid(columns: columns(geo.size.width - inset * 2), spacing: Spacing.l) {
                             ForEach(0..<12, id: \.self) { _ in SkeletonBlock().aspectRatio(2 / 3, contentMode: .fit) }
                         }
+                        // One sweep across the grid, not one per poster.
+                        .shimmering()
                         .padding(.horizontal, inset)
                     }
                 }
                 .padding(.vertical, Spacing.l)
+                // The skeleton fades into the library (or its error) rather than cutting.
+                .animation(Motion.standard(reduceMotion), value: contents == nil)
             }
             .refreshable { await load(refresh: true) }
             .reportsHeaderScroll()
@@ -69,8 +74,13 @@ public struct DebridLibraryView: View {
             Spacer()
             if app.debridLibraryName != nil {
                 Button { Task { await load(refresh: true) } } label: {
-                    if isLoading { ProgressView().controlSize(.small) } else { Label("Refresh", systemImage: "arrow.clockwise") }
+                    if isLoading {
+                        ProgressView().controlSize(.small).transition(.opacity)
+                    } else {
+                        Label("Refresh", systemImage: "arrow.clockwise").transition(.opacity)
+                    }
                 }
+                .animation(Motion.appear, value: isLoading)
                 .buttonStyle(SecondaryButtonStyle())
                 .disabled(isLoading)
                 .keyboardShortcut("r", modifiers: .command)

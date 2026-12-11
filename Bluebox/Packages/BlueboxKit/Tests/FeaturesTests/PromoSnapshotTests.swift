@@ -25,7 +25,7 @@ import TorrentStreaming
     func snapshotMainPages() async throws {
         SampleMetadataProvider.showcase = true
         defer { SampleMetadataProvider.showcase = false; unsetenv("BLUEBOX_DEBUG_ARGS") }
-        UserDefaults.standard.set(true, forKey: "bluebox.firstRunCardDismissed")
+        UserDefaults.standard.set(true, forKey: "bluebox.setupChecklist.closed")
         PreferencesStore().set(false, for: PreferenceKey.launchIntro)  // no ident over the window
 
         let pages: [(name: String, args: String)] = [

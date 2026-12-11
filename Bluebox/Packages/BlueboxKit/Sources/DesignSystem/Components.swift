@@ -133,6 +133,8 @@ public struct ProgressStrip: View {
             }
         }
         .frame(height: 3)
+        // Linear, so a strip moving on fills rather than springing past its value.
+        .animation(Motion.progress, value: fraction)
         .accessibilityElement()
         .accessibilityLabel("Progress")
         .accessibilityValue("\(Int((fraction * 100).rounded())) percent watched")
@@ -149,6 +151,7 @@ public struct PosterCard: View {
     let badge: String?
     let isDownloaded: Bool
     @State private var hovering = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Decoded at the screen's own pixel density, not a fixed 2×.
     @Environment(\.displayScale) private var displayScale
 
@@ -167,8 +170,10 @@ public struct PosterCard: View {
             if let badge { BadgeView(text: badge).padding(Spacing.s) }
         }
         .overlay(alignment: .topTrailing) {
-            if isDownloaded { DownloadedBadge().padding(6) }
+            if isDownloaded { DownloadedBadge().padding(6).transition(Motion.pop(reduceMotion, scale: 0.6)) }
         }
+        // A download finishing pops its badge on rather than cutting to it.
+        .animation(Motion.snappy(reduceMotion), value: isDownloaded)
         .clipShape(RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
         .modifier(PosterHoverLook(on: hovering))
         .modifier(HoverHighlight(on: $hovering))
@@ -217,8 +222,9 @@ public struct LandscapeCard: View {
             }
             .frame(width: width, height: width * 9 / 16)
             .overlay(alignment: .topTrailing) {
-                if isDownloaded { DownloadedBadge().padding(6) }
+                if isDownloaded { DownloadedBadge().padding(6).transition(Motion.pop(reduceMotion, scale: 0.6)) }
             }
+            .animation(Motion.snappy(reduceMotion), value: isDownloaded)
             .clipShape(RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
                 .strokeBorder(hovering ? Palette.brandBright.opacity(0.7) : .white.opacity(0.06), lineWidth: hovering ? 1.5 : 1))
@@ -377,6 +383,7 @@ private struct ShelfPager<Item: Identifiable>: View {
         }
         .buttonStyle(PressableStyle())
         .opacity(visible ? 1 : 0)
+        .animation(Motion.hover, value: visible)
         .allowsHitTesting(visible && hovering)
         .accessibilityLabel(label)
         .accessibilityHidden(true)  // VoiceOver swipes through the row itself

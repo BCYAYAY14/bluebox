@@ -9,7 +9,7 @@ import TorrentStreaming
 // MARK: - Season progress
 
 /// One season's downloads at a glance: the bar under the season picker
-/// ("Downloading Season 2 · 3 of 8 · 41%") and the season card on Downloads.
+/// ("Downloading Season 2 · 3 of 8 downloaded · 41%") and the season card on Downloads.
 /// Episodes still being looked up (`preparing`) count as not started.
 struct SeasonDownloadStatus: Equatable {
     var total = 0
@@ -69,12 +69,12 @@ struct SeasonDownloadStatus: Equatable {
     /// Episodes not finished: what Cancel takes away.
     var unfinished: Int { total - completed }
 
-    /// "3 of 8 · 41%", "Paused · 3 of 8", "8 episodes · 9.4 GB".
+    /// "3 of 8 downloaded · 41%", "Paused · 3 of 8", "8 episodes · 9.4 GB".
     var detail: String {
         let percent = "\(Int((fraction * 100).rounded(.down)))%"
         if isComplete { return total == 1 ? "1 episode" : "\(total) episodes" }
         if preparing == total { return "Finding releases…" }
-        if inProgress { return "\(completed) of \(total) · \(percent)" }
+        if inProgress { return "\(completed) of \(total) downloaded · \(percent)" }
         if failed > 0, paused == 0 { return "\(failed) failed · \(completed) of \(total)" }
         return "Paused · \(completed) of \(total) · \(percent)"
     }

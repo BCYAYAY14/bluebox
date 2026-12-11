@@ -9,7 +9,15 @@ import SwiftUI
 /// Statistics is off in Privacy & Features.
 struct StatisticsPage: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var rhythm: Rhythm = .day
+    /// December and January: the year's Wrapped, once it's worked out.
+    @State private var featured: WrappedStoryData?
+    /// The rest of the year: last year's, if there was enough for a story.
+    @State private var pastYear: Int?
+    @State private var wrappedRequest: WrappedRequest?
+
+    init(rhythm: Rhythm = .day) { _rhythm = State(initialValue: rhythm) }
 
     enum Rhythm: String, CaseIterable, Identifiable {
         case day, hour
@@ -36,6 +44,9 @@ struct StatisticsPage: View {
             .padding(.top, Spacing.s)
             .padding(.bottom, Spacing.xxxl)
             .frame(maxWidth: .infinity, alignment: .leading)
+            // The spinner fades into the numbers, and the year's card into Wrapped's once it's worked out.
+            .animation(Motion.standard(reduceMotion), value: app.insights.statistics == nil)
+            .animation(Motion.standard(reduceMotion), value: featured?.wrapped.year)
         }
         .background(Palette.background.ignoresSafeArea())
         .foregroundStyle(Palette.textPrimary)
@@ -46,6 +57,21 @@ struct StatisticsPage: View {
         #endif
         .task(id: "\(app.libraryRevision)|\(app.currentProfileID)|\(app.featureSwitches.statistics)") {
             await app.refreshStatistics()
+        }
+        .task(id: "\(app.libraryRevision)|\(app.currentProfileID)|\(app.wrappedEnabled)") { await loadWrapped() }
+        .wrappedStory($wrappedRequest)
+    }
+
+    /// The Wrapped card in December and January; last year's button otherwise.
+    private func loadWrapped() async {
+        guard app.wrappedEnabled else { featured = nil; pastYear = nil; return }
+        if let year = app.featuredWrappedYear() {
+            featured = await app.wrappedStory(year: year)
+            pastYear = nil
+        } else {
+            featured = nil
+            let past = WrappedRules.pastYear(now: Date())
+            pastYear = await app.wrappedStory(year: past) != nil ? past : nil
         }
     }
 
@@ -66,7 +92,23 @@ struct StatisticsPage: View {
     }
 
     @ViewBuilder private func content(_ s: WatchStatistics) -> some View {
+        #if os(tvOS)
         YearCard(year: s.year)
+        #else
+        if app.wrappedEnabled, let featured {
+            WrappedCard(data: featured, storyOpen: wrappedRequest != nil || app.wrappedRequest != nil) {
+                wrappedRequest = WrappedRequest(year: featured.wrapped.year)
+            }
+                .transition(.opacity)
+        } else {
+            VStack(alignment: .leading, spacing: Spacing.m) {
+                YearCard(year: s.year)
+                if app.wrappedEnabled, let pastYear {
+                    WrappedPastButton(year: pastYear) { wrappedRequest = WrappedRequest(year: pastYear) }
+                }
+            }
+        }
+        #endif
         totals(s)
         if !s.topShows.isEmpty { RankedList(title: "Top Shows", items: s.topShows, unit: { $0.count == 1 ? String(localized: "1 episode") : String(localized: "\($0.count) episodes") }) }
         if !s.topFilms.isEmpty { RankedList(title: "Top Films", items: s.topFilms, unit: { _ in nil }) }
@@ -122,37 +164,75 @@ struct StatisticsPage: View {
         let labels = rhythm == .day ? StatFormat.weekdays : (0..<24).map(StatFormat.hourLabel)
         let peak = values.indices.max { values[$0] < values[$1] }
         return VStack(alignment: .leading, spacing: Spacing.m) {
-            HStack {
-                SectionHeading("When You Watch")
-                Spacer()
-                HStack(spacing: Spacing.xs) {
-                    ForEach(Rhythm.allCases) { r in
-                        CategoryChip(r.title, selected: rhythm == r) { rhythm = r }
-                    }
+            // The chips go under the heading when a phone has no room beside it.
+            ViewThatFits(in: .horizontal) {
+                HStack {
+                    SectionHeading("When You Watch")
+                    Spacer(minLength: Spacing.m)
+                    rhythmChips
+                }
+                VStack(alignment: .leading, spacing: Spacing.s) {
+                    SectionHeading("When You Watch")
+                    rhythmChips
                 }
             }
             if let peak, values[peak] > 0 {
                 Text(rhythm == .day ? "Mostly on \(StatFormat.weekdayNames[peak])s." : "Mostly around \(StatFormat.hourLabel(peak)).")
                     .font(.subheadline).foregroundStyle(Palette.textSecondary)
             }
+            // Plotted by the slot's number, not its label: a label axis squeezes
+            // each label into its own bar's width, a 24th of a phone's screen.
             Chart(Array(values.enumerated()), id: \.offset) { i, v in
-                BarMark(x: .value("When", labels[i]), y: .value("Hours", v / 3600))
-                    .foregroundStyle(i == peak ? Palette.brand : Palette.elevated)
-                    .cornerRadius(3)
+                // An explicit start and end: a ratio width needs a label axis to
+                // measure against, and on a number axis it drew no bar at all.
+                rhythmBar(slot: i, seconds: v, isPeak: i == peak)
             }
+            .chartXScale(domain: -0.5...(Double(values.count) - 0.5))
             .chartYAxis {
                 AxisMarks(position: .leading, values: .automatic(desiredCount: 3)) { _ in
                     AxisGridLine().foregroundStyle(SettingsMetrics.hairline)
                     AxisValueLabel().foregroundStyle(Palette.textTertiary)
                 }
             }
-            .chartXAxis {
-                AxisMarks(values: rhythm == .day ? labels : stride(from: 0, to: 24, by: 6).map { labels[$0] }) { _ in
-                    AxisValueLabel().foregroundStyle(Palette.textSecondary)
+            // The slot names are drawn here rather than as axis labels: Charts
+            // gives each label a bar-wide slot and lets it spill to the right,
+            // so "12 pm" sat over 1 pm. Each is centred on its own bar instead.
+            .chartXAxis(.hidden)
+            .chartOverlay { proxy in
+                GeometryReader { geo in
+                    if let plot = proxy.plotFrame.map({ geo[$0] }) {
+                        ForEach(rhythm == .day ? Array(0..<7) : [0, 6, 12, 18], id: \.self) { i in
+                            if let x = proxy.position(forX: Double(i)), labels.indices.contains(i) {
+                                Text(labels[i]).font(.caption).foregroundStyle(Palette.textSecondary)
+                                    .fixedSize()
+                                    .position(x: plot.minX + x, y: plot.maxY + 12)
+                            }
+                        }
+                    }
                 }
             }
+            .padding(.bottom, 22)
             .frame(height: 170)
             .accessibilityLabel(rhythm == .day ? "Hours watched by day of the week" : "Hours watched by hour of the day")
+        }
+    }
+
+    private func rhythmBar(slot: Int, seconds: TimeInterval, isPeak: Bool) -> some ChartContent {
+        let from: PlottableValue<Double> = .value("When", Double(slot) - 0.35)
+        let to: PlottableValue<Double> = .value("When", Double(slot) + 0.35)
+        let floor: PlottableValue<Double> = .value("Hours", 0)
+        let top: PlottableValue<Double> = .value("Hours", seconds / 3600)
+        let bar = RectangleMark(xStart: from, xEnd: to, yStart: floor, yEnd: top)
+        return bar
+            .foregroundStyle(isPeak ? Palette.brand : Palette.elevated)
+            .cornerRadius(3)
+    }
+
+    private var rhythmChips: some View {
+        HStack(spacing: Spacing.xs) {
+            ForEach(Rhythm.allCases) { r in
+                CategoryChip(r.title, selected: rhythm == r) { withAnimation(Motion.snappy(reduceMotion)) { rhythm = r } }
+            }
         }
     }
 

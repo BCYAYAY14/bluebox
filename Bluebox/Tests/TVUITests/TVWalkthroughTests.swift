@@ -46,6 +46,40 @@ final class TVWalkthroughTests: XCTestCase {
         app.terminate()
     }
 
+    /// A show's episodes as a row of stills, and the More menu with Start a Party.
+    @MainActor
+    func testEpisodeStillsAndMore() throws {
+        _ = launch(["-open-title", "tmdb:tv:9100001"], showcase: false)
+        settle(8)  // the page, so focus starts on Resume rather than the tab bar
+        // The buttons, the tabs, the season row, then the stills.
+        for _ in 0..<4 { remote.press(.down); settle(1.5) }
+        shot("70-episode-stills")
+        remote.press(.right); settle(1.5)
+        shot("71-episode-stills-moved")
+        // Back up to the buttons (season row, tabs, buttons), then along to More.
+        for _ in 0..<3 { remote.press(.up); settle(0.8) }
+        for _ in 0..<6 { remote.press(.right); settle(0.6) }
+        shot("72-more-focused")
+        remote.press(.select); settle(2)
+        shot("73-more-menu")
+        remote.press(.down); settle(1)
+        shot("74-more-menu-down")
+    }
+
+    /// Settings › Sources: each source one row saying On or Off, pressed for its actions.
+    @MainActor
+    func testSourceRowActions() throws {
+        _ = launch(["-open-tab", "settings", "-open-settings", "sources"])
+        settle(3)
+        remote.press(.down); settle(1)
+        shot("80-sources-row-focused")
+        remote.press(.select); settle(2)
+        shot("81-sources-row-actions")
+        remote.press(.menu); settle(1)
+        remote.press(.down); settle(1)
+        shot("82-sources-next-row")
+    }
+
     /// The Top Shelf over the Home Screen, with Bluebox focused in the top row
     /// (the third icon there on the test simulator, after Settings and the test runner). It shows whatever the
     /// App Group's snapshot holds.

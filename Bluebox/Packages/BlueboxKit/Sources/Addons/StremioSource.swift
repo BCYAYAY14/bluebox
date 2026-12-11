@@ -29,6 +29,41 @@ public enum AddonPlaybackStatus: Sendable, Equatable {
     /// A torrent getting ready. `release` names the one playing, or how many
     /// are being tried at once while peers are found.
     case torrent(TorrentStreamStatus, release: String)
+    /// `release` didn't start, for `reason`; the next one is being tried.
+    /// Collected by the app for the player's words, not shown as a status.
+    case movedOn(ReleaseAttempt)
+}
+
+/// A release Bluebox tried and moved on from, and why in a few words
+/// ("no one is sharing it"), for the loading words and, when none play,
+/// the list on the error card.
+public struct ReleaseAttempt: Sendable, Equatable, Hashable {
+    public var release: String
+    public var reason: String
+    /// The torrents it stands for (a raced group has several), so recovery
+    /// later in the film doesn't go back to them.
+    public var hashes: Set<String>
+
+    public init(release: String, reason: String, hashes: Set<String> = []) {
+        self.release = release; self.reason = reason; self.hashes = hashes
+    }
+
+    /// The few words for why `error` stopped a release.
+    public static func reason(for error: Error) -> String {
+        switch error {
+        case let e as TorrentStreamError:
+            switch e {
+            case .noPeers: return "No one is sharing it"
+            case .stalled: return "The download stopped"
+            case .noPlayableFile: return "No video file in it"
+            default: return e.localizedDescription
+            }
+        case let e as DebridLinkError:
+            return e.problem.shortReason
+        default:
+            return (error as? LocalizedError)?.errorDescription ?? "It didn't start"
+        }
+    }
 }
 
 public actor StremioSource: MediaSource {
@@ -44,6 +79,9 @@ public actor StremioSource: MediaSource {
 
     /// Releases tried on Play before giving up.
     static let maxAttempts = 6
+    /// How long recovery mid-stream goes on starting other releases before
+    /// it gives up and the player says none played.
+    static let fallbackLimit: Duration = .seconds(90)
     /// Answers younger than this are used as they are.
     static let freshFor: TimeInterval = 5 * 60
     /// Older answers (up to this age) are used while a fresh search runs in the background.
@@ -194,13 +232,13 @@ public actor StremioSource: MediaSource {
 
         // Links that start at once go one at a time. Torrents race in groups:
         // the first of a group whose peers answer plays; if a whole group is
-        // dead, the next group goes.
+        // dead, the next group goes (unless trying the next release is off:
+        // then only the first group, still raced). Each one passed over is
+        // reported, with why and its hashes, so recovery later skips them.
         var remaining = candidates[...]
         var lastError: Error = SourceError.notFound
-        while let first = remaining.first {
-            let group: [AddonRelease] = first.isDebrid
-                ? [first]
-                : Array(remaining.prefix { !$0.isDebrid }.prefix(max(1, settings.streamSettings.raceWidth)))
+        while !remaining.isEmpty {
+            let group = nextGroup(remaining)
             remaining = remaining.dropFirst(group.count)
             do {
                 let played = try await play(group, key: key)
@@ -208,12 +246,34 @@ public actor StremioSource: MediaSource {
                 return played.resource
             } catch let error as TorrentStreamError where error.suggestsFallback {
                 lastError = error
+                status?(.movedOn(Self.attempt(group, reason: ReleaseAttempt.reason(for: error))))
             } catch let error as DebridLinkError where error.problem.isPerRelease {
                 // This release isn't ready or can't stream; the next one may.
                 lastError = error
+                status?(.movedOn(Self.attempt(group, reason: ReleaseAttempt.reason(for: error))))
             }
+            if !settings.tryNextRelease { break }
         }
         throw lastError
+    }
+
+    /// The next to try from the front of `remaining`: a link on its own, or
+    /// the torrents up to the next link, `raceWidth` at most, to race.
+    private func nextGroup(_ remaining: ArraySlice<AddonRelease>) -> [AddonRelease] {
+        guard let first = remaining.first else { return [] }
+        return first.isDebrid
+            ? [first]
+            : Array(remaining.prefix { !$0.isDebrid }.prefix(max(1, settings.streamSettings.raceWidth)))
+    }
+
+    /// A group passed over, named for the list and with its hashes.
+    private static func attempt(_ group: [AddonRelease], reason: String) -> ReleaseAttempt {
+        ReleaseAttempt(release: label(group), reason: reason, hashes: Set(group.compactMap(\.contentHash)))
+    }
+
+    /// One release's name, or how many raced together.
+    private static func label(_ group: [AddonRelease]) -> String {
+        group.count == 1 ? group[0].fileName : "\(group.count) torrents tried at once"
     }
 
     public func testConnection() async -> SourceHealth {
@@ -300,27 +360,30 @@ public actor StremioSource: MediaSource {
 
     /// Picks and starts the next ranked release for `key`, skipping `excludingHashes`
     /// (used when a torrent swarm dies mid-playback).
-    public func fallbackRelease(for key: MediaKey, excludingHashes: Set<String>) async -> PlaybackResource? {
+    public func fallbackRelease(for key: MediaKey, excludingHashes: Set<String>,
+                                excludingNames: Set<String> = []) async -> PlaybackResource? {
         guard settings.isEnabled else { return nil }
         guard let ranked = try? await rankedReleases(for: key) else { return nil }
+        // Debrid links have no hash to go by: the ones already tried are left out by name.
         let remaining = ranked.filter { r in
+            if excludingNames.contains(r.fileName) { return false }
             guard let hash = r.contentHash else { return true }
             return !excludingHashes.contains(hash)
         }
         guard !remaining.isEmpty else { return nil }
+        // Links first (they start at once), then the torrents in raced groups,
+        // like Play: a dead group goes on to the next until `fallbackLimit`.
         let candidates = Array(remaining.prefix(Self.maxAttempts))
-        if let first = candidates.first(where: \.isDebrid) {
-            if let played = try? await play([first], key: key) {
+        var left = (candidates.filter(\.isDebrid) + candidates.filter { !$0.isDebrid && $0.magnet != nil })[...]
+        let clock = ContinuousClock()
+        let deadline = clock.now + Self.fallbackLimit
+        while !left.isEmpty, clock.now < deadline, !Task.isCancelled {
+            let group = nextGroup(left)
+            left = left.dropFirst(group.count)
+            if let played = try? await play(group, key: key) {
                 remember(played.release, for: key)
                 return played.resource
             }
-        }
-        let torrents = candidates.filter { !$0.isDebrid && $0.magnet != nil }
-        guard !torrents.isEmpty else { return nil }
-        let width = max(1, settings.streamSettings.raceWidth)
-        if let played = try? await play(Array(torrents.prefix(width)), key: key) {
-            remember(played.release, for: key)
-            return played.resource
         }
         return nil
     }

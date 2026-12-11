@@ -45,6 +45,7 @@ enum TVPlayerTab: String, CaseIterable, Identifiable {
 /// progress line with the time gone and the time left, and, after a swipe
 /// down, the tabs. The remote does the rest (PlayerView's tvOS commands).
 struct TVPlayerBar: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let session: PlayerSession
     let tabs: [TVPlayerTab]
     let showsTabs: Bool
@@ -70,7 +71,7 @@ struct TVPlayerBar: View {
                     }
                 }
                 .focusSection()
-                .transition(.opacity.combined(with: .move(edge: .bottom)))
+                .transition(Motion.slide(from: .bottom, reduceMotion))
             }
             VStack(alignment: .leading, spacing: Spacing.xs) {
                 Text(session.item?.title ?? "").font(.title3.weight(.bold)).lineLimit(1)

@@ -355,7 +355,10 @@ public actor SyncEngine {
             URLQueryItem(name: "order", value: "server_updated_at.asc,\(Self.keyColumn(table)).asc"),
             URLQueryItem(name: "limit", value: String(Self.pageSize)),
         ]
-        if let profile { items.append(URLQueryItem(name: "profile_id", value: "eq.\(Self.quoted(profile))")) }
+        // Unquoted: PostgREST only strips double quotes inside `in.(…)` lists and
+        // `or=(…)` trees. A top-level `eq.` value is taken literally, so a quoted
+        // one asked for a profile named "default" with its quotes and matched nothing.
+        if let profile { items.append(URLQueryItem(name: "profile_id", value: "eq.\(profile)")) }
         if let after {
             let ts = Self.quoted(after.timestamp.iso), key = Self.quoted(after.mediaKey)
             let keyColumn = Self.keyColumn(table)

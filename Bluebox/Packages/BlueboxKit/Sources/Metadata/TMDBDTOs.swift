@@ -20,6 +20,7 @@ struct TMDBListItem: Decodable {
     let firstAirDate: String?
     let genreIds: [Int]?
     let voteAverage: Double?
+    var voteCount: Int? = nil
     let posterPath: String?
     let backdropPath: String?
 }
@@ -72,6 +73,16 @@ struct TMDBMovieDetail: Decodable {
     let recommendations: TMDBPage<TMDBListItem>?
     let releaseDates: TMDBReleaseDates?
     let belongsToCollection: TMDBCollectionRef?
+    var voteCount: Int? = nil
+    /// `{"keywords": [...]}` for films.
+    var keywords: TMDBKeywords? = nil
+}
+
+/// Films list keywords under "keywords", shows under "results".
+struct TMDBKeywords: Decodable {
+    let keywords: [TMDBGenre]?
+    let results: [TMDBGenre]?
+    var all: [Keyword] { (keywords ?? results ?? []).map { Keyword(id: $0.id, name: $0.name) } }
 }
 
 struct TMDBCollectionRef: Decodable {
@@ -109,6 +120,8 @@ struct TMDBSeriesDetail: Decodable {
     let recommendations: TMDBPage<TMDBListItem>?
     let contentRatings: TMDBContentRatings?
     let externalIds: TMDBExternalIDs?
+    var voteCount: Int? = nil
+    var keywords: TMDBKeywords? = nil
 }
 
 struct TMDBSeasonDetail: Decodable {
@@ -167,7 +180,8 @@ enum TMDBMapping {
             key: kind == .movie ? .movie(tmdbID: item.id) : .series(tmdbID: item.id),
             kind: kind, name: name, overview: item.overview ?? "",
             releaseDate: date(item.releaseDate ?? item.firstAirDate), genreIDs: item.genreIds ?? [],
-            voteAverage: item.voteAverage, poster: art(.poster, item.posterPath), backdrop: art(.backdrop, item.backdropPath)
+            voteAverage: item.voteAverage, voteCount: item.voteCount, poster: art(.poster, item.posterPath),
+            backdrop: art(.backdrop, item.backdropPath)
         )
     }
 

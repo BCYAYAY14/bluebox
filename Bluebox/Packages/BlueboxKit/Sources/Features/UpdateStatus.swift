@@ -56,7 +56,7 @@ private struct UpdateProgressCapsule: View {
                 EmptyView()
             }
         }
-        .animation(Motion.standard(reduceMotion), value: updater.state)
+        .animation(Motion.standard(reduceMotion), value: updater.state.phase)
     }
 
     private func capsule(_ title: String, fraction: Double?) -> some View {
@@ -69,6 +69,7 @@ private struct UpdateProgressCapsule: View {
                 Text(ui: title).font(.callout.weight(.medium)).foregroundStyle(Palette.textPrimary)
                 if let fraction {
                     ProgressView(value: fraction).tint(Palette.brand).frame(width: 120)
+                        .animation(Motion.progress, value: fraction)
                     Text("\(Int(fraction * 100))%").font(.callout).monospacedDigit().foregroundStyle(Palette.textSecondary)
                 } else {
                     ProgressView().controlSize(.small)

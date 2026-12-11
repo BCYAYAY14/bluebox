@@ -129,5 +129,8 @@ import Testing
         #expect(shelves.shows.count == 1)
         #expect(shelves.shows[0].rows.map { $0.record.mediaKey?.episodeNumbers?.episode } == [1, 2])
         #expect(shelves.shows[0].summary == "Season 1 · 2 episodes · " + Formatters.bytes(2_000_000_000))
+        // S2E1 is still waiting: the poster says so, as the show's page does.
+        #expect(shelves.shows[0].coming == 1)
+        #expect(shelves.shows[0].shortSummary == "Season 1 · 2 of 3 in")
     }
 }

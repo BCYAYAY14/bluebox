@@ -43,7 +43,7 @@ import Testing
         #expect(status.completed == 1 && status.downloading == 1 && status.queued == 1)
         #expect(status.inProgress && !status.isComplete && !status.isStopped)
         #expect(abs(status.fraction - 1_500.0 / 4_000) < 0.0001)  // bytes, not episodes
-        #expect(status.detail == "1 of 3 · 37%")
+        #expect(status.detail == "1 of 3 downloaded · 37%")
         #expect(status.unfinished == 2)
     }
 
@@ -122,7 +122,7 @@ import Testing
         ]
         let summary = DownloadQueueSummary(queue: queue, stats: { _ in DownloadLiveStats(bytesPerSecond: 1_000_000) },
                                            wait: { _ in .wifi })
-        #expect(summary.headline == "1 downloading · 1 queued · 1 paused")
+        #expect(summary.headline == "1 downloading · 1 waiting · 1 paused")
         #expect(abs(summary.fraction - 750.0 / 4_000) < 0.0001)
         #expect(summary.detail?.hasPrefix(Formatters.bytes(1_000_000) + "/s · about ") == true)
         // Nothing transferring: the first waiting download's reason speaks for the queue.
@@ -169,6 +169,29 @@ import Testing
         let paused = DownloadQueueRowModel(record: r, stats: nil, wait: nil, idle: nil, debridName: "Real-Debrid",
                                            addonsID: SourceID("addons"))
         #expect(paused.tone == .waiting && paused.progressLine.hasPrefix("Paused · "))
+        // Two lines: the state with the source when it says something, and why it's stuck on its own.
+        #expect(moving.statusLine.hasSuffix(" · Torrent · 42 peers") && moving.problem == nil && moving.showsBar)
+        #expect(stuck.problem == "No peers for 2 min" && !stuck.statusLine.contains("No peers"))
+    }
+
+    @Test func queueRowsDropDirectAndWaitingBars() {
+        let v = MediaVariant(id: "link", sourceID: SourceID("direct-urls"), mediaKey: .movie(tmdbID: 2), displayName: "x",
+                             location: .remote, isDownloadable: true)
+        var r = DownloadRecord(id: "direct-urls/link", mediaKey: .movie(tmdbID: 2), title: "Film", subtitle: nil, origin: v,
+                               state: .queued, receivedBytes: 0, expectedBytes: 410_000_000, createdAt: .now,
+                               fileName: nil, subtitleFiles: [])
+        let waiting = DownloadQueueRowModel(record: r, stats: nil, wait: .wifi, idle: nil, debridName: "Debrid",
+                                            addonsID: SourceID("addons"))
+        #expect(waiting.statusLine == "Waiting for Wi‑Fi · " + Formatters.bytes(410_000_000))
+        #expect(!waiting.showsBar)
+        let next = DownloadQueueRowModel(record: r, stats: nil, wait: .queued(position: 1), idle: nil, debridName: "Debrid",
+                                         addonsID: SourceID("addons"))
+        #expect(next.statusLine.hasPrefix("Next in line"))
+        r.state = .downloading
+        r.receivedBytes = 100_000_000
+        let running = DownloadQueueRowModel(record: r, stats: DownloadLiveStats(bytesPerSecond: 1_000_000), wait: nil, idle: 1,
+                                            debridName: "Debrid", addonsID: SourceID("addons"))
+        #expect(!running.statusLine.contains("Direct") && running.showsBar)
     }
 
     @Test func ruleSummaryReadsLikeTheCard() {
@@ -182,6 +205,19 @@ import Testing
         s.showRules[show.rawValue] = ShowDownloadRule(smartDownloads: false)
         #expect(DownloadRuleSummary.text(s.rule(for: show), window: .anyTime, newEpisodes: false)
                 == "Smart Downloads off · keeps what you download")
+    }
+
+    @Test func ruleTagsAreShortAndSayWhatHappens() {
+        var s = DownloadSettings(keepNextEpisodes: 2, downloadQuality: .p1080)
+        let show = MediaKey.series(tmdbID: 1)
+        #expect(DownloadRuleSummary.tags(s.rule(for: show), window: .anyTime, newEpisodes: false)
+                == ["Next 2", "1080p", "Wi‑Fi", "Deletes watched"])
+        s.deleteWatchedEpisodes = false
+        #expect(DownloadRuleSummary.tags(s.rule(for: show), window: .overnight, newEpisodes: true)
+                == ["Next 2", "1080p", "Wi‑Fi overnight", "Keeps watched", "New episodes"])
+        s.showRules[show.rawValue] = ShowDownloadRule(smartDownloads: false)
+        #expect(DownloadRuleSummary.tags(s.rule(for: show), window: .anyTime, newEpisodes: true)
+                == ["Smart Downloads off", "New episodes"])
     }
 
     // MARK: Watched, optimistically

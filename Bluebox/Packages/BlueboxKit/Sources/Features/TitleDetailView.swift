@@ -443,6 +443,11 @@ struct TitleDetailView: View {
     #if os(tvOS)
     /// Apple TV: focus starts on Play (or Resume), not on the first thing laid out.
     @Namespace private var tvFocusScope
+    #if os(tvOS)
+    /// The focused episode still, so moving down into the row lands on the
+    /// one you're up to rather than episode 1.
+    @FocusState private var tvEpisodeFocus: MediaKey?
+    #endif
     #endif
 
     struct ReleaseRequest: Identifiable {
@@ -788,7 +793,7 @@ struct TitleDetailView: View {
     /// The action tiles, always in the order My List, Rate, Trailer, Share,
     /// More (DECISIONS.md, UI review 2). Remind Me, Mark Watched and Releases
     /// live under More.
-    private enum ActionTile: Hashable { case myList, rate, trailer, share, remind, watched, releases, openIn }
+    private enum ActionTile: Hashable { case myList, rate, trailer, share, remind, watched, releases, openIn, party }
 
     /// The tiles that get a column of their own when there's room, in order.
     private var leadingTiles: [ActionTile] {
@@ -804,7 +809,13 @@ struct TitleDetailView: View {
         if model.offersReminder { tiles.append(.remind) }
         if model.title.kind == .movie { tiles.append(.watched) }
         if app.addonSettings.isEnabled, primaryKey != nil { tiles.append(.releases) }
+        #if !os(tvOS)  // a TV has no other players to hand a video to
         if isPlayable, primaryKey != nil, !ExternalPlayer.installed.isEmpty { tiles.append(.openIn) }
+        #endif
+        #if os(tvOS)
+        // The TV has no ▾ beside Play (too small to focus): Start a Party lives here.
+        if isPlayable, primaryKey != nil { tiles.insert(.party, at: 0) }
+        #endif
         return tiles
     }
 
@@ -853,7 +864,7 @@ struct TitleDetailView: View {
         case .remind: RemindMeButton(title: model.display, tile: true).modifier(TileFrame())
         case .watched: watchedTile
         case .releases: releasesTile
-        case .openIn: EmptyView()  // only ever under More
+        case .openIn, .party: EmptyView()  // only ever under More
         }
     }
 
@@ -876,6 +887,16 @@ struct TitleDetailView: View {
         var entries: [BlueboxMenuEntry] = []
         for tile in tiles {
             switch tile {
+            case .party:
+                guard let k = primaryKey else { continue }
+                entries += (app.party?.isHost == true
+                    ? BlueboxMenuButton("Add to Party Queue", systemImage: "text.line.last.and.arrowtriangle.forward") {
+                        app.addToParty(nowPlayingItem(for: k))
+                    }
+                    : BlueboxMenuButton("Start a Party", systemImage: "person.2.fill",
+                                        subtitle: "Watch in step with friends, with a chat") {
+                        Task { await app.startParty(nowPlayingItem(for: k)) }
+                    }).entries
             case .releases:
                 guard let k = primaryKey else { continue }
                 entries += BlueboxMenuButton("Releases…", systemImage: "list.bullet.rectangle") {
@@ -1336,6 +1357,11 @@ struct TitleDetailView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .overlay(alignment: .top) { Rectangle().fill(Palette.separator).frame(height: 1) }
                 .selectionHaptic(tab)
+                #if os(tvOS)
+                // Its own focus section, so Down from any tab reaches what's under
+                // the strip, not only what lines up below the focused tab.
+                .focusSection()
+                #endif
 
                 switch current {
                 case .episodes: episodes(inset: inset, width: width)
@@ -1359,6 +1385,70 @@ struct TitleDetailView: View {
     // MARK: Episodes
 
     @ViewBuilder private func episodes(inset: CGFloat, width: CGFloat) -> some View {
+        #if os(tvOS)
+        tvEpisodes(inset: inset)
+        #else
+        episodeList(inset: inset, width: width)
+        #endif
+    }
+
+    #if os(tvOS)
+    /// Apple TV: the season's episodes as one sideways row of stills, which
+    /// slides along as focus moves (the Apple TV decision page, 2A).
+    @ViewBuilder private func tvEpisodes(inset: CGFloat) -> some View {
+        let seasons = model.detail?.seasons ?? []
+        let still: CGFloat = 400
+        VStack(alignment: .leading, spacing: Spacing.l) {
+            seasonHeader(seasons: seasons, wide: true)
+                .padding(.horizontal, inset)
+                .focusSection()
+            if let season = model.season {
+                let next = nextEpisodeKey.flatMap { key in season.episodes.contains { $0.key == key } ? key : nil }
+                ScrollViewReader { proxy in
+                    ScrollView(.horizontal) {
+                        LazyHStack(alignment: .top, spacing: Spacing.cardGap) {
+                            ForEach(season.episodes) { ep in
+                                ObservationScope {
+                                    episodeRow(ep, thumbnailWidth: still).focused($tvEpisodeFocus, equals: ep.key)
+                                }
+                                .id(ep.key)
+                            }
+                        }
+                        .padding(.horizontal, inset)
+                        // Room for a focused still to lift without being cut off.
+                        .padding(.vertical, Spacing.xl)
+                    }
+                    .scrollIndicators(.hidden)
+                    .scrollClipDisabled()
+                    .focusSection()
+                    // Coming down into the row, focus goes to the episode you're up to,
+                    // already slid into view (the Apple TV polish page, question 4).
+                    .defaultFocus($tvEpisodeFocus, next ?? season.episodes.first?.key, priority: .userInitiated)
+                    .task(id: next) {
+                        guard let next else { return }
+                        proxy.scrollTo(next, anchor: UnitPoint(x: 0.08, y: 0.5))
+                    }
+                }
+                .transition(.opacity)
+            } else if let err = model.seasonError {
+                StateMessage(.failed, title: "Couldn't load episodes", message: UserFacingError.message(for: err, context: .catalog),
+                             actionTitle: "Try Again") { Task { if let n = model.selectedSeason { await model.loadSeason(n, app) } } }
+                    .padding(.horizontal, inset)
+            } else {
+                HStack(spacing: Spacing.xxl) {
+                    ForEach(0..<4, id: \.self) { _ in
+                        RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
+                            .fill(Palette.elevated).frame(width: still, height: still * 9 / 16)
+                    }
+                }
+                .padding(.horizontal, inset)
+            }
+        }
+        .animation(Motion.standard(reduceMotion), value: model.season?.number)
+    }
+    #endif
+
+    @ViewBuilder private func episodeList(inset: CGFloat, width: CGFloat) -> some View {
         let seasons = model.detail?.seasons ?? []
         let content = min(width - inset * 2, 1400)
         let columns = content >= 1180 ? 2 : 1
@@ -1611,7 +1701,7 @@ struct TitleDetailView: View {
         let n = plan.downloads.count
         app.alert = AppAlert(title: "Delete every download of \(name)?",
                              message: "Frees \(Formatters.bytes(plan.downloadedBytes)) on this device.",
-                             actions: [.init("Delete \(n) Episode\(n == 1 ? "" : "s")", role: .primary) { [app] in app.deleteDownloads(plan.downloads) },
+                             actions: [.init("Delete \(n) Episode\(n == 1 ? "" : "s")", role: .primary) { [app] in app.removeDownloads(plan.downloads) },
                                        .init(String(localized: "Cancel"), role: .cancel)])
     }
 

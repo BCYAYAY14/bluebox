@@ -15,6 +15,10 @@ extension Motion {
     public static let disappear = Animation.easeIn(duration: 0.25)
     /// Progress filling: linear, so a bar never springs past its value.
     public static let progress = Animation.linear(duration: 0.25)
+    /// One picture dissolving into another (a trailer over its backdrop):
+    /// slow, so the cut between still and moving reads as a dissolve. Only
+    /// opacity changes, so it stays under Reduce Motion.
+    public static let crossfade = Animation.easeInOut(duration: 0.8)
 
     /// A wrong entry's shake (a PIN that isn't right): linear, so every swing
     /// moves at the same speed. None under Reduce Motion; the message says it.

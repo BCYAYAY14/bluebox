@@ -703,7 +703,7 @@ public struct LaunchIntroOverlay: ViewModifier {
                 if showing {
                     BlueboxIntro(contentReady: contentReady, onSweepFinished: { holdingContent = false }) {
                         holdingContent = false
-                        withAnimation(.easeIn(duration: 0.45)) { opacity = 0 }
+                        withAnimation(Motion.disappear) { opacity = 0 }
                         Task { @MainActor in
                             try? await Task.sleep(for: .milliseconds(500))
                             showing = false

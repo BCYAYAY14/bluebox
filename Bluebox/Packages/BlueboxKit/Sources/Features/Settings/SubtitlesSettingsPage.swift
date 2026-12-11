@@ -9,6 +9,7 @@ import SwiftUI
 /// the frame at once.
 struct SubtitlesSettingsPage: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var confirmReset = false
 
     var body: some View {
@@ -86,15 +87,22 @@ struct SubtitlesSettingsPage: View {
                 }
                 .settingsRow("Default Delay")
                 #else
+                // Animated only when Reset Delay comes or goes, so it eases in and the rows reflow.
                 Stepper(value: Binding(get: { settings.defaultSubtitleDelay },
-                                       set: { settings.defaultSubtitleDelay = ($0 * 10).rounded() / 10 }),
+                                       set: { v in
+                                           let new = (v * 10).rounded() / 10
+                                           let reflows = (new == 0) != (settings.defaultSubtitleDelay == 0)
+                                           withAnimation(reflows ? Motion.standard(reduceMotion) : nil) {
+                                               settings.defaultSubtitleDelay = new
+                                           }
+                                       }),
                         in: -10...10, step: 0.1) {
                     LabeledContent("Default Delay", value: delayLabel(settings.defaultSubtitleDelay))
                 }
                 .settingsRow("Default Delay")
                 #endif
                 if settings.defaultSubtitleDelay != 0 {
-                    Button("Reset Delay") { settings.defaultSubtitleDelay = 0 }
+                    Button("Reset Delay") { withAnimation(Motion.standard(reduceMotion)) { settings.defaultSubtitleDelay = 0 } }
                 }
             } header: {
                 SettingsScopeHeader("Timing", scope: .everyone)

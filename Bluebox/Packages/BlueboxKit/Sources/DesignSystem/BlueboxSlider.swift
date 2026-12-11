@@ -25,6 +25,10 @@ public struct BlueboxSlider: View {
 
     @Environment(\.isEnabled) private var isEnabled
     @State private var dragging = false
+    /// True only while the system still runs the drag: one that's cancelled
+    /// (a system gesture, a sheet) never calls `onEnded`, and left `dragging`
+    /// set with editing never reported as over.
+    @GestureState private var dragLive = false
     /// Bumped each time a drag catches on the default: the haptic's trigger.
     @State private var caught = 0
     @FocusState private var focused: Bool
@@ -74,17 +78,18 @@ public struct BlueboxSlider: View {
             .contentShape(Rectangle())
             #if !os(tvOS)
             .gesture(DragGesture(minimumDistance: 0)
+                .updating($dragLive) { _, live, _ in live = true }
                 .onChanged { g in
                     if !dragging { dragging = true; onEditingChanged(true) }
                     set(fraction: Double((g.location.x - knob / 2) / usable), catching: true)
                 }
-                .onEnded { _ in
-                    dragging = false
-                    onEditingChanged(false)
-                })
+                .onEnded { _ in endDrag() })
+            .onChange(of: dragLive) { _, live in if !live { endDrag() } }
             #endif
         }
         .frame(height: height)
+        // Gone mid-drag (its card or the controls closed): editing still ends.
+        .onDisappear { endDrag() }
         .opacity(isEnabled ? 1 : 0.45)
         .animation(Motion.press, value: dragging)
         .sensoryFeedback(.alignment, trigger: caught)
@@ -139,6 +144,13 @@ public struct BlueboxSlider: View {
 
     private var ticks: [Double] {
         (centred ? [defaultValue ?? 0] : []) + marks.filter { $0 > range.lowerBound && $0 < range.upperBound }
+    }
+
+    /// Lifted or cancelled, whichever is seen first: editing ends once.
+    private func endDrag() {
+        guard dragging else { return }
+        dragging = false
+        onEditingChanged(false)
     }
 
     private func set(fraction f: Double, catching: Bool) {

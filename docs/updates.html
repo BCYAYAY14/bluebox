@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Updates and uninstalling · Bluebox docs</title>
+<meta name="description" content="How Bluebox updates on the Mac, iPhone, iPad and Apple TV, how to build it from source, and how to uninstall it.">
+<meta name="theme-color" content="#000000">
+<meta property="og:title" content="Updates and uninstalling · Bluebox docs">
+<meta property="og:description" content="How Bluebox updates on the Mac, iPhone, iPad and Apple TV, how to build it from source, and how to uninstall it.">
+<meta property="og:image" content="https://raw.githubusercontent.com/BCYAYAY14/bluebox/main/icon.png">
+<link rel="icon" href="https://raw.githubusercontent.com/BCYAYAY14/bluebox/main/icon.png">
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<header class="top"><div class="top-in">
+  <a class="brand" href="./"><img src="https://raw.githubusercontent.com/BCYAYAY14/bluebox/main/icon.png" alt=""><span>Bluebox</span></a>
+  <nav aria-label="Main"><a href="install.html" aria-current="page">Install</a><a href="sources.html">Docs</a><a href="faq.html">FAQ</a><a href="https://github.com/BCYAYAY14/bluebox">GitHub</a></nav>
+  <div class="search" role="search">
+    <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6.5 1a5.5 5.5 0 0 1 4.38 8.82l3.65 3.65-1.06 1.06-3.65-3.65A5.5 5.5 0 1 1 6.5 1zm0 1.5a4 4 0 1 0 0 8 4 4 0 0 0 0-8z"/></svg>
+    <input id="q" type="search" placeholder="Search the docs" aria-label="Search the docs" autocomplete="off" aria-controls="results">
+    <div class="results" id="results" role="listbox"></div>
+  </div>
+  <button class="menu" aria-label="Menu" aria-expanded="false" aria-controls="side"><svg viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg></button>
+</div></header>
+<div class="wrap">
+<aside class="side" id="side">
+<h4>Start</h4><ul>
+<li><a href="./">Home</a></li>
+<li><a href="install.html">Install</a></li>
+<li><a href="updates.html" aria-current="page">Updates &amp; uninstall</a></li>
+</ul>
+<h4>Using Bluebox</h4><ul>
+<li><a href="sources.html">Sources</a></li>
+<li><a href="player.html">The player</a></li>
+<li><a href="remote.html">iPhone remote</a></li>
+<li><a href="apple-tv.html">Apple TV</a></li>
+<li><a href="watch-party.html">Watch Party</a></li>
+<li><a href="profiles.html">Profiles &amp; Kids</a></li>
+<li><a href="sync.html">Sync &amp; accounts</a></li>
+</ul>
+<h4>Help</h4><ul>
+<li><a href="privacy.html">Privacy &amp; security</a></li>
+<li><a href="faq.html">FAQ</a></li>
+<li><a href="topics.html">All topics</a></li>
+</ul>
+<h4>Elsewhere</h4><ul><li><a href="https://github.com/BCYAYAY14/bluebox">GitHub</a></li><li><a href="https://github.com/BCYAYAY14/bluebox/releases/latest">Latest release</a></li><li><a href="https://github.com/BCYAYAY14/bluebox/blob/main/CHANGELOG.md">Changelog</a></li></ul>
+</aside>
+<main class="doc">
+<p class="eyebrow">Getting started</p>
+<h1>Updates and uninstalling</h1>
+<p class="lede">How new versions arrive on each device, how to build Bluebox yourself, and how to remove it and everything it stored.</p>
+<nav class="toc" aria-label="On this page"><b>On this page</b><ol><li><a href="#updates">Updates</a></li><li><a href="#build">Build from source</a></li><li><a href="#uninstall">Uninstall</a></li></ol></nav>
+<h2 id="updates">Updates<a class="anchor" href="#updates" aria-label="Link to this section">#</a></h2>
+<ul>
+  <li><strong>Mac:</strong> Bluebox checks GitHub's latest release once a day. A new version shows as a blue dot on the profile button. Open <span class="path">Settings › About</span> to see its size and what's new, and install it there. The updater installs only a Bluebox signed with the release certificate, checks the download against GitHub's checksum, and puts the old version back if the new one fails its check.</li>
+  <li><strong>iPhone and iPad:</strong> updates arrive through the source in your sideloading app. Settings › About also says when one is out.</li>
+  <li><strong>Apple TV:</strong> install the new <code>Bluebox-tv.ipa</code> the same way, with Sideloadly or atvloadly, over the old one. New releases are listed on <a href="https://github.com/BCYAYAY14/bluebox/releases">GitHub</a>.</li>
+</ul>
+<p>What changed in each version is in the <a href="https://github.com/BCYAYAY14/bluebox/blob/main/CHANGELOG.md">changelog</a>.</p>
+
+<h2 id="build">Build from source<a class="anchor" href="#build" aria-label="Link to this section">#</a></h2>
+<p>You need Xcode and <a href="https://github.com/yonaskolb/XcodeGen">XcodeGen</a>. The code is in the <code>Bluebox</code> folder of the repository.</p>
+<pre><code>brew install xcodegen
+cd Bluebox &amp;&amp; xcodegen generate &amp;&amp; open Bluebox.xcodeproj</code></pre>
+<p>Pick the <strong>Bluebox-iOS</strong> or <strong>Bluebox-macOS</strong> scheme and set your own team under Signing &amp; Capabilities (or change <code>DEVELOPMENT_TEAM</code> in <code>project.yml</code>). Nothing needs a key to build. The torrent engine ships prebuilt; <code>scripts/build-libtorrent.sh</code> rebuilds it from source (<code>brew install cmake ninja boost</code> first). Run the tests with <code>cd Bluebox/Packages/BlueboxKit &amp;&amp; swift test</code>.</p>
+
+<h2 id="uninstall">Uninstall<a class="anchor" href="#uninstall" aria-label="Link to this section">#</a></h2>
+<ol>
+  <li>Choose <span class="path">Settings › Storage › Erase All Data</span>. Bluebox signs out and quits.</li>
+  <li>Open Bluebox once more. Before anything loads, it deletes its downloads, caches, library, settings and Keychain item on this device.</li>
+  <li>Delete the app: drag it from Applications to the Bin on the Mac, or touch and hold its icon on iPhone and iPad. On Apple TV, press and hold its icon on the Home Screen and choose Delete.</li>
+</ol>
+<p>If you set up sync, your library stays in your Supabase project until you delete the project in Supabase's dashboard.</p>
+<nav class="next" aria-label="Pages"><a href="install.html"><small>Previous</small>Install</a><a class="r" href="sources.html"><small>Next</small>Sources</a></nav>
+</main>
+</div>
+<footer><div class="f">
+  <a href="https://github.com/BCYAYAY14/bluebox">Source on GitHub</a>
+  <a href="https://github.com/BCYAYAY14/bluebox/releases/latest">Releases</a>
+  <a href="https://github.com/BCYAYAY14/bluebox/blob/main/CHANGELOG.md">Changelog</a>
+  <a href="https://github.com/BCYAYAY14/bluebox/blob/main/SECURITY.md">Security</a>
+  <a href="https://github.com/BCYAYAY14/bluebox/blob/main/LICENSE">MIT licence</a>
+  <span>Bluebox plays what you bring. It doesn't host or index anything.</span>
+</div></footer>
+<script src="topics.js"></script>
+<script src="site.js"></script>
+</body></html>

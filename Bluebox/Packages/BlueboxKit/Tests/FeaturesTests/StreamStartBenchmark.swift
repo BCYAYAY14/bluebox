@@ -187,6 +187,7 @@ private final class MarkLog: @unchecked Sendable {
         case .searching: "searching"
         case .trying(let r): "trying(\(r))"
         case .torrent(let t, _): "\(t)".components(separatedBy: "(").first ?? "torrent"
+        case .movedOn: "movedOn"
         }
         lock.withLock {
             guard label != last else { return }

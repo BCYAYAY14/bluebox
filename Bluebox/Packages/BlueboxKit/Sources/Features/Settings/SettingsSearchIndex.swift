@@ -138,6 +138,7 @@ enum SettingsSearchIndex {
         .init(title: "Start Playing After", page: .torrents, section: "Streaming", keywords: ["buffer", "prebuffer", "speed"], subpage: engine),
         .init(title: "Buffer at Most", page: .torrents, section: "Streaming", keywords: ["buffer", "prebuffer"], subpage: engine),
         .init(title: "Find Releases Early", page: .torrents, section: "Releases", keywords: ["prefetch", "speed", "start"]),
+        .init(title: "Try the Next Release", page: .torrents, section: "Releases", keywords: ["fallback", "retry", "failed", "automatic", "another source"]),
         .init(title: "Keep Streams", page: .torrents, section: "Uploads and Cache", keywords: ["cache size", "stream cache"], subpage: engine),
         .init(title: "Clear Stream Cache", page: .torrents, section: "Uploads and Cache", keywords: ["delete", "space"], subpage: engine),
         .init(title: "Extra Trackers", page: .torrents, section: "Advanced", keywords: ["announce", "udp"], subpage: engine),
@@ -190,8 +191,10 @@ enum SettingsSearchIndex {
         // Features (the profile's)
         .init(title: "Statistics", page: .profileFeatures, section: "", keywords: ["my bluebox", "year in bluebox", "hours watched", "stats", "history", "privacy"]),
         .init(title: "My Bluebox", page: .profileFeatures, section: "", keywords: ["statistics", "year in bluebox", "hours watched", "stats"]),
+        .init(title: "Wrapped", page: .profileFeatures, section: "", keywords: ["my bluebox wrapped", "year in review", "story", "share", "statistics"]),
         .init(title: "Spoiler Guard", page: .profileFeatures, section: "", keywords: ["spoilers", "blur", "synopsis", "hide", "privacy"]),
-        .init(title: "Rows Based on Your Taste", page: .profileFeatures, section: "", keywords: ["top picks", "because you watched", "personalised", "personalized", "recommendations", "privacy"]),
+        .init(title: "Personal Recommendations", page: .profileFeatures, section: "", keywords: ["top picks", "because you watched", "explore", "algorithm", "taste", "rows based on your taste", "personalised", "personalized", "recommendations", "privacy"]),
+        .init(title: "Minimum Rating for Picks", page: .profileFeatures, section: "", keywords: ["rating", "stars", "quality", "recommendations", "top picks", "explore"]),
         // Hidden Titles (the profile's)
         .init(title: "Hidden Titles", page: .hiddenTitles, section: "Not Interested", keywords: ["not interested", "hide", "unhide", "restore", "recommendations"]),
         // Privacy & Features
@@ -240,6 +243,22 @@ enum SettingsSearchIndex {
         #else
         return !e.phoneOnly && !e.tvOnly
         #endif
+    }
+
+    /// Where a docs path leads ("Catalog & Ratings › TMDB Token", as the docs
+    /// write it after "Settings ›"): the last part that names a row on this
+    /// device, preferring one on the path's page, or else the page itself.
+    /// Nil when none of it is a setting here.
+    static func resolve(path: String) -> (page: SettingsPage, row: Entry?)? {
+        let parts = path.split(separator: "›")
+            .map { folded($0.trimmingCharacters(in: .whitespaces)).trimmingCharacters(in: CharacterSet(charactersIn: "…")) }
+            .filter { !$0.isEmpty }
+        let page = parts.first.flatMap { first in SettingsPage.available.first { folded($0.title) == first } }
+        for part in parts.reversed() {
+            let rows = entries.filter { isAvailable($0) && folded($0.title) == part }
+            if let row = rows.first(where: { $0.page == page }) ?? rows.first { return (row.page, row) }
+        }
+        return page.map { ($0, nil) }
     }
 
     /// Entries matching every word of `query`, by title first, then by keyword.

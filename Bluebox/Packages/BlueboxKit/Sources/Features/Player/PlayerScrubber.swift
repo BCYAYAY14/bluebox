@@ -140,10 +140,13 @@ struct Scrubber: View {
                     thumbnails?.request(f)
                     onScrub(f)
                 }
-                .onEnded { v in
+                .onEnded { _ in
                     dragAnchor = nil
                     guard duration > 0 else { scrubFraction = nil; return }
-                    let f = scrubFraction ?? clamp(v.location.x / w)
+                    // Already committed (the drag's end seen first through `isDragging`):
+                    // the finger's spot isn't the thumb's after fine-scrubbing, so a
+                    // second commit from it would jump the film somewhere else.
+                    guard let f = scrubFraction else { return }
                     committed = f
                     scrubFraction = nil
                     onCommit(f)
@@ -190,6 +193,15 @@ struct Scrubber: View {
             .transaction { $0.animation = nil }
         }
         .frame(height: 32)
+        // Rebuilt mid-drag (the length arriving swaps the timeline's view): the
+        // gesture goes with it and never ends, which left `scrubFraction` set,
+        // hiding the play buttons and keeping the controls up for good.
+        .onDisappear {
+            guard let f = scrubFraction else { return }
+            dragAnchor = nil
+            scrubFraction = nil
+            onCommit(f)
+        }
         .onChange(of: scrubFraction != nil || hoverFraction != nil) { _, showing in onPreviewing?(showing) }
         #if os(iOS)
         .onChange(of: scrubFraction == nil) { _, released in if released { roll = PencilRoll() } }

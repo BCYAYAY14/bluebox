@@ -132,6 +132,8 @@ struct MoreResultsRetry: View {
 struct TitleGrid: View {
     @Environment(AppModel.self) private var app
     @Environment(\.isDownloaded) private var isDownloaded
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.displayScale) private var displayScale
     let results: PagedTitles
     let width: CGFloat
     var onOpen: (Title) -> Void = { _ in }
@@ -168,6 +170,12 @@ struct TitleGrid: View {
         .padding(.horizontal, inset)
         // One sweep across every skeleton card, not one per card.
         .shimmering(active: results.showsSkeleton)
+        // A chip's previous results stay, dimmed, until the new ones arrive;
+        // then the skeleton or the old posters fade into the new ones.
+        .opacity(results.isStale ? 0.4 : 1)
+        .animation(Motion.appear, value: results.isStale)
+        .animation(Motion.standard(reduceMotion), value: results.showsSkeleton)
+        .animation(Motion.standard(reduceMotion), value: results.items.map(\.key))
         .task(id: results.items.prefix(Self.prefetchCount).map(\.key)) { await prefetchPosters(cardWidth: cardWidth) }
         // The next page; a new query's progress shows in the header instead.
         if results.isLoading && !results.isStale && !results.items.isEmpty {
@@ -184,7 +192,8 @@ struct TitleGrid: View {
     /// are in memory by the time the lazy grid gets to them.
     private func prefetchPosters(cardWidth: CGFloat) async {
         let urls = results.items.prefix(Self.prefetchCount).compactMap { app.imageURL($0.poster, width: cardWidth) }
-        let pixels = Int(cardWidth * 2)
+        // The size PosterCard decodes at, so the prefetched image is the one it asks for.
+        let pixels = Int(cardWidth * displayScale)
         await withTaskGroup(of: Void.self) { group in
             for url in urls {
                 group.addTask { _ = try? await ImagePipeline.shared.image(for: url, maxPixelWidth: pixels) }
@@ -211,6 +220,17 @@ struct TitleGrid: View {
 /// and hands this view a query only once typing pauses, so a keystroke
 /// redraws the field and nothing else.
 struct SearchView: View {
+    /// A genre tile's narrowest width: wide enough for "Documentary" whole
+    /// (the TV's text is about twice the size).
+    #if os(tvOS)
+    static let genreTileWidth: CGFloat = 300
+    /// Between Top Searches and Browse by Genre, and a section's title and its
+    /// tiles: wider on the TV, where focused tiles lift into the gaps.
+    static let sectionGap: CGFloat = Spacing.rowGap, headerGap: CGFloat = Spacing.l, tileGap: CGFloat = Spacing.xl
+    #else
+    static let genreTileWidth: CGFloat = 150
+    static let sectionGap: CGFloat = Spacing.xl, headerGap: CGFloat = Spacing.s, tileGap: CGFloat = Spacing.s
+    #endif
     @Environment(AppModel.self) private var app
     @Environment(\.isDownloaded) private var isDownloaded
     @Environment(\.usesTopNav) private var usesTopNav
@@ -236,6 +256,14 @@ struct SearchView: View {
     /// My List and Continue Watching, matched as you type with no network.
     @State private var library: [Title] = []
     @State private var recents = RecentSearches()
+    /// The servers' and add-on catalogues' answers, for `sourceQuery` (one search for everything).
+    @State private var sourceHits: [[SearchHit]] = []
+    @State private var sourceQuery = ""
+    /// Where From ▾ can search: TMDB, servers and add-ons with a search.
+    @State private var searchSources: [SearchSource] = []
+    @State private var fromOpen = false
+    /// Where each result plays or is listed.
+    @State private var tags: [MediaKey: [SearchTag]] = [:]
 
     var body: some View {
         GeometryReader { geo in
@@ -254,13 +282,18 @@ struct SearchView: View {
                         }
                     }
                     if query.isEmpty {
+                        #if os(tvOS)
                         browse(width: geo.size.width)
+                        #else
+                        explore(width: geo.size.width)
+                        #endif
                     } else {
                         resultsBody(width: geo.size.width, inset: inset)
                     }
                 }
                 .padding(.vertical, Spacing.l)
                 .animation(Motion.standard(reduceMotion), value: query.isEmpty)
+                .animation(Motion.standard(reduceMotion), value: query.isEmpty ? nil : resultsPhase)
             }
             .scrollDismissesKeyboard(.immediately)
             .scrollIndicators(.hidden)
@@ -294,6 +327,10 @@ struct SearchView: View {
             query = SearchDebounce.trimmed(q)
         }
         .task(id: query) { await searchPeople(query) }
+        .task(id: "\(query)|\(filter.sources?.sorted() ?? [])|\(app.contentFilterRevision)|\(app.sourcesRevision)") {
+            await loadSourceHits(query)
+        }
+        .task(id: app.sourcesRevision) { searchSources = await app.searchSources() }
         .task(id: "\(app.catalogMode == .live)|\(app.contentFilterRevision)") { await loadBrowse() }
         .task(id: AvailabilityRequest(needed: filter.needsAvailability, downloads: app.completedDownloadKeys)) {
             guard filter.needsAvailability else { return }
@@ -341,16 +378,23 @@ struct SearchView: View {
         var people: [Person]
         var filter: SearchFilter
         var availability: SearchAvailability?
+        var sourceHits: [[SearchHit]]
     }
 
     private var sectionInputs: SectionInputs {
         let q = results.query ?? query
-        return SectionInputs(query: q, titles: results.items, people: peopleQuery == q ? people : [],
-                             filter: filter, availability: filter.needsAvailability ? availability : nil)
+        // From ▾ without TMDB: its titles and people stay out (they're still asked, for when it's back).
+        let tmdb = UnifiedSearch.asks(.tmdb, chosen: filter.sources)
+        return SectionInputs(query: q, titles: tmdb ? results.items : [], people: tmdb && peopleQuery == q ? people : [],
+                             filter: filter, availability: filter.needsAvailability ? availability : nil,
+                             sourceHits: sourceQuery == q ? sourceHits : [])
     }
 
     private func rebuildSections(_ inputs: SectionInputs) {
-        sections = inputs.filter.sections(query: inputs.query, titles: inputs.titles, people: inputs.people,
+        // TMDB's results first, then what only a server or catalogue has; each title once.
+        let merged = UnifiedSearch.merge([inputs.titles.map { SearchHit(title: $0, source: .tmdb, plays: false) }] + inputs.sourceHits)
+        tags = Dictionary(merged.map { ($0.id, $0.tags) }, uniquingKeysWith: { a, _ in a })
+        sections = inputs.filter.sections(query: inputs.query, titles: merged.map(\.title), people: inputs.people,
                                           availability: inputs.availability ?? SearchAvailability())
         // A recent search typed before its results came in gets their picture now.
         guard recents.items.contains(where: { $0.artwork == nil && $0.query.caseInsensitiveCompare(inputs.query) == .orderedSame })
@@ -372,11 +416,24 @@ struct SearchView: View {
         filter.needsAvailability && (availability == nil || (cloudPending && sections.isEmpty))
     }
 
+    /// Which of the results' states is showing, so moving between them
+    /// (skeleton, results, no results, an error) cross-fades instead of cutting.
+    private enum ResultsPhase: Hashable { case failed, noResults, loading, filteredOut, results }
+
+    private var resultsPhase: ResultsPhase {
+        let peopleHits = peopleQuery == query ? people : []
+        if results.error != nil { return .failed }
+        if results.isEmptyResult && results.query == query && peopleHits.isEmpty && !peopleLoading && sections.isEmpty { return .noResults }
+        if results.showsSkeleton || (results.items.isEmpty && results.query != query) || availabilityLoading { return .loading }
+        if sections.isEmpty && !peopleLoading { return .filteredOut }
+        return .results
+    }
+
     @ViewBuilder private func resultsBody(width: CGFloat, inset: CGFloat) -> some View {
         let matches = libraryMatches
-        let peopleHits = peopleQuery == query ? people : []
+        let phase = resultsPhase
         if !matches.isEmpty { librarySection(matches, inset: inset) }
-        if let error = results.error {
+        if phase == .failed, let error = results.error {
             if app.settings.isOffline || UserFacingError.isOffline(error) {
                 OfflineMessage(reason: "Search needs the internet.") { Task { await search(query) } }
             } else {
@@ -385,18 +442,18 @@ struct SearchView: View {
                     Task { await search(query) }
                 }
             }
-        } else if results.isEmptyResult && results.query == query && peopleHits.isEmpty && !peopleLoading {
+        } else if phase == .noResults {
             if matches.isEmpty {
                 StateMessage(systemImage: "film.stack", title: "No results for “\(query)”",
                              message: "Check the spelling, or try a different title, year or person.")
                 // Something to tap instead of a dead end.
                 if !topSearches.isEmpty { topSearchesSection(inset: inset) }
             }
-        } else if results.showsSkeleton || (results.items.isEmpty && results.query != query) || availabilityLoading {
+        } else if phase == .loading {
             // The sections' own shape straight away, so nothing jumps when they fill in.
             SearchResultsSkeleton(width: width, showsTitles: filter.includesTitles,
                                   showsPeople: filter.includesPeople && app.hasPersonPages)
-        } else if sections.isEmpty && !peopleLoading {
+        } else if phase == .filteredOut {
             VStack(spacing: Spacing.m) {
                 StateMessage(systemImage: "line.3.horizontal.decrease.circle", title: "Nothing matches these filters",
                              message: filter.needsAvailability ? Self.availabilityNote : nil,
@@ -408,7 +465,7 @@ struct SearchView: View {
             }
         } else {
             // Top result, people, films, TV shows (the Apple TV app's layout).
-            SearchResultsSections(sections: sections, results: results, width: width,
+            SearchResultsSections(sections: sections, results: results, searchTags: tags, width: width,
                                   peopleLoading: peopleLoading && !results.isStale) { remember(query) }
                 // The last query's results stay, dimmed, until the new ones arrive: no blank flash.
                 .opacity(results.isStale ? 0.4 : 1)
@@ -430,7 +487,7 @@ struct SearchView: View {
             if filter.isNarrowed {
                 FilterChip("Clear", systemImage: "xmark", selected: false) { set { $0 = SearchFilter() } }
                     .accessibilityLabel("Clear Filters")
-                    .transition(.scale(scale: 0.8).combined(with: .opacity))
+                    .transition(Motion.pop(reduceMotion, scale: 0.8))
                 ChipDivider()
             }
             ForEach(SearchFilter.Scope.allCases.filter { $0 != .people || app.hasPersonPages }, id: \.self) { scope in
@@ -441,14 +498,44 @@ struct SearchView: View {
                 .accessibilityHint("Only what's downloaded, in your debrid cloud, or found cached")
             FilterChip("4K", selected: filter.uhd) { set { $0.uhd.toggle() } }
             ChipDivider()
-            ForEach(SearchFilter.decades + [SearchFilter.earlier], id: \.self) { d in
-                FilterChip(SearchFilter.decadeTitle(d), selected: filter.decade == d) {
-                    set { $0.decade = $0.decade == d ? nil : d }
-                }
+            // One search for everything: where to look, then the chips Explore shares.
+            if searchSources.count > 1 {
+                FilterChip(fromTitle, selected: filter.sources != nil, opensMenu: true) { fromOpen = true }
+                    .blueboxMenu(isPresented: $fromOpen, title: "From") {
+                        BlueboxMenuButton("Everywhere", checked: filter.sources == nil) { set { $0.sources = nil } }
+                        BlueboxMenuDivider()
+                        for source in searchSources {
+                            BlueboxMenuButton(source.name, subtitle: sourceKindTitle(source),
+                                              checked: UnifiedSearch.asks(source, chosen: filter.sources)) { toggle(source) }
+                        }
+                    }
             }
+            DiscoverFilterChips(filter: $filter, genres: genres, showsLengthAndLanguage: false)
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Filters")
+    }
+
+    private var fromTitle: String {
+        guard let chosen = filter.sources else { return "From" }
+        let names = searchSources.filter { chosen.contains($0.id) }.map(\.name)
+        return names.count == 1 ? names[0] : "From"
+    }
+
+    private func sourceKindTitle(_ s: SearchSource) -> String {
+        switch s.kind {
+        case .catalogue: "Catalogue"
+        case .server: "Your library"
+        case .addon: "Add-on"
+        }
+    }
+
+    /// Turns one source on or off; the last one stays on.
+    private func toggle(_ source: SearchSource) {
+        var chosen = filter.sources ?? Set(searchSources.map(\.id))
+        if chosen.contains(source.id) { chosen.remove(source.id) } else { chosen.insert(source.id) }
+        guard !chosen.isEmpty else { return }
+        set { $0.sources = chosen.isSuperset(of: searchSources.map(\.id)) ? nil : chosen }
     }
 
     private func set(_ change: (inout SearchFilter) -> Void) {
@@ -482,6 +569,20 @@ struct SearchView: View {
         }
         guard !Task.isCancelled else { return }
         await results.load(q, fetch: fetch)
+    }
+
+    /// What your servers and add-on catalogues have for the words typed.
+    private func loadSourceHits(_ q: String) async {
+        guard !q.isEmpty, !app.settings.isOffline else { sourceHits = []; sourceQuery = q; return }
+        // Servers' hits show as soon as they're in; add-on catalogues' join them after.
+        let hits = await app.sourceHits(q, chosen: filter.sources) { servers in
+            guard !Task.isCancelled else { return }
+            sourceHits = servers
+            sourceQuery = q
+        }
+        guard !Task.isCancelled else { return }
+        sourceHits = hits
+        sourceQuery = q
     }
 
     /// People for Search's People row (TMDB only: without it there are no person pages).
@@ -580,9 +681,9 @@ struct SearchView: View {
     }
 
     private func topSearchesSection(inset: CGFloat) -> some View {
-        VStack(alignment: .leading, spacing: Spacing.s) {
+        VStack(alignment: .leading, spacing: SearchView.headerGap) {
             Text("Top Searches").font(Typography.rowTitle).accessibilityAddTraits(.isHeader)
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 320), spacing: Spacing.l)], spacing: Spacing.s) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: TopSearchRow.column), spacing: TopSearchRow.gap)], spacing: TopSearchRow.rowGap) {
                 ForEach(topSearches) { t in TopSearchRow(title: t) }
             }
         }
@@ -627,13 +728,34 @@ struct SearchView: View {
         }
     }
 
-    // MARK: Browse (empty query)
+    // MARK: Explore (empty query)
+
+    /// Before you type (design/mockups-explore-2026-12-11.html, question 1 A):
+    /// recent searches, then Explore's chips, moods and rows.
+    @ViewBuilder private func explore(width: CGFloat) -> some View {
+        let inset = Spacing.pageInset(for: width)
+        VStack(alignment: .leading, spacing: Self.sectionGap) {
+            if app.settings.isOffline {
+                OfflineMessage(reason: "Search needs the internet.") { Task { await loadBrowse() } }
+            }
+            if !recents.isEmpty {
+                RecentSearchesList(recents: recents.items, onPick: { query = $0.query; remember($0.query) },
+                                   onRemove: { forget($0.query) }, onClear: forgetAll)
+                    .padding(.horizontal, inset)
+            }
+            if !app.settings.isOffline {
+                ExploreContent(filter: $filter, width: width)
+            }
+        }
+    }
+
+    // MARK: Browse (empty query, Apple TV)
 
     @ViewBuilder private func browse(width: CGFloat) -> some View {
         let inset = Spacing.pageInset(for: width)
         let phase = LoadPhase.resolve(hasContent: !topSearches.isEmpty || !genres.isEmpty, isLoading: browseLoading,
                                       failed: browseFailed, isOffline: app.settings.isOffline)
-        VStack(alignment: .leading, spacing: Spacing.xl) {
+        VStack(alignment: .leading, spacing: Self.sectionGap) {
             // Offline, Search can't do anything but your recent searches: say
             // so, and point to what still plays.
             if app.settings.isOffline {
@@ -671,9 +793,9 @@ struct SearchView: View {
             }
 
             if !genres.isEmpty && !app.settings.isOffline {
-                VStack(alignment: .leading, spacing: Spacing.s) {
+                VStack(alignment: .leading, spacing: Self.headerGap) {
                     Text("Browse by Genre").font(Typography.rowTitle).accessibilityAddTraits(.isHeader)
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: Spacing.s)], spacing: Spacing.s) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: Self.genreTileWidth), spacing: Self.tileGap)], spacing: Self.tileGap) {
                         ForEach(genres) { g in
                             // Neutral tiles: blue is for state and the one accent, not decoration.
                             NavigationLink(value: Route.genre(g, .movie)) {
@@ -703,12 +825,22 @@ private struct TopSearchRow: View {
     let title: Title
     @State private var hovering = false
 
+    #if os(tvOS)
+    // Three across, so names like "Agent 327: Operation Barbershop" fit and
+    // a focused row has room to lift.
+    static let column: CGFloat = 500, gap: CGFloat = Spacing.xxxl, rowGap: CGFloat = Spacing.xl
+    private let thumb = CGSize(width: 200, height: 112)
+    #else
+    static let column: CGFloat = 320, gap: CGFloat = Spacing.l, rowGap: CGFloat = Spacing.s
+    private let thumb = CGSize(width: 132, height: 74)
+    #endif
+
     var body: some View {
         NavigationLink(value: Route.title(title)) {
             HStack(spacing: Spacing.m) {
                 ArtworkView(url: app.imageURL(title.backdrop ?? title.poster, width: 150), fallbackTitle: title.name,
                             kind: .backdrop, pixelWidth: 300, showsFallbackTitle: false)
-                    .frame(width: 132, height: 74)
+                    .frame(width: thumb.width, height: thumb.height)
                     .clipShape(RoundedRectangle(cornerRadius: Radius.thumbnail, style: .continuous))
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title.name).font(.subheadline.weight(.semibold)).lineLimit(2)
@@ -745,7 +877,7 @@ struct GenreView: View {
                 VStack(spacing: Spacing.l) {
                     PageTitle(title: genre.name, inset: Spacing.pageInset(for: geo.size.width))
                         .frame(maxWidth: .infinity, alignment: .leading)
-                    HStack(spacing: Spacing.s) {
+                    HStack(spacing: Spacing.chipGap) {
                         CategoryChip("Movies", selected: kind == .movie) { kind = .movie }
                         CategoryChip("Series", selected: kind == .series) { kind = .series }
                     }
@@ -777,7 +909,8 @@ struct GenreView: View {
 
     private func reload() async {
         let m = app.metadata, g = genre, k = kind
-        await results.reset { try await m.discover(genre: g, kind: k, page: $0) }
+        // Load, not reset: Movies ↔ Series keeps the last grid, dimmed, until the new one arrives.
+        await results.load("\(k)") { try await m.discover(genre: g, kind: k, page: $0) }
     }
 }
 

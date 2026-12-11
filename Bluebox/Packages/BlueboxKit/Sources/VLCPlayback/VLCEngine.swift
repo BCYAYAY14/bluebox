@@ -124,7 +124,11 @@ public final class VLCEngine: PlaybackEngine {
     private var heldForStartSeek = false
     private var ended = false
     /// Position published right after a seek, until VLC's clock catches up.
-    private var heldPosition: (time: TimeInterval, until: ContinuousClock.Instant)?
+    /// `from` is where VLC's clock stood when the seek was asked for: while
+    /// it still reads about that, VLC hasn't moved yet (a torrent or a slow
+    /// server can take several seconds), so the target stays up for up to
+    /// `until`; once it reads anything else it has landed and is believed.
+    private var heldPosition: (time: TimeInterval, from: TimeInterval, until: ContinuousClock.Instant)?
     private var lastScrub: ContinuousClock.Instant?
     private var scrubPending: TimeInterval?
     private var scrubFlush: Task<Void, Never>?
@@ -389,7 +393,8 @@ public final class VLCEngine: PlaybackEngine {
     /// make the timeline jump back and forth. Hold the target briefly instead.
     private func holdPosition(at target: TimeInterval) {
         snapshot.position = target
-        heldPosition = (target, ContinuousClock.now + .milliseconds(1500))
+        let from = Self.seconds(player.currentTime)
+        heldPosition = (target, from, ContinuousClock.now + .seconds(12))
         // The lines at the new point now, not at the next tick; and the tick back
         // to its quick pace while VLC settles there.
         updateOverlayText()
@@ -912,7 +917,10 @@ public final class VLCEngine: PlaybackEngine {
             if let pendingSeek {
                 snapshot.position = pendingSeek
             } else if let held = heldPosition {
-                if ContinuousClock.now < held.until, abs(t - held.time) > 1.5 {
+                // Still at (or reporting) the old spot: VLC hasn't got there yet. Showing
+                // that would throw the timeline back to before the seek.
+                let notThereYet = abs(t - held.time) > 1.5 && (held.from - 1...held.from + 3).contains(t)
+                if ContinuousClock.now < held.until, notThereYet {
                     snapshot.position = held.time
                 } else {
                     heldPosition = nil

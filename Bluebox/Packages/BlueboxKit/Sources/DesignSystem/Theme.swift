@@ -178,10 +178,21 @@ public enum Spacing {
     public static let xxl: CGFloat = 32
     public static let xxxl: CGFloat = 48
 
+    #if os(tvOS)
+    // Seen from across a room, and a focused card lifts 8% into its neighbours'
+    // space: the TV's rows need the wider gaps of the system's own apps.
+    public static let cardGap: CGFloat = 40
+    public static let rowGap: CGFloat = 64
+    /// Between chips in a row.
+    public static let chipGap: CGFloat = 20
+    #else
     /// Gap between cards in a row (Netflix keeps these tight).
     public static let cardGap: CGFloat = 8
     /// Vertical gap between Home rows.
     public static let rowGap: CGFloat = 28
+    /// Between chips in a row.
+    public static let chipGap: CGFloat = s
+    #endif
 
     /// Horizontal page inset that scales with the container width.
     public static func pageInset(for width: CGFloat) -> CGFloat {
@@ -271,12 +282,17 @@ public struct CardMetrics: Sendable {
     public var topTenWidth: CGFloat { posterWidth * 1.55 }
 
     public init(containerWidth w: CGFloat) {
+        #if os(tvOS)
+        // Every TV is 1920 points wide: six posters across the Library, as in the TV app.
+        posterWidth = 230; landscapeWidth = 400
+        #else
         switch w {
         case ..<500: posterWidth = 108; landscapeWidth = 232
         case ..<900: posterWidth = 136; landscapeWidth = 272
         case ..<1400: posterWidth = 156; landscapeWidth = 310
         default: posterWidth = 180; landscapeWidth = 350
         }
+        #endif
     }
 }
 

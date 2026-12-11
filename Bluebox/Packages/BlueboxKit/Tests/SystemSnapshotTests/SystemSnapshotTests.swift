@@ -11,6 +11,7 @@ struct SystemLinkTests {
             .play(key: "imdb:movie:tt0133093"),
             .myList,
             .search("heist & co"),
+            .settings(path: "Catalog & Ratings › TMDB Token"),
         ]
         for link in links { #expect(SystemLink(url: link.url) == link) }
     }
@@ -28,6 +29,15 @@ struct SystemLinkTests {
         #expect(SystemLink(url: URL(string: "bluebox://play?key=local:abc123")!) == nil)
         #expect(SystemLink(url: URL(string: "bluebox://title?key=tmdb:\(String(repeating: "9", count: 200))")!) == nil)
         #expect(SystemLink(url: URL(string: "bluebox://title?key=tmdb:tv:1&episode=url:x")!) == .title(key: "tmdb:tv:1", episode: nil))
+    }
+
+    /// The docs' Open in Bluebox: the path as the page writes it, kept short.
+    @Test func settingsLinksFromTheDocs() {
+        #expect(SystemLink(url: URL(string: "bluebox://settings?path=Catalog%20%26%20Ratings%20%E2%80%BA%20TMDB%20Token")!)
+                == .settings(path: "Catalog & Ratings › TMDB Token"))
+        #expect(SystemLink(url: URL(string: "bluebox://settings")!) == .settings(path: ""))
+        let long = String(repeating: "a", count: 500)
+        #expect(SystemLink(url: URL(string: "bluebox://settings?path=\(long)")!) == .settings(path: String(long.prefix(200))))
     }
 }
 

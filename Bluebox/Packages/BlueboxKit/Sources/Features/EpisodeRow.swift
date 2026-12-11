@@ -63,6 +63,43 @@ struct EpisodeRow: View {
     private var large: Bool { thumbnailWidth >= 160 }
 
     var body: some View {
+        #if os(tvOS)
+        tvStill
+        #else
+        listRow
+        #endif
+    }
+
+    #if os(tvOS)
+    /// Apple TV: the still with its title under it, one of a sideways row under
+    /// the title page's picture (the Apple TV decision page, 2A). The episode
+    /// Play would start is outlined; hold for the same menu as a row.
+    private var tvStill: some View {
+        let available = isPlayable || isChecking || download?.state == .completed
+        return Button { actions.play() } label: {
+            VStack(alignment: .leading, spacing: Spacing.m) {
+                thumbnail
+                    .overlay {
+                        if isNext {
+                            RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
+                                .strokeBorder(Palette.brandBright, lineWidth: 4)
+                        }
+                    }
+                titleBlock
+            }
+            .frame(width: thumbnailWidth, alignment: .leading)
+        }
+        .buttonStyle(EpisodeStillButtonStyle())
+        .disabled(!available)
+        .opacity(available ? 1 : 0.55)
+        .accessibilityLabel(accessibilityLabel)
+        .accessibilityHint(available ? "Plays the episode" : "Not available in your sources")
+        .accessibilityIdentifier("episode.\(episode.seasonNumber).\(episode.number)")
+        .blueboxContextMenu("\(episode.number). \(episode.name)", gate: gate) { menu }
+    }
+    #endif
+
+    private var listRow: some View {
         Button {
             guard !gate.consumeHold() else { return }
             actions.play()
@@ -161,9 +198,13 @@ struct EpisodeRow: View {
                 .multilineTextAlignment(.leading)
             HStack(spacing: 4) {
                 if let r = episode.runtimeMinutes { Text(Formatters.runtime(minutes: r)) }
-                if isNext, let p = progress, !p.isCompleted, p.position > 0, let left = p.remaining {
+                // Time left to watch. Not while it downloads: beside the download's
+                // ring, "25m left" could be either; once it's in, it says which.
+                if isNext, let p = progress, !p.isCompleted, p.position > 0, let left = p.remaining,
+                   download == nil || download?.state == .completed {
                     if episode.runtimeMinutes != nil { Text("·") }
-                    Text(Formatters.remaining(left)).foregroundStyle(Palette.brandBright).fontWeight(.bold)
+                    Text(verbatim: Formatters.remaining(left) + (download == nil ? "" : " to watch"))
+                        .foregroundStyle(Palette.brandBright).fontWeight(.bold)
                 }
             }
             .font(large ? .subheadline : .caption)
@@ -252,6 +293,16 @@ struct EpisodeRow: View {
         if guarded { parts.append("Picture and synopsis hidden to avoid spoilers") }
         if download?.state == .completed { parts.append("Downloaded") }
         return parts.joined(separator: ", ")
+    }
+}
+
+/// Apple TV's episode still: lifts on focus, like a poster.
+private struct EpisodeStillButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .opacity(configuration.isPressed ? 0.8 : 1)
+            .animation(Motion.press, value: configuration.isPressed)
+            .tvFocus(.lift)
     }
 }
 

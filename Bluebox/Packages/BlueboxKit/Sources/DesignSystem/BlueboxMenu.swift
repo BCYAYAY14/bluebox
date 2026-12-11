@@ -330,27 +330,38 @@ private struct BlueboxMenuHost: ViewModifier {
 
     func body(content: Content) -> some View {
         content
+            #if os(tvOS)
+            // Focus can't be held by an app on the TV, only kept from leaving:
+            // with the page switched off, it stays in the open menu.
+            .disabled(presenter.active != nil)
+            #endif
             .environment(\.blueboxMenuPresenter, presenter)
             .overlay {
-                GeometryReader { proxy in
-                    let origin = proxy.frame(in: .global).origin
-                    ZStack {
-                        if let active = presenter.active {
-                            // Clicks outside close the menu (and, like a system menu, go no further).
-                            Color.black.opacity(0.001)
-                                .contentShape(Rectangle())
-                                .onTapGesture { close() }
-                                .accessibilityHidden(true)
-                            MenuPlacement(anchor: active.anchor.offsetBy(dx: -origin.x, dy: -origin.y)) {
-                                BlueboxMenuPanel(title: active.title, entries: active.content(), dismiss: close)
-                                    .id(active.id)
-                                    .transition(transition(for: active, in: proxy.size.height, originY: origin.y))
+                // The outer reader keeps to the safe area, the inner one fills the
+                // window: menus are placed in the first, and the click-catcher covers the second.
+                GeometryReader { safe in
+                    let safeFrame = safe.frame(in: .global)
+                    GeometryReader { proxy in
+                        let origin = proxy.frame(in: .global).origin
+                        ZStack {
+                            if let active = presenter.active {
+                                // Clicks outside close the menu (and, like a system menu, go no further).
+                                Color.black.opacity(0.001)
+                                    .contentShape(Rectangle())
+                                    .onTapGesture { close() }
+                                    .accessibilityHidden(true)
+                                MenuPlacement(anchor: active.anchor.offsetBy(dx: -origin.x, dy: -origin.y),
+                                              area: safeFrame.offsetBy(dx: -origin.x, dy: -origin.y)) {
+                                    BlueboxMenuPanel(title: active.title, entries: active.content(), dismiss: close)
+                                        .id(active.id)
+                                        .transition(transition(for: active, in: safeFrame))
+                                }
                             }
                         }
+                        .animation(Motion.popover(reduceMotion), value: presenter.active?.id)
                     }
-                    .animation(Motion.popover(reduceMotion), value: presenter.active?.id)
+                    .ignoresSafeArea()
                 }
-                .ignoresSafeArea()
             }
             #if os(iOS)
             .sensoryFeedback(.impact(weight: .light, intensity: 0.6), trigger: presenter.active?.id) { _, new in new != nil }
@@ -359,21 +370,22 @@ private struct BlueboxMenuHost: ViewModifier {
 
     private func close() { presenter.dismiss() }
 
-    private func transition(for a: BlueboxMenuPresenter.Active, in height: CGFloat, originY: CGFloat) -> AnyTransition {
+    private func transition(for a: BlueboxMenuPresenter.Active, in area: CGRect) -> AnyTransition {
         if reduceMotion { return .opacity }
-        let opensUp = a.anchor.midY - originY > height * 0.6
+        // Grows from the side it opens on; placement only opens up with more room above.
+        let room = BlueboxMenuPlacement.room(anchor: a.anchor, in: area)
+        let opensUp = room.above > room.below && a.anchor.midY - area.minY > area.height * 0.6
         return .asymmetric(insertion: .scale(scale: 0.94, anchor: opensUp ? .bottom : .top).combined(with: .opacity),
                            removal: .opacity)
     }
 }
 
-/// Places the panel under its anchor (or above, if there's more room there),
-/// aligned to the anchor's leading edge, or trailing edge on the right half,
-/// and kept inside the window.
+/// Places the panel with `BlueboxMenuPlacement` inside `area`, the host's
+/// safe area (clear of the status bar, notch, home indicator, a Mac window's
+/// title bar and the keyboard), measured in the host's own coordinates.
 private struct MenuPlacement: Layout {
     let anchor: CGRect
-    let margin: CGFloat = 8
-    let gap: CGFloat = 6
+    let area: CGRect
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         proposal.replacingUnspecifiedDimensions()
@@ -381,17 +393,80 @@ private struct MenuPlacement: Layout {
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         guard let panel = subviews.first else { return }
-        let below = bounds.maxY - anchor.maxY - gap - margin
-        let above = anchor.minY - bounds.minY - gap - margin
-        let natural = panel.sizeThatFits(.init(width: nil, height: max(below, above)))
-        let opensUp = natural.height > below && above > below
-        let height = min(natural.height, opensUp ? above : below)
-        let width = min(natural.width, bounds.width - margin * 2)
-        let size = panel.sizeThatFits(.init(width: width, height: height))
-        var x = anchor.midX > bounds.midX ? anchor.maxX - size.width : anchor.minX
-        x = min(max(x, bounds.minX + margin), bounds.maxX - margin - size.width)
-        let y = opensUp ? anchor.minY - gap - size.height : anchor.maxY + gap
-        panel.place(at: CGPoint(x: x, y: y), proposal: .init(size))
+        let area = self.area.offsetBy(dx: bounds.minX, dy: bounds.minY).intersection(bounds)
+        let usable = area.isNull || area.isEmpty ? bounds : area
+        let anchor = self.anchor.offsetBy(dx: bounds.minX, dy: bounds.minY)
+        let room = BlueboxMenuPlacement.room(anchor: anchor, in: usable)
+        let natural = panel.sizeThatFits(.init(width: nil, height: max(room.below, room.above, 0)))
+        var frame = BlueboxMenuPlacement.frame(anchor: anchor, natural: natural, in: usable)
+        // Asked again at the size it will get, in case it's shorter than offered (a scrolling list).
+        let size = panel.sizeThatFits(.init(frame.size))
+        frame.size.height = min(size.height, frame.height)
+        panel.place(at: frame.origin, proposal: .init(frame.size))
+    }
+}
+
+/// Where a menu goes, worked out without any views so it can be tested.
+///
+/// Under its anchor, or above when it doesn't fit below and there's more room
+/// above; lined up with the anchor's leading edge, or its trailing edge on
+/// the right half; and always wholly inside `area`, however close the anchor
+/// is to an edge or even if it has scrolled out of sight. When neither side
+/// has room for a useful list (an anchor as tall as the screen), it sits over
+/// the anchor instead.
+enum BlueboxMenuPlacement {
+    #if os(tvOS)
+    static let margin: CGFloat = 80  // clear of the TV's overscan
+    static let gap: CGFloat = 20
+    #else
+    static let margin: CGFloat = 8
+    static let gap: CGFloat = 6
+    #endif
+    /// The least room worth opening into: below this it covers the anchor.
+    static let minimumRoom: CGFloat = 120
+
+    /// Space for the menu below and above the anchor, once both are held inside `area`.
+    static func room(anchor: CGRect, in area: CGRect,
+                     margin: CGFloat = margin, gap: CGFloat = gap) -> (below: CGFloat, above: CGFloat) {
+        let inner = area.insetBy(dx: margin, dy: margin)
+        let a = held(anchor, in: inner)
+        return (inner.maxY - a.maxY - gap, a.minY - gap - inner.minY)
+    }
+
+    /// The menu's frame: `natural` is the size it would like, which this may shrink to fit.
+    static func frame(anchor: CGRect, natural: CGSize, in area: CGRect,
+                      margin: CGFloat = margin, gap: CGFloat = gap) -> CGRect {
+        let inner = area.insetBy(dx: min(margin, area.width / 2), dy: min(margin, area.height / 2))
+        let a = held(anchor, in: inner)
+        let (below, above) = room(anchor: anchor, in: area, margin: margin, gap: gap)
+        let width = max(0, min(natural.width, inner.width))
+        let wanted = max(0, min(natural.height, inner.height))
+
+        var y: CGFloat
+        var height: CGFloat
+        if wanted <= below || (below >= above && below >= min(wanted, minimumRoom)) {
+            height = min(wanted, below)
+            y = a.maxY + gap
+        } else if above >= min(wanted, minimumRoom) {
+            height = min(wanted, above)
+            y = a.minY - gap - height
+        } else {
+            height = wanted
+            y = a.maxY + gap
+        }
+        y = min(max(y, inner.minY), inner.maxY - height)
+
+        var x = anchor.midX > area.midX ? anchor.maxX - width : anchor.minX
+        x = min(max(x, inner.minX), inner.maxX - width)
+        return CGRect(x: x, y: y, width: width, height: height)
+    }
+
+    /// The anchor pulled inside `inner`, so one that's scrolled partly or wholly
+    /// out of sight still has its menu open from the nearest edge.
+    private static func held(_ anchor: CGRect, in inner: CGRect) -> CGRect {
+        let minY = min(max(anchor.minY, inner.minY), inner.maxY)
+        let maxY = min(max(anchor.maxY, inner.minY), inner.maxY)
+        return CGRect(x: anchor.minX, y: minY, width: anchor.width, height: maxY - minY)
     }
 }
 
@@ -410,10 +485,24 @@ struct BlueboxMenuPanel: View {
         nonmutating set { driver.highlighted = newValue }
     }
     @FocusState private var focused: Bool
+    #if os(tvOS)
+    /// The focused row: the remote moves focus itself, starting on the first.
+    @FocusState private var tvRow: Int?
+    #endif
     @Environment(\.colorSchemeContrast) private var contrast
 
+    #if os(tvOS)
+    // Read from the sofa: wide enough for a row's second line, with room round the focused row.
+    static let radius: CGFloat = 32
+    static let inset: CGFloat = 16
+    static let minWidth: CGFloat = 560, maxWidth: CGFloat = 820
+    #else
     static let radius: CGFloat = 12
     static let inset: CGFloat = 6
+    static let minWidth: CGFloat = 220, maxWidth: CGFloat = 340
+    #endif
+    /// Headers, notes and the title line up with the rows' text.
+    static let textInset: CGFloat = MenuRow.padding
 
     var body: some View {
         let rows = layout
@@ -421,15 +510,28 @@ struct BlueboxMenuPanel: View {
             list(rows)
             ScrollView { list(rows) }.scrollIndicators(.automatic)
         }
-        .frame(minWidth: 220, maxWidth: 340)
-        .fixedSize(horizontal: true, vertical: false)
+        .frame(minWidth: Self.minWidth, maxWidth: Self.maxWidth)
+        // In the host the placement offers its natural width, or less on a
+        // narrow screen (the rows' text truncates); a popover sizes to fit.
+        .fixedSize(horizontal: inPopover, vertical: false)
         .background { if !inPopover { surface } }
         .environment(\.colorScheme, .dark)
+        #if os(tvOS)
+        .focusSection()
+        .defaultFocus($tvRow, selectable.first)
+        .onExitCommand { dismiss() }
+        #else
         .focusable()
         .focused($focused)
         .focusEffectDisabled()
+        #endif
         .onAppear {
             focused = true
+            #if os(tvOS)
+            // The button that opened it keeps focus even once switched off:
+            // ask for the first row (after this frame, once the rows can take it).
+            Task { @MainActor in tvRow = selectable.first }
+            #endif
             driver.title = title
             driver.entries = entries
             driver.activateItem = { item in activate(item) }
@@ -534,6 +636,9 @@ struct BlueboxMenuPanel: View {
                             leadingColumn: showsLeadingColumn, checkColumn: showsCheckColumn) {
                         activate(item)
                     }
+                    #if os(tvOS)
+                    .focused($tvRow, equals: index)
+                    #endif
                     .onHover { inside in
                         if inside, !item.isDisabled { highlighted = index } else if highlighted == index { highlighted = nil }
                     }
@@ -543,7 +648,7 @@ struct BlueboxMenuPanel: View {
                         .foregroundStyle(Palette.textTertiary)
                         .textCase(.uppercase)
                         .tracking(0.6)
-                        .padding(.horizontal, 10)
+                        .padding(.horizontal, Self.textInset)
                         .padding(.top, 6).padding(.bottom, 4)
                         .accessibilityAddTraits(.isHeader)
                 case .separator:
@@ -554,7 +659,7 @@ struct BlueboxMenuPanel: View {
                     Text(text)
                         .font(Self.noteFont)
                         .foregroundStyle(Palette.textTertiary)
-                        .padding(.horizontal, 10).padding(.vertical, 5)
+                        .padding(.horizontal, Self.textInset).padding(.vertical, 5)
                         .fixedSize(horizontal: false, vertical: true)
                 case .title(let title, let subtitle):
                     VStack(alignment: .leading, spacing: 2) {
@@ -563,7 +668,7 @@ struct BlueboxMenuPanel: View {
                             Text(subtitle).font(Self.noteFont).foregroundStyle(Palette.textTertiary).lineLimit(1)
                         }
                     }
-                    .padding(.horizontal, 10).padding(.top, 4).padding(.bottom, 2)
+                    .padding(.horizontal, Self.textInset).padding(.top, 4).padding(.bottom, 2)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityElement(children: .combine)
                     .accessibilityAddTraits(.isHeader)
@@ -577,7 +682,10 @@ struct BlueboxMenuPanel: View {
         .padding(Self.inset)
     }
 
-    #if os(macOS)
+    #if os(tvOS)
+    static let headerFont = Font.caption.weight(.semibold)
+    static let noteFont = Font.caption
+    #elseif os(macOS)
     static let headerFont = Font.caption2.weight(.semibold)
     static let noteFont = Font.caption
     #else
@@ -712,24 +820,35 @@ private struct MenuRow: View {
     let checkColumn: Bool
     let action: () -> Void
 
-    #if os(macOS)
+    #if os(tvOS)
+    private let minHeight: CGFloat = 80
+    private let font = Font.body.weight(.medium)
+    private let iconWidth: CGFloat = 44
+    static let padding: CGFloat = 26
+    private let subtitleLines = 2
+    #elseif os(macOS)
     private let minHeight: CGFloat = 28
     private let font = Font.body.weight(.medium)
     private let iconWidth: CGFloat = 18
+    static let padding: CGFloat = 10
+    private let subtitleLines = 2
     #else
     private let minHeight: CGFloat = 44
     private let font = Font.body
     private let iconWidth: CGFloat = 24
+    static let padding: CGFloat = 10
+    private let subtitleLines = 2
     #endif
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 10) {
+            HStack(spacing: Self.padding) {
                 if leadingColumn { leading.frame(width: iconWidth) }
                 VStack(alignment: .leading, spacing: 1) {
                     Text(ui: item.title).font(font).lineLimit(1)
                     if let subtitle = item.subtitle {
-                        Text(subtitle).font(.caption).foregroundStyle(Palette.textTertiary).lineLimit(1)
+                        Text(subtitle).font(.caption).foregroundStyle(dim(Palette.textTertiary)).lineLimit(subtitleLines)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 Spacer(minLength: Spacing.l)
@@ -745,9 +864,9 @@ private struct MenuRow: View {
                         .accessibilityHidden(true)
                 }
             }
-            .foregroundStyle(item.isDestructive ? Palette.destructive : Palette.textPrimary)
-            .padding(.horizontal, 10)
-            .padding(.vertical, item.subtitle == nil ? 2 : 5)
+            .foregroundStyle(item.isDestructive ? AnyShapeStyle(Palette.destructive) : text)
+            .padding(.horizontal, Self.padding)
+            .padding(.vertical, item.subtitle == nil ? 2 : Self.padding / 2)
             .frame(minHeight: minHeight)
             .contentShape(RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
         }
@@ -760,13 +879,23 @@ private struct MenuRow: View {
         #endif
     }
 
+    // On the TV the focused row turns its words dark (`TVMenuRowFocus`), so
+    // they take their colour from there rather than a fixed white.
+    #if os(tvOS)
+    private var text: AnyShapeStyle { AnyShapeStyle(.primary) }
+    private func dim(_ color: Color) -> AnyShapeStyle { AnyShapeStyle(.secondary) }
+    #else
+    private var text: AnyShapeStyle { AnyShapeStyle(Palette.textPrimary) }
+    private func dim(_ color: Color) -> AnyShapeStyle { AnyShapeStyle(color) }
+    #endif
+
     @ViewBuilder private var leading: some View {
         switch item.leading {
         case .none: Color.clear.frame(height: 1)
         case .symbol(let name):
             Image(systemName: name)
                 .font(.body.weight(.medium))
-                .foregroundStyle(item.isDestructive ? Palette.destructive : Palette.textSecondary)
+                .foregroundStyle(item.isDestructive ? AnyShapeStyle(Palette.destructive) : dim(Palette.textSecondary))
                 .accessibilityHidden(true)
         case .avatar(let symbol, let color):
             let side = iconWidth + 2
@@ -784,15 +913,41 @@ private struct MenuRow: View {
 private struct MenuRowStyle: ButtonStyle {
     let highlighted: Bool
     func makeBody(configuration: Configuration) -> some View {
+        #if os(tvOS)
+        TVMenuRowFocus(label: configuration.label, pressed: configuration.isPressed)
+        #else
         configuration.label
             .background {
                 RoundedRectangle(cornerRadius: BlueboxMenuPanel.radius - BlueboxMenuPanel.inset, style: .continuous)
                     .fill(configuration.isPressed ? Palette.brand.opacity(0.32) : highlighted ? Palette.wash : .clear)
             }
             .animation(Motion.hover, value: highlighted)
-            .tvFocus(.row)
+        #endif
     }
 }
+
+#if os(tvOS)
+/// The TV's own menu focus: the focused row fills white and its words turn
+/// dark, lifted a little, like the system's long-press menus.
+private struct TVMenuRowFocus<Label: View>: View {
+    let label: Label
+    let pressed: Bool
+    @Environment(\.isFocused) private var focused
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        label
+            .foregroundStyle(focused ? Color.black : Palette.textPrimary)
+            .background {
+                RoundedRectangle(cornerRadius: BlueboxMenuPanel.radius - BlueboxMenuPanel.inset, style: .continuous)
+                    .fill(.white.opacity(focused ? (pressed ? 0.85 : 1) : 0))
+                    .shadow(color: .black.opacity(focused ? 0.45 : 0), radius: 14, y: 8)
+            }
+            .scaleEffect(focused && !reduceMotion ? 1.03 : 1)
+            .animation(Motion.focus(reduceMotion), value: focused)
+    }
+}
+#endif
 
 /// The profile menu's switcher: a row of avatars with names under them. The
 /// current one has a white ring; locked ones show a padlock by the name.
@@ -914,3 +1069,4 @@ public extension Palette {
     /// the one warm colour, used sparingly.
     static let caution = Color(red: 0.91, green: 0.71, blue: 0.36)
 }
+

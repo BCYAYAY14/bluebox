@@ -182,7 +182,7 @@ struct LibraryView: View {
     /// they don't fit.
     private func sectionChips(inset: CGFloat) -> some View {
         ScrollView(.horizontal) {
-            HStack(spacing: Spacing.s) {
+            HStack(spacing: Spacing.chipGap) {
                 ForEach(Section.allCases) { s in
                     CategoryChip(s.rawValue, selected: section == s) {
                         withAnimation(Motion.snappy(reduceMotion)) { section = s }
@@ -437,7 +437,7 @@ struct LibraryView: View {
 
     /// All / Films / TV chips, and the sort menu on the right.
     private func myListControls(inset: CGFloat) -> some View {
-        HStack(spacing: Spacing.s) {
+        HStack(spacing: Spacing.chipGap) {
             ForEach(MyListFilter.allCases) { f in
                 CategoryChip(f.title, selected: listFilter == f) {
                     withAnimation(Motion.snappy(reduceMotion)) { listFilter = f }

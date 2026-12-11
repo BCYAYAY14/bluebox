@@ -77,6 +77,13 @@ public final class AppUpdater {
         case installing(AvailableUpdate)
         /// Nothing was changed; the reason is readable.
         case installFailed(AvailableUpdate, String)
+
+        /// The state with a download's progress left out, for animations
+        /// that should run once per step rather than on every download tick.
+        public var phase: State {
+            if case .downloading(let update, _) = self { return .downloading(update, DownloadProgress(received: 0)) }
+            return self
+        }
     }
 
     public private(set) var state: State = .idle

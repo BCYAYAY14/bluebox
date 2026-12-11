@@ -97,13 +97,17 @@ public enum SettingsPage: String, CaseIterable, Identifiable, Hashable, Sendable
         case .picture: "Brightness, contrast and saturation every video starts with."
         case .torrents: "Add-ons that find releases, your debrid service, and how releases are picked."
         case .downloads: "Downloading for offline, Smart Downloads, and quality."
+        #if os(tvOS)
+        case .sources: "Your media servers (Jellyfin, Emby, Plex), WebDAV folders, links and torrents, and what the iPhone sends."
+        #else
         case .sources: "Your folders, media servers (Jellyfin, Emby, Plex), WebDAV folders, links and torrents."
+        #endif
         case .catalog: "Where titles, artwork and ratings come from."
         case .mobileData: "What may use mobile data, and how much it has used."
         case .notifications: "Alerts for new episodes."
         case .privacy: "Release alerts, AI, search history, remote control and more."
         case .statistics: "Hours watched, top shows and genres."
-        case .profileFeatures: "Statistics, Spoiler Guard and Home rows from what this profile watches."
+        case .profileFeatures: "Statistics, Spoiler Guard and Personal Recommendations from what this profile watches."
         case .storage: "Space used, caches, and resetting Bluebox."
         case .advanced: "Diagnostics, logs and the launch intro."
         case .about: "Version, updates and acknowledgements."
@@ -197,6 +201,13 @@ public struct SettingsOpenRequest: Equatable, Sendable {
     public init(page: SettingsPage? = nil) { self.page = page }
 }
 
+/// One row a docs link named: Settings goes to its page, scrolls to it and
+/// flashes it, as a search hit does.
+struct SettingsRowRequest: Equatable {
+    let id = UUID()
+    let entry: SettingsSearchIndex.Entry
+}
+
 /// Settings, styled after Netflix's account pages.
 /// iPhone: one sheet holding one navigation stack. The category list pushes
 /// a page per category, and everything below (Account, a profile's editor,
@@ -260,6 +271,8 @@ public struct SettingsView: View {
             #endif
         }
         .environment(\.settingsReveal, reveal)
+        // A docs link's row: asked for before Settings opened, or while it's open.
+        .task(id: app.settingsRowRequest?.id) { showRequestedRow() }
         .preferredColorScheme(.dark)
         .tint(Palette.brand)
         .accountLinkBanner()  // a sheet or its own window: the app's banner would sit underneath
@@ -285,6 +298,19 @@ public struct SettingsView: View {
             }
         }
         #endif
+    }
+
+    /// Goes to the page holding the row a docs link named and lets the page
+    /// reveal it (`SettingsForm.revealTarget`), the way a search hit does.
+    private func showRequestedRow() {
+        guard let entry = app.settingsRowRequest?.entry else { return }
+        app.settingsRowRequest = nil
+        #if !os(macOS)
+        path = [.page(entry.page)]  // iPhone and Apple TV: the page in the stack
+        #endif
+        selection = entry.page
+        detailPath = []
+        reveal.target = entry
     }
 
     // MARK: iPad and Mac
@@ -437,7 +463,6 @@ public struct SettingsView: View {
 /// title and summary under it; the gear and "Settings" before anything has focus.
 private struct TVSettingsSectionArt: View {
     let page: SettingsPage?
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(spacing: Spacing.xl) {
@@ -456,7 +481,8 @@ private struct TVSettingsSectionArt: View {
                 .frame(maxWidth: 640)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .animation(reduceMotion ? nil : Motion.appear, value: page)
+        // A fade, so it stays under Reduce Motion.
+        .animation(Motion.appear, value: page)
         .accessibilityHidden(true)  // the focused row already says this
     }
 }

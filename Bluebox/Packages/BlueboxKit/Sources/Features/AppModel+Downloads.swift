@@ -547,7 +547,8 @@ extension AppModel {
     /// Finished downloads you've watched to the end.
     public func watchedDownloads() async -> [DownloadRecord] {
         var watched: [DownloadRecord] = []
-        for r in downloads.all() where r.state == .completed {
+        // Watched by this profile, so of its downloads (a download it shares with another stays for that one).
+        for r in downloads.all() where r.state == .completed && r.isOwned(by: currentProfileID) {
             guard let key = r.mediaKey, let p = try? await store.progress(for: key), p.isCompleted else { continue }
             watched.append(r)
         }
@@ -676,8 +677,8 @@ final class DownloadKeyRevisions {
     }
 
     /// Bumps the keys whose downloads came, went or changed (progress
-    /// included). Returns true when a download came, went or changed state,
-    /// and false for a progress tick.
+    /// included). Returns true when a download came, went, changed state or
+    /// changed hands (its profiles), and false for a progress tick.
     func update(_ records: [DownloadRecord], wait: (String) -> DownloadWait?) -> Bool {
         var now: [String: Seen] = [:]
         now.reserveCapacity(records.count)
@@ -691,7 +692,9 @@ final class DownloadKeyRevisions {
                 if let key = r.mediaKey { changedKeys.insert(key) }
                 continue
             }
-            if old.record.state != r.state || old.record.failedForSpace != r.failedForSpace { statesChanged = true }
+            if old.record.state != r.state || old.record.failedForSpace != r.failedForSpace || old.record.owners != r.owners {
+                statesChanged = true
+            }
             if old != current, let key = r.mediaKey { changedKeys.insert(key) }
         }
         for (id, old) in seen where now[id] == nil {

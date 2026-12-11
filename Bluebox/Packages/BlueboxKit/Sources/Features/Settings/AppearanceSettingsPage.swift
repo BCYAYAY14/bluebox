@@ -95,8 +95,16 @@ private struct ThemePreview: View {
 private struct ThemeSwatches: View {
     @Binding var selection: ThemeAccent
 
+    /// A swatch's column and dot. The TV's caption text is about twice the
+    /// size, and "Graphite" was cut off in a 64-point column.
+    #if os(tvOS)
+    static let column: CGFloat = 120, dot: CGFloat = 56
+    #else
+    static let column: CGFloat = 64, dot: CGFloat = 34
+    #endif
+
     var body: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 64), spacing: Spacing.s)], alignment: .leading, spacing: Spacing.m) {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: Self.column), spacing: Spacing.s)], alignment: .leading, spacing: Spacing.m) {
             ForEach(ThemeAccent.allCases) { accent in
                 Swatch(accent: accent, selected: accent == selection) { selection = accent }
             }
@@ -116,9 +124,9 @@ private struct ThemeSwatches: View {
                     ZStack {
                         Circle()
                             .fill(LinearGradient(colors: [accent.bright, accent.deep], startPoint: .top, endPoint: .bottom))
-                            .frame(width: 34, height: 34)
+                            .frame(width: ThemeSwatches.dot, height: ThemeSwatches.dot)
                         Image(systemName: "checkmark")
-                            .font(.system(size: 13, weight: .heavy))
+                            .font(.system(size: ThemeSwatches.dot * 0.38, weight: .heavy))
                             .foregroundStyle(.white)
                             .scaleEffect(selected ? 1 : 0.4)
                             .opacity(selected ? 1 : 0)
@@ -132,7 +140,7 @@ private struct ThemeSwatches: View {
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
                 }
-                .frame(minWidth: 64, minHeight: 64)
+                .frame(minWidth: ThemeSwatches.column, minHeight: ThemeSwatches.column)
                 .contentShape(Rectangle())
             }
             .buttonStyle(PressableStyle())

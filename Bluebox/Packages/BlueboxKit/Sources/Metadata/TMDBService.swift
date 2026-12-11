@@ -132,6 +132,44 @@ public struct TMDBService: MetadataProvider {
         ])
     }
 
+    /// Explore's Discover and moods: every filter TMDB's discover takes, see `DiscoverQuery.tmdbParameters`.
+    /// Keywords given by name are looked up first (once per name, then remembered).
+    public func discover(_ query: DiscoverQuery, page: Int) async throws -> Page<Title> {
+        var q = query
+        if !q.keywordNames.isEmpty {
+            var ids = q.keywordIDs
+            // Looked up side by side (a mood names several), kept in the names' order.
+            let names = q.keywordNames
+            let found = await withTaskGroup(of: (Int, Int?).self) { group in
+                for (i, name) in names.enumerated() {
+                    group.addTask { (i, try? await self.keywordID(name)) }
+                }
+                var out = [Int?](repeating: nil, count: names.count)
+                for await (i, id) in group { out[i] = id }
+                return out
+            }
+            ids += found.compactMap { $0 }
+            // Every name unknown: no keyword filter would show everything, so show nothing.
+            if ids.isEmpty { return Page(items: [], page: 1, totalPages: 1) }
+            q.keywordIDs = ids
+            q.keywordNames = []
+        }
+        let path = q.kind == .movie ? "discover/movie" : "discover/tv"
+        var params = q.tmdbParameters(today: Date())
+        params["page"] = "\(page)"
+        params["include_adult"] = "false"
+        return try await titles(path, kind: q.kind, query: params)
+    }
+
+    /// A keyword's ID by its name: the exact match among TMDB's keyword search, else nil.
+    private func keywordID(_ name: String) async throws -> Int? {
+        if let hit = TMDBKeywordMemory.shared.id(for: name) { return hit }
+        let page = try await get(TMDBPage<TMDBGenre>.self, "search/keyword", query: ["query": name])
+        let id = page.results.first { $0.name.caseInsensitiveCompare(name) == .orderedSame }?.id
+        if let id { TMDBKeywordMemory.shared.remember(id, for: name) }
+        return id
+    }
+
     public func genres() async throws -> [Genre] {
         async let movie = get(TMDBGenreList.self, "genre/movie/list")
         async let tv = get(TMDBGenreList.self, "genre/tv/list")
@@ -147,12 +185,12 @@ public struct TMDBService: MetadataProvider {
         let imageLangs = "\(lang),null"
         if key.rawValue.hasPrefix("tmdb:movie:") {
             let d = try await get(TMDBMovieDetail.self, "movie/\(id)", query: [
-                "append_to_response": "credits,images,recommendations,release_dates", "include_image_language": imageLangs,
+                "append_to_response": "credits,images,recommendations,release_dates,keywords", "include_image_language": imageLangs,
             ])
             let title = Title(
                 key: .movie(tmdbID: d.id), kind: .movie, name: d.title, overview: d.overview ?? "",
                 releaseDate: TMDBMapping.date(d.releaseDate), genreIDs: (d.genres ?? []).map(\.id),
-                voteAverage: d.voteAverage, poster: TMDBMapping.art(.poster, d.posterPath),
+                voteAverage: d.voteAverage, voteCount: d.voteCount, poster: TMDBMapping.art(.poster, d.posterPath),
                 backdrop: TMDBMapping.art(.backdrop, d.backdropPath)
             )
             let people = TMDBMapping.people(d.credits)
@@ -168,16 +206,16 @@ public struct TMDBService: MetadataProvider {
                     c.name.map { CollectionRef(id: c.id, name: $0, poster: TMDBMapping.art(.poster, c.posterPath),
                                                backdrop: TMDBMapping.art(.backdrop, c.backdropPath)) }
                 },
-                originalLanguage: d.originalLanguage
+                originalLanguage: d.originalLanguage, keywords: d.keywords?.all
             )
         } else {
             let d = try await get(TMDBSeriesDetail.self, "tv/\(id)", query: [
-                "append_to_response": "credits,images,recommendations,content_ratings,external_ids", "include_image_language": imageLangs,
+                "append_to_response": "credits,images,recommendations,content_ratings,external_ids,keywords", "include_image_language": imageLangs,
             ])
             let title = Title(
                 key: .series(tmdbID: d.id), kind: .series, name: d.name, overview: d.overview ?? "",
                 releaseDate: TMDBMapping.date(d.firstAirDate), genreIDs: (d.genres ?? []).map(\.id),
-                voteAverage: d.voteAverage, poster: TMDBMapping.art(.poster, d.posterPath),
+                voteAverage: d.voteAverage, voteCount: d.voteCount, poster: TMDBMapping.art(.poster, d.posterPath),
                 backdrop: TMDBMapping.art(.backdrop, d.backdropPath)
             )
             let people = TMDBMapping.people(d.credits)
@@ -193,7 +231,8 @@ public struct TMDBService: MetadataProvider {
                 logo: TMDBMapping.logo(d.images, language: lang), seasons: seasons,
                 related: (d.recommendations?.results ?? []).compactMap { TMDBMapping.title($0, fallbackKind: .series) },
                 certification: d.contentRatings?.results.first { $0.iso31661 == region }?.rating,
-                imdbID: TMDBMapping.imdbID(d.externalIds?.imdbId), originalLanguage: d.originalLanguage
+                imdbID: TMDBMapping.imdbID(d.externalIds?.imdbId), originalLanguage: d.originalLanguage,
+                keywords: d.keywords?.all
             )
         }
     }
@@ -240,5 +279,34 @@ public struct TMDBService: MetadataProvider {
         // TMDB caps pagination at 500 pages.
         return Page(items: page.results.compactMap { TMDBMapping.title($0, fallbackKind: kind) },
                     page: page.page, totalPages: min(page.totalPages ?? page.page, 500))
+    }
+}
+
+
+/// Keyword names already looked up. They don't change, so they're kept in
+/// Caches across launches: a mood opens without asking TMDB for its keywords again.
+final class TMDBKeywordMemory: @unchecked Sendable {
+    static let shared = TMDBKeywordMemory()
+    private let lock = NSLock()
+    private var ids: [String: Int]
+    private let url: URL?
+
+    init(url: URL? = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
+        .appending(path: "Bluebox/TMDBKeywords.json")) {
+        self.url = url
+        ids = url.flatMap { try? Data(contentsOf: $0) }.flatMap { try? JSONDecoder().decode([String: Int].self, from: $0) } ?? [:]
+    }
+
+    func id(for name: String) -> Int? { lock.withLock { ids[name.lowercased()] } }
+
+    func remember(_ id: Int, for name: String) {
+        let all: [String: Int]? = lock.withLock {
+            guard ids[name.lowercased()] != id else { return nil }
+            ids[name.lowercased()] = id
+            return ids
+        }
+        guard let all, let url, let data = try? JSONEncoder().encode(all) else { return }
+        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? data.write(to: url, options: .atomic)
     }
 }

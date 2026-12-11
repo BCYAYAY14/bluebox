@@ -27,6 +27,18 @@ public enum DebridProblem: String, Sendable, Hashable, Codable, CaseIterable {
     /// Anything else the add-on couldn't do with this release.
     case failed
 
+    /// A few words for a list of releases tried ("Debrid key expired").
+    public var shortReason: String {
+        switch self {
+        case .planExpired: "Debrid plan expired"
+        case .keyRejected: "Debrid key not accepted"
+        case .notCachedYet: "Not on the debrid service yet"
+        case .limitReached: "Debrid limit reached"
+        case .archiveUnsupported: "Packed in a RAR"
+        case .failed: "The debrid service couldn't play it"
+        }
+    }
+
     /// Whether another release may play: the account itself is fine.
     public var isPerRelease: Bool {
         switch self {

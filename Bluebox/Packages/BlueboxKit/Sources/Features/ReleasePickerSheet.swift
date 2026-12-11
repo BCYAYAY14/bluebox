@@ -1020,6 +1020,17 @@ struct StreamPreparingOverlay: View {
                         .foregroundStyle(Palette.textTertiary)
                         .lineLimit(2)
                         .frame(maxWidth: 340)
+                    // The release before this one didn't start: say so, and why (DECISIONS.md, sources, question 4 A).
+                    if let last = app.releaseAttempts.last {
+                        Text(app.releaseAttempts.count == 1
+                             ? "Trying the next release. The first didn't start: \(last.reason)."
+                             : "Trying release \(app.releaseAttempts.count + 1). The last didn't start: \(last.reason).")
+                            .font(.caption)
+                            .foregroundStyle(Palette.textSecondary)
+                            .lineLimit(2)
+                            .frame(maxWidth: 360)
+                            .transition(.opacity)
+                    }
                 }
                 .multilineTextAlignment(.center)
                 HStack(spacing: Spacing.s) {
@@ -1061,6 +1072,7 @@ struct StreamPreparingOverlay: View {
         case .trying: 2
         case .torrent(.findingPeers, _): 2
         case .torrent(.starting, _), .torrent(.buffering, _): 3
+        case .movedOn: 2
         }
     }
 
@@ -1082,6 +1094,7 @@ struct StreamPreparingOverlay: View {
             p.waitingForIndex
                 ? "Fetching the file index…"
                 : "Buffering \(Int((p.fraction * 100).rounded()))%"
+        case .movedOn: "Trying the next release…"
         }
     }
 
@@ -1109,6 +1122,7 @@ struct StreamPreparingOverlay: View {
         case .searching: nil
         case .trying(let name): name
         case .torrent(_, let name): name
+        case .movedOn: nil
         }
     }
 }

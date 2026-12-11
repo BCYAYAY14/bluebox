@@ -185,4 +185,24 @@ import Testing
         #endif
         #expect(SettingsSearchIndex.search("brightness").first?.page == .picture)
     }
+
+    /// The docs' Open in Bluebox: a path as the docs write it after "Settings ›".
+    @Test func docsPathsLeadToTheirRow() {
+        let tmdb = SettingsSearchIndex.resolve(path: "Catalog & Ratings › TMDB Token")
+        #expect(tmdb?.page == .catalog)
+        #expect(tmdb?.row?.title == "TMDB Token")
+        #expect(SettingsSearchIndex.resolve(path: "Torrents & Debrid › Add-ons")?.row?.title == "Add-ons")
+        // A menu item's "…" and any case still find the row.
+        #expect(SettingsSearchIndex.resolve(path: "Profiles › add profile…")?.row?.title == "Add Profile")
+        // A path ending in something that isn't a row still opens its page.
+        let page = SettingsSearchIndex.resolve(path: "Storage › Something Renamed")
+        #expect(page?.page == .storage)
+        #expect(page?.row == nil)
+        #expect(SettingsSearchIndex.resolve(path: "Nothing › Here") == nil)
+        #expect(SettingsSearchIndex.resolve(path: "") == nil)
+        #if os(macOS)
+        // Not a page on the Mac: Settings opens where it was.
+        #expect(SettingsSearchIndex.resolve(path: "Mobile Data") == nil)
+        #endif
+    }
 }

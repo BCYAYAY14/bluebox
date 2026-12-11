@@ -49,6 +49,14 @@ public struct DownloadRecord: Codable, Sendable, Identifiable, Hashable {
     /// A torrent that failed in a way Retry won't fix (nobody shares it, it's
     /// damaged): Try Another Release is offered instead.
     public var needsAnotherRelease: Bool?
+    /// The profiles that have it, by ID (DECISIONS.md, downloads per profile,
+    /// question 8 A). Two profiles downloading the same file share one copy,
+    /// deleted when neither wants it. Nil, as for downloads from before:
+    /// everyone's.
+    public var owners: Set<String>?
+
+    /// Whether it's in this profile's own Downloads.
+    public func isOwned(by profile: String) -> Bool { owners?.contains(profile) ?? true }
 
     public init(id: String, mediaKey: MediaKey?, title: String, subtitle: String?, origin: MediaVariant, state: State,
                 receivedBytes: Int64, expectedBytes: Int64?, createdAt: Date, fileName: String?, subtitleFiles: [SubtitleFile],
@@ -142,7 +150,8 @@ public enum DownloadWait: Sendable, Equatable {
 
     public var message: String {
         switch self {
-        case .queued(let p): p == 1 ? "Up next" : "Queued (\(p) in line)"
+        // Not "Up next": elsewhere that's the next episode to watch.
+        case .queued(let p): p == 1 ? "Next in line" : "Queued · \(p) in line"
         case .offline: "Waiting for a connection"
         case .wifi: "Waiting for Wi‑Fi"
         case .appInBackground: "Continues when Bluebox is open"

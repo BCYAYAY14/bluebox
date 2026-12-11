@@ -29,7 +29,7 @@ struct PrivacySettingsPage: View {
         SettingsForm(.privacy) {
             // The profile's own switches have their own page in the profile's group.
             Section {
-                SettingsPageLink("Statistics, Spoiler Guard and Taste Rows", page: .profileFeatures)
+                SettingsPageLink("Statistics, Spoiler Guard and Personal Recommendations", page: .profileFeatures)
             } header: {
                 SettingsScopeHeader(scope: .profile(app.currentProfile))
             } footer: {
@@ -110,24 +110,34 @@ struct PrivacySettingsPage: View {
 /// Features, which is otherwise everyone's on the device.
 struct ProfileFeaturesSettingsPage: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         @Bindable var switches = app.featureSwitches
         SettingsForm(.profileFeatures) {
             Section {
-                FeatureToggle("Statistics", isOn: $switches.statistics,
+                FeatureToggle("Statistics", isOn: $switches.statistics.animation(Motion.standard(reduceMotion)),
                               detail: "Hours watched, top shows and genres, and your Year in Bluebox, worked out on this device from your watch progress. Off: nothing is worked out and My Bluebox is hidden.")
                     .settingsRow("Statistics")
                 if switches.statistics {
                     SettingsLink("My Bluebox") { StatisticsPage() }
                         .settingsRow("My Bluebox")
+                    FeatureToggle("Wrapped", isOn: $switches.wrapped,
+                                  detail: "Your year as a story of slides, from 1 December, with last year's kept until the next. Made from the same numbers as My Bluebox, on this device. Off: no Wrapped card or banner.")
+                        .settingsRow("Wrapped")
                 }
                 FeatureToggle("Spoiler Guard", isOn: $switches.spoilerGuard,
                               detail: "Blurs the pictures and hides the synopses of episodes you haven't watched yet. Press Show on one to see it.")
                     .settingsRow("Spoiler Guard")
-                FeatureToggle("Rows Based on Your Taste", isOn: $switches.tasteRows,
-                              detail: "Top Picks and Because You Watched on Home, and genre rows in the order you like them, from what this profile watches and rates. Worked out on this device. Off: Home shows the same rows for everyone.")
-                    .settingsRow("Rows Based on Your Taste")
+                FeatureToggle("Personal Recommendations", isOn: $switches.tasteRows.animation(Motion.standard(reduceMotion)),
+                              detail: "Top Picks, Because You Watched, Explore's rows and the reasons on them, from what this profile watches, finishes and rates. Worked out on this device; nothing is sent anywhere. Off: Home and Explore show popular and trending titles, the same for everyone.")
+                    .settingsRow("Personal Recommendations")
+                if switches.tasteRows {
+                    SettingsPicker("Minimum Rating for Picks", selection: $switches.minimumPickRating, options: [
+                        .init("Any", value: 0), .init("6 or More", value: 6), .init("7 or More", value: 7),
+                    ])
+                    .settingsRow("Minimum Rating for Picks")
+                }
             } header: {
                 SettingsScopeHeader(scope: .profile(app.currentProfile))
             } footer: {

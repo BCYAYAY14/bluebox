@@ -107,7 +107,7 @@ extension AppModel {
         let addon = InstalledAddon.custom(base: base, manifest: manifest)
         try? secrets.write(base.absoluteString, for: SecretAccount.addonLink(addon.id))
         var settings = addonSettings
-        settings.addons.append(addon)
+        settings.addons.append(addon.forProfileAdding(self))
         settings.customLinks[addon.id] = base.absoluteString
         // Its catalogs, for Home: shown while Home has fewer than six.
         settings.updateCatalogs(of: addon.id, from: manifest)
@@ -131,7 +131,11 @@ extension AppModel {
 
     public func addPreset(_ preset: AddonPreset) {
         var settings = addonSettings
+        let isNew = !settings.addons.contains { $0.preset == preset }
         settings.addPreset(preset)
+        if isNew, let i = settings.addons.firstIndex(where: { $0.preset == preset }) {
+            settings.addons[i] = settings.addons[i].forProfileAdding(self)
+        }
         setAddonSettings(settings)
     }
 
@@ -141,6 +145,21 @@ extension AppModel {
         if settings.customLinks.removeValue(forKey: id) != nil { try? secrets.write(nil, for: SecretAccount.addonLink(id)) }
         setAddonSettings(settings)
         Task { await addons.resetHealth(id) }
+    }
+
+    /// The profiles on this device, for an add-on's "Used by" row.
+    var addonProfileScopes: [AddonProfileScope] {
+        profiles.filter { !$0.isRemoved }.map { AddonProfileScope(id: $0.id, isKids: $0.isKids) }
+    }
+
+    /// Settings › Add-ons › "Used by": an add-on on or off for one profile
+    /// (DECISIONS.md, add-ons per profile, question 7 A).
+    public func setAddon(_ id: String, usedBy profileID: String, _ used: Bool) {
+        var settings = addonSettings
+        guard let i = settings.addons.firstIndex(where: { $0.id == id }),
+              let profile = addonProfileScopes.first(where: { $0.id == profileID }) else { return }
+        settings.addons[i].setUsed(used, by: profile, all: addonProfileScopes)
+        setAddonSettings(settings)
     }
 
     public func setAddon(_ id: String, enabled: Bool) {
@@ -174,5 +193,17 @@ extension AppModel {
     public func forgetShowChoices() {
         let addons = addons
         Task { await addons.forgetShowChoices() }
+    }
+}
+
+extension InstalledAddon {
+    /// A new add-on is on for the profile that added it (DECISIONS.md, add-ons
+    /// per profile, question 7 A). With one profile on the device it follows
+    /// the default instead, so profiles made later (but not Kids ones) have it too.
+    @MainActor func forProfileAdding(_ app: AppModel) -> InstalledAddon {
+        guard app.addonProfileScopes.count > 1 else { return self }
+        var copy = self
+        copy.profiles = [app.currentProfileID]
+        return copy
     }
 }

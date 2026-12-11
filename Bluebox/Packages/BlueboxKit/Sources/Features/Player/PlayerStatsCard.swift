@@ -3,6 +3,7 @@ import Domain
 import Playback
 import SwiftUI
 import TorrentStreaming
+import AVFoundation
 
 /// Stats for nerds, over the top-left of the video while Tools › Stats is on:
 /// four summary lines, a one-minute graph, sections that fold open and the
@@ -210,7 +211,18 @@ struct PlayerStatsCard: View {
         i.events = session.events.events
         i.stalls = session.events.stalls
         i.stalledFor = session.events.stalledFor
+        i.screenShowsHDR = AVPlayer.eligibleForHDRPlayback
+        i.fileBitrate = PlaybackStats.fileBitrate(size: fileSize(resource), duration: s.duration)
         return i
+    }
+
+    /// The playing file's own size. A torrent knows it; otherwise an add-on
+    /// release's size may be a whole season pack's, so an episode gets none.
+    private func fileSize(_ resource: PlaybackResource?) -> Int64? {
+        if let length = fileRanges?.length, length > 0 { return length }
+        guard let resource else { return nil }
+        if resource.variant.sourceID == app.addons.id, session.item?.key.episodeNumbers != nil { return nil }
+        return resource.variant.sizeBytes
     }
 
     private func copy() {

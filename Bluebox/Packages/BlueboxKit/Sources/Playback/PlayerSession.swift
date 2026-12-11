@@ -150,6 +150,20 @@ public final class PlayerSession {
     @ObservationIgnored private var scrubHintTask: Task<Void, Never>?
     @ObservationIgnored private var recoveryTask: Task<Void, Never>?
     @ObservationIgnored private var recoveryAttempts = 0
+    /// Recoveries in a row before the error is shown: 1 for a fresh link only,
+    /// more when the app goes on to other releases (Settings › Playback).
+    @ObservationIgnored public var maxRecoveries = 2
+    /// This failure's recovery, counting from 1 since playback last ran.
+    public var recoveryCount: Int { recoveryAttempts }
+    /// True from a failure until recovery has found nothing, or what it found
+    /// has opened: the player says it's trying the next release, not that none played.
+    public private(set) var isRecovering = false
+    /// Which recovery `recoveryTask` is, so one that was cancelled (`end`) and
+    /// finishes late can't clear the flags of a newer one.
+    @ObservationIgnored private var recoveryID = 0
+    /// Set by `beginClosing`: the player is going away, so nothing may start
+    /// playing again (a cancelled episode switch, the lock screen, AirPods).
+    public private(set) var isClosing = false
     /// When false, an ending episode doesn't count down into the next one (Settings › Playback).
     public var autoplayNext = true
 
@@ -209,6 +223,10 @@ public final class PlayerSession {
     /// Called after any item starts (first play, Up Next, Next Episode), so the
     /// app can apply its playback defaults (speed, audio language, subtitle delay).
     @ObservationIgnored public var onItemStarted: (@MainActor (NowPlayingItem) async -> Void)?
+    /// Called as any item begins opening, before it loads: what the app keeps
+    /// per title (the releases tried) is cleared here for a different one, as
+    /// a failure while opening already needs it.
+    @ObservationIgnored public var onItemOpening: (@MainActor (NowPlayingItem) -> Void)?
     /// Play, pause, seek and speed as they're asked for here (Watch Together
     /// passes them on to the room). Told before the engine is.
     @ObservationIgnored public var onTransport: (@MainActor (PlayerTransportEvent) -> Void)?
@@ -267,10 +285,12 @@ public final class PlayerSession {
         guard generation == mine else { return }
         cancelUpNext()
         isStarting = true
+        isClosing = false  // asked to play again: this start is wanted
         defer { if generation == mine { isStarting = false } }
         engine.pause()
         self.item = item
         self.resource = resource
+        onItemOpening?(item)
         events.reset()
         events.record("Opened", detail: (resource.variant.container ?? resource.url.pathExtension).uppercased(), position: 0, at: now())
         lastSavedPosition = nil
@@ -302,7 +322,13 @@ public final class PlayerSession {
         do {
             try await engine.load(resource, startAt: startAt)
         } catch {
-            return  // engine published .failed
+            // The engine published .failed while `isStarting` hid it from
+            // `engineChanged`: recover here, or a fallback that fails to open
+            // would end "Try the Next Release" after one go.
+            guard generation == mine else { return }
+            isStarting = false
+            if case .failed(let err) = snapshot.status { recover(from: err, resumeAt: startAt ?? 0) }
+            return
         }
         // Closed (or replaced) while it opened: nothing may play now.
         guard generation == mine else {
@@ -350,15 +376,18 @@ public final class PlayerSession {
     public func beginClosing() {
         generation &+= 1
         isStarting = false
+        isClosing = true
         cancelSwitch()
+        // The countdown would start the next episode behind the closing player.
+        cancelUpNext()
         engine.pause()
     }
 
     public func end() async {
         beginClosing()
-        cancelUpNext()
         scrubHintTask?.cancel(); scrubHintTask = nil
         recoveryTask?.cancel(); recoveryTask = nil
+        recoveryID &+= 1; isRecovering = false
         subtitleTask?.cancel()
         secondaryTask?.cancel()
         cueWake?.cancel(); cueWake = nil
@@ -373,6 +402,8 @@ public final class PlayerSession {
 
     /// Flips at once on screen; the engine catches up (VLC can take a moment).
     public func togglePlayPause() {
+        // Closing: a lock-screen or AirPods play mustn't start it again.
+        guard !isClosing else { return }
         let play = !appearsPlaying
         onTransport?(play ? .play(at: displayPosition) : .pause(at: displayPosition))
         setOptimistic(play)
@@ -453,7 +484,7 @@ public final class PlayerSession {
         resumesAfterScrub = false
         onTransport?(.seek(to: max(0, seconds), playing: resume))
         await seek(to: seconds, announce: false)
-        if resume, !isScrubbing { engine.play() }
+        if resume, !isScrubbing, !isClosing { engine.play() }
     }
 
     /// Taps in quick succession add up (from where the last one was headed).
@@ -1226,7 +1257,8 @@ public final class PlayerSession {
             guard item == current else { return }
             if !switchCancelled { switchFailures &+= 1 }
             if abs(snapshot.position - position) > 1 { await engine.seek(to: position) }
-            if wasPlaying { engine.play() }
+            // Cancelled because the player is closing: it stays paused.
+            if wasPlaying, !isClosing { engine.play() }
             return
         }
         await start(next, resource: res, resume: true)
@@ -1309,24 +1341,38 @@ public final class PlayerSession {
             // Once playback is healthy again, allow future mid-stream recoveries.
             recoveryAttempts = 0
         }
-        if statusChanged, case .failed(let err) = s.status,
-           let item, let failed = resource, let recover = onRecoverStream,
-           recoveryAttempts < 2, recoveryTask == nil {
-            recoveryAttempts += 1
-            let resumeAt = max(0, old.position > 0 ? old.position : position)
-            let gen = generation
-            recoveryTask = Task { [weak self] in
-                defer { self?.recoveryTask = nil }
-                guard let fresh = await recover(item, failed, err),
-                      let self, self.generation == gen else { return }
-                self.events.record("Recovered", detail: "Switched stream at \(PlaybackEventLog.clock(resumeAt))",
-                                   position: resumeAt, at: self.now())
-                await self.start(item, resource: fresh, resume: false, startAt: resumeAt)
-            }
+        if statusChanged, case .failed(let err) = s.status {
+            recover(from: err, resumeAt: max(0, old.position > 0 ? old.position : position))
         }
         if let a = loopStart, let b = loopEnd, s.position >= b, !looping, !isScrubbing {
             looping = true
             Task { [weak self] in await self?.engine.seek(to: a); self?.looping = false }
+        }
+    }
+
+    /// Asks the app for a fresh link or the next release after `err`, and
+    /// reopens at `resumeAt` with what it finds, up to `maxRecoveries` in a
+    /// row. Used for failures mid-stream (`engineChanged`) and while opening
+    /// (`start`), so a fallback that fails to open goes on to the next one.
+    private func recover(from err: PlaybackError, resumeAt: TimeInterval) {
+        guard let item, let failed = resource, let recover = onRecoverStream,
+              recoveryAttempts < maxRecoveries, recoveryTask == nil else { return }
+        recoveryAttempts += 1
+        isRecovering = true
+        recoveryID &+= 1
+        let id = recoveryID, gen = generation
+        recoveryTask = Task { [weak self] in
+            let fresh = await recover(item, failed, err)
+            guard let self, self.recoveryID == id else { return }
+            // Cleared before the reopen, so a failure while it opens can recover again.
+            self.recoveryTask = nil
+            if let fresh, self.generation == gen {
+                self.events.record("Recovered", detail: "Switched stream at \(PlaybackEventLog.clock(resumeAt))",
+                                   position: resumeAt, at: self.now())
+                await self.start(item, resource: fresh, resume: false, startAt: resumeAt)
+            }
+            // Unless that reopen failed and began the next recovery, it's over.
+            if self.recoveryTask == nil { self.isRecovering = false }
         }
     }
 

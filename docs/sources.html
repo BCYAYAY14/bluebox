@@ -25,11 +25,13 @@
 <h4>Start</h4><ul>
 <li><a href="./">Home</a></li>
 <li><a href="install.html">Install</a></li>
+<li><a href="updates.html">Updates &amp; uninstall</a></li>
 </ul>
 <h4>Using Bluebox</h4><ul>
 <li><a href="sources.html" aria-current="page">Sources</a></li>
 <li><a href="player.html">The player</a></li>
 <li><a href="remote.html">iPhone remote</a></li>
+<li><a href="apple-tv.html">Apple TV</a></li>
 <li><a href="watch-party.html">Watch Party</a></li>
 <li><a href="profiles.html">Profiles &amp; Kids</a></li>
 <li><a href="sync.html">Sync &amp; accounts</a></li>
@@ -48,12 +50,24 @@
 <figure class="shot"><img src="images/sources.png" alt="Settings › Sources and Torrents &amp; Debrid in Bluebox on the Mac" width="1920" height="1080" loading="lazy"></figure>
 <nav class="toc" aria-label="On this page"><b>On this page</b><ol><li><a href="#how-play-picks">How Play picks a stream</a></li><li><a href="#addons">Stremio add-ons</a></li><li><a href="#debrid">Debrid services</a></li><li><a href="#torrents">Torrents</a></li><li><a href="#media-servers">Jellyfin, Emby and Plex</a></li><li><a href="#webdav">WebDAV folders</a></li><li><a href="#smb">SMB (Windows) shares</a></li><li><a href="#local-files">Files and folders</a></li><li><a href="#direct-links">Direct links</a></li><li><a href="#open-movies">Open Movies</a></li><li><a href="#downloads">Downloads</a></li><li><a href="#catalog">Catalog, ratings and Trakt</a></li></ol></nav>
 <h2 id="how-play-picks">How Play picks a stream<a class="anchor" href="#how-play-picks" aria-label="Link to this section">#</a></h2>
-<p>When you press Play on a catalog title, Bluebox looks in this order:</p>
-<ol>
-  <li>A <strong>download</strong> of it on this device, so it works offline.</li>
-  <li>Your <strong>own sources</strong> that have it: Jellyfin, Emby, Plex, WebDAV, folders, your debrid library.</li>
-  <li>Your <strong>add-ons</strong>. It asks each one for releases, then picks cached debrid links first (they start at once), then the healthiest release at your preferred resolution that this device can play. A torrent nobody is sharing falls through to the next release by itself.</li>
-</ol>
+<div class="play-picks">
+<p>When you press Play on a catalog title, Bluebox looks from left to right and plays the first that has it. Switch on what you have to see what it would pick.</p>
+<div class="have" role="group" aria-label="What you have">
+  <button type="button" data-k="dl" aria-pressed="false">A download</button>
+  <button type="button" data-k="own" aria-pressed="true">Your own sources</button>
+  <button type="button" data-k="deb" aria-pressed="true">A debrid service</button>
+  <button type="button" data-k="add" aria-pressed="true">Add-ons</button>
+</div>
+<div class="flow">
+  <div class="bx" data-k="dl"><b>1 · A download</b>Of it, on this device, so it works offline.</div>
+  <span class="ar" aria-hidden="true">→</span>
+  <div class="bx" data-k="own"><b>2 · Your own sources</b>Jellyfin, Emby, Plex, WebDAV, folders, your debrid library.</div>
+  <span class="ar" aria-hidden="true">→</span>
+  <div class="bx" data-k="add"><b>3 · Your add-ons</b>Cached debrid links first, then the healthiest release at your preferred resolution that this device can play.</div>
+</div>
+<p class="verdict" aria-live="polite"></p>
+</div>
+<p>A torrent nobody is sharing falls through to the next release by itself.</p>
 <p>To choose by hand, open <strong>Releases</strong> on a title page (on the Mac, the list in the title page; on iPhone, the list icon, or touch and hold an episode). It shows every release with its quality, size, seeders and file type. For a show, Bluebox remembers the release group and resolution you last played and prefers them for the next episode (<span class="path">Settings › Torrents &amp; Debrid › Same Group Next Episode</span>).</p>
 
 <h2 id="addons">Stremio add-ons<a class="anchor" href="#addons" aria-label="Link to this section">#</a></h2>
@@ -171,7 +185,7 @@
 <ul>
   <li><strong>Catalog:</strong> without a TMDB token Bluebox uses Cinemeta. A free TMDB token (<span class="path">Settings › Catalog &amp; Ratings</span>) adds collections, cast pages and better recommendations. Your lists and progress carry over if you switch.</li>
   <li><strong>Ratings:</strong> an OMDb key adds IMDb, Rotten Tomatoes and Metacritic scores.</li>
-  <li><strong>Trakt:</strong> keeps My List in step with your Trakt watchlist and exchanges watched history both ways; custom lists can sync too (off by default), and it follows the first profile. Trakt needs a Trakt app's Client ID built into Bluebox, which the released builds don't include. To use it, <a href="install.html#build">build Bluebox yourself</a> with <code>TRAKT_CLIENT_ID</code> and <code>TRAKT_CLIENT_SECRET</code> in <code>Config/Secrets.xcconfig</code> (from a new app at trakt.tv › Settings › Your API Apps), and <span class="path">Settings › Account &amp; Sync</span> then shows Connect Trakt.</li>
+  <li><strong>Trakt:</strong> keeps My List in step with your Trakt watchlist and exchanges watched history both ways; custom lists can sync too (off by default), and it follows the first profile. Trakt needs a Trakt app's Client ID built into Bluebox, which the released builds don't include. To use it, <a href="updates.html#build">build Bluebox yourself</a> with <code>TRAKT_CLIENT_ID</code> and <code>TRAKT_CLIENT_SECRET</code> in <code>Config/Secrets.xcconfig</code> (from a new app at trakt.tv › Settings › Your API Apps), and <span class="path">Settings › Account &amp; Sync</span> then shows Connect Trakt.</li>
 
 </ul>
 <nav class="next" aria-label="Pages"><a href="install.html"><small>Previous</small>Install</a><a class="r" href="player.html"><small>Next</small>The player</a></nav>

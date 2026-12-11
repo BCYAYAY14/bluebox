@@ -123,9 +123,15 @@ a.card:hover { background: var(--card); text-decoration: none; }
 .card h3 { margin: 0 0 6px; font-size: 17px; }
 .card p { margin: 0; color: var(--text2); font-size: 15px; }
 .card .go { display: inline-block; margin-top: 10px; color: var(--link); font-size: 14px; font-weight: 600; }
-.install { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.install { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+.install .card .beta { margin: 12px 0 0; font-size: 14px; color: var(--text2); }
+.tag { display: inline-block; vertical-align: 2px; margin-left: 6px; padding: 2px 7px; border-radius: 6px;
+  font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase;
+  color: var(--blue, #3d7aff); background: color-mix(in srgb, var(--blue, #3d7aff) 16%, transparent); }
 .install .card ol { margin: 10px 0 0; padding-left: 20px; color: var(--text2); font-size: 15px; }
-.install .card .btns { margin: 16px 0 0; }
+/* The buttons sit along the bottom of every card, whatever its steps' length. */
+.install .card { display: flex; flex-direction: column; }
+.install .card .btns { margin: auto 0 0; padding-top: 16px; }
 
 footer { border-top: 1px solid var(--line); margin-top: 64px; }
 footer .f { max-width: 1180px; margin: 0 auto; padding: 24px 20px 40px; color: var(--text3); font-size: 14px;
@@ -257,3 +263,109 @@ svg.i.sm { width: 15px; height: 15px; stroke: currentColor; }
 .checker .done .big svg.i { width: 40px; height: 40px; margin: 0 auto 4px; }
 .m-menu div:not(.t):not(.sep) { align-items: center; }
 .checker .done .ask { justify-content: center; }
+
+/* Guided install: pick a device, then step cards you tick off (site.js remembers them) */
+.devices { display: none; gap: 8px; flex-wrap: wrap; margin: 4px 0 10px; }
+.js .devices { display: flex; }
+.devices button { border: 0; border-radius: 999px; padding: 8px 16px; background: #1c1c1f; color: #d8d8dc; font: 600 15px -apple-system, sans-serif; cursor: pointer; }
+.devices button:hover { background: #26262a; }
+.devices button[aria-pressed="true"] { background: var(--blue); color: #fff; }
+.progress { display: none; align-items: center; gap: 12px; font-size: 13px; font-weight: 600; color: var(--text2); margin: 0 0 18px; }
+.js .progress { display: flex; }
+.progress .tr { flex: 1; height: 6px; border-radius: 3px; background: var(--card); overflow: hidden; }
+.progress .tr i { display: block; height: 100%; width: 0; background: var(--blue); border-radius: 3px; transition: width .3s; }
+.js .device[hidden] { display: none; }
+.js .device > h2:first-child { display: none; }
+.steps { list-style: none; margin: 12px 0; padding: 0; counter-reset: step; }
+.doc .steps { padding-left: 0; }
+.steps > li { counter-increment: step; display: grid; grid-template-columns: 30px minmax(0, 1fr) 240px; gap: 14px; align-items: start;
+              border: 1px solid var(--line); border-radius: 14px; background: var(--raise); padding: 14px 16px; margin: 10px 0; transition: opacity .2s; }
+.steps > li::before { content: counter(step); width: 28px; height: 28px; border-radius: 50%; background: #1c1c20; color: var(--text);
+                      font-size: 14px; font-weight: 700; display: grid; place-items: center; }
+.steps > li.done { opacity: .6; }
+.steps > li.done::before { content: "✓"; background: var(--blue); }
+.steps .tx > b:first-child { display: block; font-size: 16px; color: var(--text); margin-bottom: 2px; }
+.steps .tx p { margin: 2px 0; color: var(--text2); font-size: 15px; }
+.steps .tx .btn { padding: 8px 14px; font-size: 14px; margin-top: 8px; }
+.steps .acts { display: none; gap: 14px; align-items: center; margin-top: 10px; }
+.js .steps .acts { display: flex; }
+.steps .tick { border: 1px solid #3a3a3e; background: none; color: var(--text); font: 600 13px -apple-system, sans-serif; border-radius: 999px; padding: 4px 12px; cursor: pointer; }
+.steps li.done .tick { background: var(--blue); border-color: var(--blue); }
+.steps details { margin: 10px 0 0; border-radius: 10px; background: #0f0f12; }
+.steps details[open] { background: #0f0f12; }
+.steps summary { padding: 8px 12px; font-size: 14px; color: var(--link); }
+.steps details > div { padding: 0 12px 10px 36px; font-size: 14px; }
+.steps details > div p { color: #d0d0d4; font-size: 14px; }
+.steps .pic { font-size: 12px; }
+.steps .pic .m-mac, .steps .pic .m-alert { width: 100%; padding: 12px; }
+.steps .pic .m-mac .appicon { width: 34px; height: 34px; }
+.steps .pic .m-mac b { font-size: 12px; margin: 4px 0 2px; }
+.steps .pic .m-mac p { font-size: 10.5px; margin-bottom: 8px; }
+.steps .pic .m-mac .row span { font-size: 11px; padding: 4px; }
+.steps .pic .m-set { font-size: 12px; }
+.steps .pic .m-set .r { padding: 8px 10px; gap: 8px; }
+.steps .pic .m-set .btn-hl, .steps .pic .m-set .pill { font-size: 11px; padding: 3px 8px; }
+.m-dmg { display: flex; align-items: center; justify-content: space-around; background: #2a2a2c; border: 1px solid #3a3a3d; border-radius: 12px; padding: 18px 10px; color: #ddd; font-size: 11px; text-align: center; }
+.m-dmg img, .m-dmg .fo { width: 44px; height: 44px; border-radius: 10px; display: block; margin: 0 auto 4px; }
+.m-dmg .fo { background: #3d84e6; border-radius: 6px; height: 36px; margin-top: 4px; }
+.m-dmg .ar { font-size: 22px; color: #8e8e93; }
+.m-dmg .hl { outline: 2px solid #ffb340; outline-offset: 3px; border-radius: 10px; }
+@media (prefers-reduced-motion: no-preference) {
+  .steps .pic .hl, .steps .pic .btn-hl, .steps .pic span.hl { animation: ring 1.8s ease-in-out infinite; }
+}
+@keyframes ring { 50% { outline-offset: 5px; outline-color: rgba(255,179,64,.45); } }
+@media (prefers-reduced-motion: reduce) { .progress .tr i, .steps > li { transition: none; } }
+@media (max-width: 700px) {
+  .steps > li { grid-template-columns: 30px minmax(0, 1fr); }
+  .steps .pic { grid-column: 2; }
+}
+
+/* Settings paths: tap one for a drawing of where it is, Open in Bluebox and Copy */
+.js .path.tap { display: inline-flex; align-items: center; gap: 5px; white-space: normal; background: #121a2e; border: 1px solid #23345e; color: #dbe5ff;
+                border-radius: 8px; padding: 0 8px; cursor: pointer; font: inherit; font-weight: 600; line-height: 1.6; text-align: left; }
+.js .path.tap:hover, .js .path.tap[aria-expanded="true"] { background: #18264a; }
+.path.tap svg { width: 13px; height: 13px; flex: none; fill: #8fb0ff; }
+.where { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; margin: 10px 0 14px; padding: 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--raise); }
+.where .m-where { width: 330px; max-width: 100%; display: grid; grid-template-columns: 120px 1fr; background: #1c1c1e; border: 1px solid #333; border-radius: 12px; overflow: hidden; font-size: 12px; }
+.where .m-where .l { background: #151517; padding: 8px 6px; }
+.where .m-where .l small { display: block; color: #8e8e93; font-size: 9.5px; letter-spacing: .06em; text-transform: uppercase; padding: 6px 6px 2px; }
+.where .m-where .l div { padding: 3px 7px; border-radius: 6px; color: #bdbdc2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.where .m-where .l div.cur { background: var(--blue); color: #fff; }
+.where .m-where .r { padding: 10px; min-width: 0; }
+.where .m-where .r b { display: block; color: #fff; font-size: 14px; margin-bottom: 6px; }
+.where .m-where .r small { display: block; color: #8e8e93; font-size: 10px; letter-spacing: .06em; text-transform: uppercase; margin: 6px 0 2px; }
+.where .m-where .r .rw { padding: 6px 8px; border-radius: 6px; color: #fff; }
+.where .m-where .r .rw.hl { outline: 2px solid #ffb340; outline-offset: -2px; background: #2a2614; }
+.where .m-where .r .ph { height: 8px; border-radius: 4px; background: #2c2c2e; margin: 9px 8px; }
+.where .side2 { display: flex; flex-direction: column; gap: 8px; font-size: 14px; color: var(--text2); }
+.where .side2 .btn { padding: 8px 14px; font-size: 14px; }
+.where .side2 small { color: var(--text3); font-size: 12.5px; max-width: 230px; }
+
+/* How Play picks a stream: switch on what you have */
+.flow { display: flex; gap: 8px; align-items: stretch; margin: 14px 0; }
+.flow .bx { flex: 1; border: 1px solid var(--line); border-radius: 12px; padding: 12px; background: var(--raise); font-size: 14px; color: var(--text2); transition: opacity .25s, border-color .25s, background .25s; }
+.flow .bx b { display: block; color: var(--text); font-size: 15px; margin-bottom: 2px; }
+.flow .bx.win { border-color: var(--blue); background: #0b1630; box-shadow: 0 0 0 1px var(--blue); }
+.flow .bx.skip { opacity: .4; }
+.flow .ar { align-self: center; color: var(--text3); }
+.have { display: none; flex-wrap: wrap; gap: 8px; margin: 10px 0 0; }
+.js .have { display: flex; }
+.have button { border: 0; border-radius: 999px; padding: 7px 14px; background: #1c1c1f; color: #a3a3a8; font: 600 14px -apple-system, sans-serif; cursor: pointer; }
+.have button[aria-pressed="true"] { background: var(--blue); color: #fff; }
+.verdict { display: none; padding: 10px 14px; border-radius: 10px; background: #0b1630; color: #dbe5ff; font-size: 15px; margin: 0 0 14px; }
+.js .verdict { display: block; }
+.js .play-list { display: none; }
+@media (max-width: 700px) { .flow { flex-direction: column; } .flow .ar { transform: rotate(90deg); } }
+@media (prefers-reduced-motion: reduce) { .flow .bx { transition: none; } }
+
+/* Home: what do you want to do? */
+.goals { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+.goals a { display: block; border: 1px solid var(--line); background: var(--raise); border-radius: 16px; padding: 18px; color: var(--text); }
+.goals a:hover { background: var(--card); border-color: #2f3d66; text-decoration: none; }
+.goals a svg.i { margin-bottom: 10px; }
+.goals b { display: block; font-size: 17px; }
+.goals small { display: block; color: var(--text2); font-size: 14px; margin-top: 2px; }
+.goals .go { display: inline-block; margin-top: 10px; color: var(--link); font-size: 13px; font-weight: 600; }
+@media (max-width: 900px) { .goals { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 560px) { .goals { grid-template-columns: 1fr; } }
+.devices-q { display: none; } .js .devices-q { display: block; margin-bottom: 4px; }

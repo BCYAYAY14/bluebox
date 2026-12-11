@@ -137,6 +137,14 @@ public final class CachedMetadataProvider: MetadataProvider, @unchecked Sendable
         })
     }
 
+    public func discover(_ query: DiscoverQuery, page: Int) async throws -> Page<Title> {
+        let data = (try? JSONEncoder.sortedKeys.encode(query)) ?? Data()
+        let key = "discover:q:\(String(decoding: data, as: UTF8.self)):\(page)"
+        return filtered(try await store.value(key, lifetime: lifetimes.lists) { [base] in
+            try await base.discover(query, page: page)
+        })
+    }
+
     public func genres() async throws -> [Genre] {
         try await store.value("genres", lifetime: lifetimes.genres) { [base] in try await base.genres() }
     }
@@ -158,7 +166,16 @@ public final class CachedMetadataProvider: MetadataProvider, @unchecked Sendable
                            cast: detail.cast, crew: detail.crew, logo: detail.logo, seasons: detail.seasons,
                            related: detail.related.filter { filter.allows($0, certification: known[$0.key]) },
                            certification: detail.certification, imdbID: detail.imdbID, collection: detail.collection,
-                           originalLanguage: detail.originalLanguage)
+                           originalLanguage: detail.originalLanguage, keywords: detail.keywords)
+    }
+
+    /// A title's detail from memory or the disk, whatever its age, without
+    /// asking: taste learns directors, actors and keywords from title pages
+    /// you've already opened, so learning sends nothing anywhere.
+    public func storedDetail(for key: MediaKey) async -> TitleDetail? {
+        let cacheKey = "detail:\(key.rawValue)"
+        if let hit: TitleDetail = await store.peek(cacheKey, lifetime: .infinity) { return hit }
+        return await disk?.load(TitleDetail.self, forKey: cacheKey)?.value
     }
 
     /// A title's detail still in memory, without asking (Home's next-episode
@@ -410,10 +427,11 @@ extension TitleDetail {
     func rekeyed(to key: MediaKey) -> TitleDetail {
         let t = title
         let renamed = Title(key: key, kind: t.kind, name: t.name, overview: t.overview, releaseDate: t.releaseDate,
-                            genreIDs: t.genreIDs, voteAverage: t.voteAverage, poster: t.poster, backdrop: t.backdrop)
+                            genreIDs: t.genreIDs, voteAverage: t.voteAverage, voteCount: t.voteCount, poster: t.poster, backdrop: t.backdrop)
         return TitleDetail(title: renamed, tagline: tagline, runtimeMinutes: runtimeMinutes, genres: genres, cast: cast,
                            crew: crew, logo: logo, seasons: seasons, related: related, certification: certification,
-                           imdbID: imdbID ?? key.imdbID, collection: collection, originalLanguage: originalLanguage)
+                           imdbID: imdbID ?? key.imdbID, collection: collection, originalLanguage: originalLanguage,
+                           keywords: keywords)
     }
 }
 
@@ -498,4 +516,13 @@ actor MetadataDiskCache {
         }
         for url in sorted.prefix(urls.count - maxFiles) { try? fm.removeItem(at: url) }
     }
+}
+
+private extension JSONEncoder {
+    /// The same query always makes the same cache key.
+    static let sortedKeys: JSONEncoder = {
+        let e = JSONEncoder()
+        e.outputFormatting = .sortedKeys
+        return e
+    }()
 }

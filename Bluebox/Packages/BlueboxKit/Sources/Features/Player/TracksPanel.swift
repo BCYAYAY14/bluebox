@@ -78,6 +78,10 @@ struct TracksPanel: View {
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Audio and Subtitles")
         .accessibilityIdentifier("tracksPicker")
+        #if !os(tvOS)
+        // Generate and Sync to the Audio live here: the AI sheet comes the first time (AINotice.swift).
+        .modifier(AINoticeOnFirstUse())
+        #endif
     }
 
     private var pageTransition: AnyTransition { reduceMotion ? .opacity : .push(from: .trailing) }

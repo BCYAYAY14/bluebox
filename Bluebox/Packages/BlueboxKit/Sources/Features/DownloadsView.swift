@@ -49,9 +49,11 @@ struct DownloadsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: Spacing.l) {
                 if usesTopNav { titleRow }
+                if app.offersEveryonesDownloads { whoseRow }
                 if hasDownloads {
                     NavigationLink { DownloadQueueView() } label: { DownloadQueueCard() }
                         .buttonStyle(PressableStyle())
+                        .frame(maxWidth: DownloadsLayout.column, alignment: .leading)
                         .accessibilityIdentifier("downloadsQueueCard")
                 }
                 if !hasDownloads {
@@ -72,13 +74,18 @@ struct DownloadsView: View {
                         DownloadShowPoster(show: show, width: poster) {
                             ask(.deleteShow(title: show.title, show.rows.map(\.record)))
                         }
+                        .overlay(alignment: .topLeading) { owners(show.rows.map(\.record)) }
                         .raiseOnHover()
                     }
                 }
             }
             if !shelves.movies.isEmpty {
                 shelf("Movies", inset: inset) {
-                    ForEach(shelves.movies) { row in DownloadPoster(model: row, width: poster).id(row.id).raiseOnHover() }
+                    ForEach(shelves.movies) { row in
+                        DownloadPoster(model: row, width: poster).id(row.id)
+                            .overlay(alignment: .topLeading) { owners([row.record]) }
+                            .raiseOnHover()
+                    }
                 }
             }
             Color.clear.frame(height: Spacing.xxl)
@@ -89,7 +96,10 @@ struct DownloadsView: View {
         // for the queue card: a crossfade, not a cut.
         .animation(Motion.standard(reduceMotion), value: hasDownloads)
         .reportsHeaderScroll()
-        .background { DownloadsChangeObserver { await reload() } }
+        // The shelves change when downloads come, go or finish, not with progress.
+        .background { DownloadsChangeObserver(followsProgress: false) { await reload() } }
+        .onChange(of: app.downloadsShowEveryone) { Task { await reload() } }
+        .onChange(of: app.currentProfileID) { Task { await reload() } }
         .blueboxScreen()
         .navigationTitle("Downloads")
         .toolbar {
@@ -127,11 +137,40 @@ struct DownloadsView: View {
         .padding(.top, Spacing.xxxl)
     }
 
+    /// Mine and Everyone's (DECISIONS.md, downloads per profile, question 8 A):
+    /// chips, as Library and New & Hot choose, not a segmented control.
+    private var whoseRow: some View {
+        @Bindable var app = app
+        return HStack(spacing: Spacing.s) {
+            CategoryChip("Mine", selected: !app.downloadsShowEveryone) { app.downloadsShowEveryone = false }
+            CategoryChip("Everyone's", selected: app.downloadsShowEveryone) { app.downloadsShowEveryone = true }
+            Spacer(minLength: 0)
+        }
+        .accessibilityIdentifier("downloadsWhose")
+    }
+
+    /// The profiles that have a download, as small badges on its poster
+    /// (only with more than one profile). A shared one is stored once.
+    @ViewBuilder private func owners(_ records: [DownloadRecord]) -> some View {
+        if app.showsSharedTags {
+            let ids = records.reduce(into: Set<String>()) { $0.formUnion($1.owners ?? Set(app.profiles.map(\.id))) }
+            let who = app.profiles.filter { !$0.isRemoved && ids.contains($0.id) }
+            HStack(spacing: -4) {
+                ForEach(who.prefix(4)) { p in
+                    ProfileBadge(symbol: p.symbol, color: p.color, size: 16)
+                        .overlay(RoundedRectangle(cornerRadius: 3.2, style: .continuous).strokeBorder(.black.opacity(0.5), lineWidth: 1))
+                }
+            }
+            .padding(6)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(verbatim: who.map(\.name).joined(separator: ", ")))
+            .allowsHitTesting(false)
+        }
+    }
+
     private var titleRow: some View {
         HStack(alignment: .center) {
             Text("Downloads").font(Typography.pageTitle).accessibilityAddTraits(.isHeader)
-            // Downloads belong to the device, not the profile: say so once there's more than one.
-            if app.showsSharedTags { SharedTag() }
             Spacer()
             if hasDownloads { actionsMenu }
         }
@@ -177,7 +216,7 @@ struct DownloadsView: View {
                     }
                 }
                 BlueboxMenuButton("Delete All…", systemImage: "trash", role: .destructive) {
-                    ask(.deleteAll(app.downloads.all()))
+                    ask(.deleteAll(app.shownDownloads()))
                 }
             }
         } label: {
@@ -199,11 +238,16 @@ struct DownloadsView: View {
     /// Asks in Bluebox's own dialog, as the rest of the app does, not the system's.
     private func ask(_ c: Confirmation) {
         let (title, message, button): (String, String, String), list: [DownloadRecord]
+        let everyone = app.downloadsShowEveryone && app.offersEveryonesDownloads
+        let sharedStay = app.showsSharedTags && !everyone
+        var everything = false
+        if case .deleteAll = c { everything = everyone }
         switch c {
         case .deleteAll(let all):
             list = all
             (title, message, button) = (String(localized: "Delete all downloads?"),
-                                        "\(all.count) download\(all.count == 1 ? "" : "s") and \(Formatters.bytes(Self.bytes(all))) will be removed from this device, including unfinished ones.",
+                                        "\(all.count) download\(all.count == 1 ? "" : "s") and \(Formatters.bytes(Self.bytes(all))) will be removed from this device, including unfinished ones."
+                                        + (sharedStay ? " Ones another profile also has stay for them." : ""),
                                         String(localized: "Delete All Downloads"))
         case .deleteWatched(let watched):
             list = watched
@@ -217,7 +261,11 @@ struct DownloadsView: View {
                                         "Delete \(episodes.count) Episode\(episodes.count == 1 ? "" : "s")")
         }
         app.alert = AppAlert(title: title, message: message, actions: [
-            .init(button, role: .primary) { [app] in app.deleteDownloads(list) },
+            // Delete All under Everyone's empties the device; anything else is
+            // this profile letting go (`removeDownloads`).
+            .init(button, role: .primary) { [app, everything] in
+                if everything { app.deleteDownloads(list) } else { app.removeDownloads(list) }
+            },
             .init(String(localized: "Cancel"), role: .cancel),
         ])
     }
@@ -225,13 +273,15 @@ struct DownloadsView: View {
     /// Rebuilds the shelves from finished downloads. Progress ticks change
     /// nothing here, so the comparison leaves the page alone.
     private func reload() async {
-        let manager = app.downloads
         let pending = PendingDownloadDeletes.shared
         // A download deleted a moment ago is gone from here while its Undo is offered.
-        let all = manager.all().filter { !pending.contains($0.id) }
-        let finished = all.filter { $0.state == .completed }.map { DownloadRowModel(record: $0, stats: nil, wait: nil) }
-        let fresh = DownloadShelves.make(finished)
-        if fresh.ids != shelves.ids || fresh.movies != shelves.movies { shelves = fresh }
+        // The watching profile's, or everyone's (downloads per profile).
+        let all = app.shownDownloads().filter { !pending.contains($0.id) }
+        // Unfinished ones too, so a show's poster can say how many more are coming.
+        let fresh = DownloadShelves.make(all.map { DownloadRowModel(record: $0, stats: nil, wait: nil) })
+        if fresh.ids != shelves.ids || fresh.movies != shelves.movies || fresh.shows.map(\.coming) != shelves.shows.map(\.coming) {
+            shelves = fresh
+        }
         if hasDownloads != !all.isEmpty { hasDownloads = !all.isEmpty }
         updateScreenAwake()
     }
@@ -255,13 +305,17 @@ struct DownloadsChangeObserver: View {
     /// A tab kept alive behind the visible one doesn't follow downloads; it
     /// catches up as it comes back.
     @Environment(\.isTabVisible) private var isTabVisible
+    /// False: only when a download comes, goes, changes state or changes
+    /// hands, for lists that progress ticks don't change.
+    var followsProgress = true
     let action: () async -> Void
 
     var body: some View {
+        let revision = followsProgress ? app.downloadsRevision : app.downloadsMembershipRevision
         Color.clear
             .frame(width: 0, height: 0)
             .accessibilityHidden(true)
-            .task(id: isTabVisible ? "\(app.downloadsRevision)-\(PendingDownloadDeletes.shared.revision)" : "hidden") {
+            .task(id: isTabVisible ? "\(revision)-\(PendingDownloadDeletes.shared.revision)" : "hidden") {
                 guard isTabVisible else { return }
                 await action()
             }
@@ -318,11 +372,11 @@ struct DownloadQueueSummary: Equatable {
     var isEmpty: Bool { downloading + queued + paused + failed == 0 }
     var fraction: Double { expectedBytes > 0 ? Double(receivedBytes) / Double(expectedBytes) : 0 }
 
-    /// "3 downloading · 2 queued", "2 paused", "All downloads finished".
+    /// "3 downloading · 2 waiting", "2 paused", "All downloads finished".
     var headline: String {
         var parts: [String] = []
         if downloading > 0 { parts.append("\(downloading) downloading") }
-        if queued > 0 { parts.append("\(queued) queued") }
+        if queued > 0 { parts.append("\(queued) waiting") }
         if paused > 0 { parts.append("\(paused) paused") }
         if failed > 0 { parts.append("\(failed) failed") }
         return parts.isEmpty ? "All downloads finished" : parts.joined(separator: " · ")
@@ -341,8 +395,8 @@ struct DownloadQueueSummary: Equatable {
     }
 }
 
-/// The card at the top of Downloads: rings for the queue's progress and the
-/// storage, what's running and how fast, the network and free space.
+/// The card at the top of Downloads: what's running and how fast, one bar
+/// for the whole queue, and the space downloads use (and why they wait).
 /// Reads download progress in its own body, so ticks re-render only this.
 struct DownloadQueueCard: View {
     @Environment(AppModel.self) private var app
@@ -356,11 +410,12 @@ struct DownloadQueueCard: View {
         let manager = app.downloads
         let summary = DownloadQueueSummary(queue: manager.queue(), stats: manager.liveStats, wait: manager.wait)
         HStack(spacing: Spacing.m) {
-            ring(summary.isEmpty ? 1 : summary.fraction, tint: summary.downloading > 0 ? Palette.brand : Palette.textTertiary) {
-                Image(systemName: summary.isEmpty ? "checkmark" : summary.downloading > 0 ? "arrow.down" : "pause.fill")
-                    .font(.system(size: 13, weight: .bold))
-            }
-            .accessibilityHidden(true)
+            Image(systemName: summary.isEmpty ? "checkmark" : summary.downloading > 0 ? "arrow.down" : "pause.fill")
+                .font(.system(size: 15, weight: .bold))
+                .foregroundStyle(summary.downloading > 0 ? Palette.brandBright : Palette.textSecondary)
+                .frame(width: 40, height: 40)
+                .background(Palette.elevated, in: Circle())
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(summary.headline).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.textPrimary)
                     .contentTransition(.numericText())
@@ -372,13 +427,16 @@ struct DownloadQueueCard: View {
                     // Ticks carry no animation of their own: this rolls the speed and time left.
                     .animation(Motion.progress, value: summary.detail)
                     .accessibilityHidden(summary.detail == nil)
-                Label(networkLine, systemImage: networkSymbol)
-                    .font(.caption).foregroundStyle(Palette.textTertiary)
-                    .labelStyle(CompactLabelStyle())
+                // The whole queue's progress, in one bar: the only one on the card.
+                EdgeProgressBar(fraction: summary.isEmpty ? 1 : summary.fraction, height: 4,
+                                tint: summary.downloading > 0 ? Palette.brand : Palette.textTertiary)
+                    .clipShape(Capsule())
+                    .animation(Motion.progress, value: summary.fraction)
+                    .padding(.vertical, 4)
+                    .accessibilityHidden(true)
+                Text(verbatim: storageLine).font(.caption.monospacedDigit()).foregroundStyle(Palette.textTertiary)
             }
             .lineLimit(1)
-            Spacer(minLength: Spacing.s)
-            if let storage { storageRing(storage) }
             Image(systemName: "chevron.right")
                 .font(.footnote.weight(.bold))
                 .foregroundStyle(Palette.textTertiary)
@@ -401,43 +459,24 @@ struct DownloadQueueCard: View {
         }
     }
 
-    private func ring<Inner: View>(_ fraction: Double, tint: Color, @ViewBuilder inner: () -> Inner) -> some View {
-        ProgressRing(fraction: fraction, lineWidth: 3.5, tint: tint)
-            .frame(width: 44, height: 44)
-            .overlay { inner().foregroundStyle(Palette.textPrimary) }
-    }
-
-    /// Bluebox's share of the storage limit, or of the device when there's none.
-    private func storageRing(_ s: DownloadStorage) -> some View {
-        let limit = app.downloadSettings.storageLimitBytes
-        let total = limit ?? (s.freeBytes.map { $0 + s.usedBytes } ?? s.usedBytes)
-        let fraction = total > 0 ? Double(s.usedBytes) / Double(total) : 0
-        return VStack(spacing: 2) {
-            ProgressRing(fraction: fraction, lineWidth: 3, tint: fraction > 0.9 ? SwarmHealth.fair : Palette.textSecondary)
-                .frame(width: 30, height: 30)
-            Text(Formatters.bytes(s.usedBytes)).font(.caption2.monospacedDigit()).foregroundStyle(Palette.textTertiary)
+    /// "Downloads use 8 GB · 41 GB free", "Downloads use 8 GB of 50 GB", with
+    /// "Offline · " or "Mobile data · " first when that's why things wait.
+    private var storageLine: String {
+        let c = app.downloads.currentConditions
+        let network: String? = !c.isOnline ? "Offline" : c.isExpensive ? "Mobile data" : nil
+        var space: String?
+        if let storage {
+            let used = Formatters.bytes(storage.usedBytes)
+            if let limit = app.downloadSettings.storageLimitBytes {
+                space = "Downloads use \(used) of \(Formatters.bytes(limit))"
+            } else {
+                space = ["Downloads use \(used)", storage.freeBytes.map { "\(Formatters.bytes($0)) free" }]
+                    .compactMap { $0 }.joined(separator: " · ")
+            }
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Downloads use \(Formatters.bytes(s.usedBytes))" + (limit.map { " of \(Formatters.bytes($0))" } ?? ""))
+        let line = [network, space].compactMap { $0 }.joined(separator: " · ")
+        return line.isEmpty ? " " : line
     }
-
-    /// "Wi‑Fi · 41 GB free", "Mobile data · 41 GB free", "Offline".
-    private var networkLine: String {
-        let c = app.downloads.currentConditions
-        let network = !c.isOnline ? "Offline" : c.isExpensive ? "Mobile data" : Self.unmetered
-        return [network, storage?.freeBytes.map { "\(Formatters.bytes($0)) free" }].compactMap { $0 }.joined(separator: " · ")
-    }
-
-    private var networkSymbol: String {
-        let c = app.downloads.currentConditions
-        return !c.isOnline ? "wifi.slash" : c.isExpensive ? "antenna.radiowaves.left.and.right" : "wifi"
-    }
-
-    #if os(iOS) || os(tvOS)
-    private static let unmetered = "Wi‑Fi"
-    #else
-    private static let unmetered = "Online"
-    #endif
 }
 
 /// An icon and text with a tight gap, for one-line captions.
@@ -495,6 +534,13 @@ struct DownloadRowModel: Identifiable, Equatable {
     }
 }
 
+/// Measures the Downloads screens share.
+enum DownloadsLayout {
+    /// The widest the queue card, queue rows and a show's episodes get on a
+    /// big window, so bars, buttons and words stay near each other.
+    static let column: CGFloat = 760
+}
+
 /// The tab's sections: what's still downloading, finished movies, and
 /// finished episodes grouped by show.
 struct DownloadShelves {
@@ -504,6 +550,8 @@ struct DownloadShelves {
         let artworkURL: URL?
         /// Episodes in order.
         let rows: [DownloadRowModel]
+        /// Episodes of the show still downloading, waiting or paused.
+        var coming = 0
         var seriesKey: MediaKey { MediaKey(rawValue: id) }
         var seasons: [Int] { Array(Set(rows.compactMap { $0.record.mediaKey?.episodeNumbers?.season })).sorted() }
         var bytes: Int64 { rows.reduce(0) { $0 + ($1.record.expectedBytes ?? $1.record.receivedBytes) } }
@@ -518,11 +566,13 @@ struct DownloadShelves {
                 .compactMap { $0 }.joined(separator: " · ")
         }
 
-        /// "Season 2 · 3.7 GB", for under a poster.
+        /// "Season 2 · 3.7 GB" for under a poster, or "Season 2 · 1 of 3 in"
+        /// while more are coming, so it agrees with the show's page.
         var shortSummary: String {
             let s = seasons
             let seasonText = s.count == 1 ? (s[0] == 0 ? "Specials" : "Season \(s[0])") : s.isEmpty ? nil : "\(s.count) seasons"
-            return [seasonText, Formatters.bytes(bytes)].compactMap { $0 }.joined(separator: " · ")
+            let amount = coming > 0 ? "\(rows.count) of \(rows.count + coming) in" : Formatters.bytes(bytes)
+            return [seasonText, amount].compactMap { $0 }.joined(separator: " · ")
         }
     }
 
@@ -544,7 +594,8 @@ struct DownloadShelves {
         let shows = series.map { key, rows in
             let sorted = rows.sorted { order($0) < order($1) }
             return Show(id: key.rawValue, title: sorted.first?.record.title ?? "Series",
-                        artworkURL: sorted.first { $0.record.artworkURL != nil }?.record.artworkURL, rows: sorted)
+                        artworkURL: sorted.first { $0.record.artworkURL != nil }?.record.artworkURL, rows: sorted,
+                        coming: active.filter { $0.record.mediaKey?.seriesKey == key }.count)
         }
         .sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
         movies.sort { ($0.record.completedAt ?? $0.record.createdAt) > ($1.record.completedAt ?? $1.record.createdAt) }
@@ -564,6 +615,7 @@ struct DownloadShelves {
 /// upgrade was found. Tap to play; the menu has Swap and Delete.
 struct DownloadPoster: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let model: DownloadRowModel
     let width: CGFloat
     @State private var menuOpen = false
@@ -583,8 +635,9 @@ struct DownloadPoster: View {
                 ZStack(alignment: .topTrailing) {
                     ArtworkView(url: record.artworkURL, fallbackTitle: record.title, kind: .poster, pixelWidth: Int(width * 2))
                         .frame(width: width, height: height)
-                    if record.state == .completed { CheckDot(size: 20).padding(6) }
+                    if record.state == .completed { CheckDot(size: 20).padding(6).transition(Motion.pop(reduceMotion, scale: 0.6)) }
                 }
+                .animation(Motion.snappy(reduceMotion), value: record.state == .completed)
                 .frame(width: width, height: height)
                 .clipShape(RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
                 // Home's poster hover, a little smaller so it stays clear of the title under it.
@@ -655,8 +708,9 @@ struct DownloadShowPoster: View {
         .hoverHighlight($hovering)
         // Bluebox's own menu, as on every poster, not the system's.
         .blueboxContextMenu(show.title, gate: gate) {
+            BlueboxMenuTitle(show.title, subtitle: show.shortSummary)
             BlueboxMenuSection {
-                BlueboxMenuButton("Show Episodes", systemImage: "list.bullet", subtitle: show.shortSummary) { pushRoute(route) }
+                BlueboxMenuButton("Show Episodes", systemImage: "list.bullet") { pushRoute(route) }
             }
             BlueboxMenuSection {
                 BlueboxMenuButton("Delete All Episodes", systemImage: "trash", role: .destructive) { deleteAll() }
@@ -679,6 +733,9 @@ enum DownloadActions {
     ///   - stalled: a running torrent that gets nothing, so Try Another Release is offered.
     @BlueboxMenuBuilder
     static func menu(_ r: DownloadRecord, app: AppModel, details: String? = nil, stalled: Bool = false) -> [BlueboxMenuEntry] {
+        // What it's about first, as on every other poster's menu: opened above a
+        // poster it can cover others, and this says which one it belongs to.
+        BlueboxMenuTitle(r.title, subtitle: DownloadRowModel(record: r, stats: nil, wait: nil).episodeLabel)
         if let message = r.failureMessage {
             BlueboxMenuAlertBlock(BlueboxMenuAlert(title: String(localized: "Download failed"), message: message))
         } else if let details {

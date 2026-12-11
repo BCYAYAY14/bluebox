@@ -50,9 +50,10 @@ enum AINotice {
     }
 }
 
-/// Presents the AI sheet at launch when `AINotice` says so, once nothing
-/// else is in front (the Who's Watching gate, the player). UI tests skip it
-/// unless `-ai-notice` asks for it.
+/// At launch, only for screenshots: `-ai-notice` shows the AI sheet as a
+/// first launch would. Everyone else sees it when it's relevant, the first
+/// time the subtitle tools open (`AINoticeOnFirstUse`), not over Home: the
+/// welcome flow is what a first launch is about.
 struct AINoticeHost: ViewModifier {
     /// Who's Watching is up: wait until a profile is picked.
     let isBlocked: Bool
@@ -64,14 +65,11 @@ struct AINoticeHost: ViewModifier {
     func body(content: Content) -> some View {
         content
             .task(id: isBlocked) {
-                guard !isBlocked, !checked else { return }
-                let args = ProcessInfo.processInfo.arguments
-                guard !args.contains("-ui-testing") || args.contains("-ai-notice") else { return }
-                // After the launch intro and the first Home load, not over them.
+                guard !isBlocked, !checked, ProcessInfo.processInfo.arguments.contains("-ai-notice") else { return }
                 try? await Task.sleep(for: .seconds(1.2))
                 guard !Task.isCancelled, !isBlocked, app.activePlayer == nil else { return }
                 checked = true
-                showing = AINotice.showing(seen: args.contains("-ai-notice") ? 0 : seen)
+                showing = .everything
             }
             .sheet(item: $showing, onDismiss: { seen = AINotice.version }) { showing in
                 AITransparencySheet(showing: showing) { self.showing = nil }
@@ -351,5 +349,30 @@ private struct AISwitches: View {
         .toggleStyle(.switch)
         .padding(.horizontal, Spacing.l)
         .padding(.vertical, Spacing.m)
+    }
+}
+
+/// On the player's Audio & Subtitles card, where Generate Subtitles and Sync
+/// to the Audio are: the AI sheet the first time it opens, then only when an
+/// update adds or changes something that uses AI (`AINotice.showing`).
+struct AINoticeOnFirstUse: ViewModifier {
+    @Environment(AppModel.self) private var app
+    @AppStorage(AINotice.seenKey) private var seen = 0
+    @State private var showing: AINotice.Showing?
+
+    func body(content: Content) -> some View {
+        content
+            .task {
+                guard !ProcessInfo.processInfo.arguments.contains("-ui-testing") else { return }
+                // Once the card has slid in, not during it.
+                try? await Task.sleep(for: .seconds(0.4))
+                guard !Task.isCancelled else { return }
+                showing = AINotice.showing(seen: seen)
+            }
+            .sheet(item: $showing, onDismiss: { seen = AINotice.version }) { showing in
+                AITransparencySheet(showing: showing) { self.showing = nil }
+                    .environment(app)
+                    .remoteModal { self.showing = nil }
+            }
     }
 }

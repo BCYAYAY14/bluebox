@@ -292,6 +292,13 @@ extension AppModel {
         case .search(let query):
             if activePlayer != nil { await closePlayer() }
             features.tabRequest = TabRequest(tab: .search, search: query)
+        case .settings(let path):
+            // The docs' Open in Bluebox. A path this device doesn't have (a
+            // Mac-only row on an iPhone) opens Settings where it was.
+            if activePlayer != nil { await closePlayer() }
+            let target = SettingsSearchIndex.resolve(path: path)
+            settingsRowRequest = target?.row.map { SettingsRowRequest(entry: $0) }
+            settingsOpenRequest = SettingsOpenRequest(page: target?.page)
         }
     }
 

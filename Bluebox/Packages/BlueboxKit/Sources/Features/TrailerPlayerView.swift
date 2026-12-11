@@ -31,6 +31,35 @@ public struct TrailerPlayerView: View {
         self.onReady = onReady; self.onEnd = onEnd
     }
 
+    /// Pays WebKit's one-time setup now: its first web view in a process reads
+    /// every installed font and starts the GPU process on the main thread,
+    /// 150–450 ms measured on a Mac, against about 50 ms for later ones. Call it
+    /// while nothing on screen moves (the launch wordmark holding still), so
+    /// that stall doesn't land on Home a second after it appears, when the
+    /// hero's preview starts. Only the first call does anything.
+    @MainActor public static func warmUp() {
+        #if !os(tvOS)
+        guard !warmedUp else { return }
+        warmedUp = true
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .nonPersistent()
+        let web = WKWebView(frame: .zero, configuration: config)
+        web.loadHTMLString("", baseURL: nil)
+        // Kept until the first real player is made (or 10 s pass): freed at
+        // once, WebKit could wind its processes down before the hero's preview
+        // needs them, and the setup would be paid again.
+        warmView = web
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(10))
+            warmView = nil
+        }
+        #endif
+    }
+    @MainActor private static var warmedUp = false
+    #if !os(tvOS)
+    @MainActor fileprivate static var warmView: WKWebView?
+    #endif
+
     public var body: some View {
         YouTubeWebView(youtubeKey: youtubeKey, muted: muted, showsControls: showsControls,
                        onEvent: { event in
@@ -40,7 +69,7 @@ public struct TrailerPlayerView: View {
                            }
                        })
             .opacity(isPlaying ? 1 : 0)  // no YouTube loading chrome before the first frame
-            .animation(.easeInOut(duration: 0.35), value: isPlaying)
+            .animation(Motion.appear, value: isPlaying)
             .background(Color.black)
             .accessibilityLabel("Trailer")
     }
@@ -51,6 +80,7 @@ public struct TrailerSheet: View {
     let video: TitleVideo
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var ready = false
     @State private var failed = false
 
@@ -99,10 +129,13 @@ public struct TrailerSheet: View {
                     if !ready {
                         ProgressView()
                             .tint(.white)
+                            .transition(.opacity)
                     }
                 }
             }
             .aspectRatio(16 / 9, contentMode: .fit)
+            .animation(Motion.standard(reduceMotion), value: failed)
+            .animation(Motion.appear, value: ready)
             Spacer(minLength: 0)
         }
         .background(Color.black.ignoresSafeArea())
@@ -190,6 +223,8 @@ private struct YouTubeWebView: PlatformViewRepresentable {
         config.websiteDataStore = .nonPersistent()  // no YouTube cookies kept
         config.userContentController.add(WeakMessageHandler(coordinator), name: "bluebox")
         let web = WKWebView(frame: .zero, configuration: config)
+        // WebKit is up now; the warm-up's view has done its job.
+        TrailerPlayerView.warmView = nil
         web.navigationDelegate = coordinator
         #if os(iOS) || os(tvOS)
         web.isOpaque = false

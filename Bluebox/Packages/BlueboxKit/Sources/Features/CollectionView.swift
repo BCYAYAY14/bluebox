@@ -212,7 +212,8 @@ struct CollectionView: View {
             let c = try await app.collection(id: ref.id)
             let runtimes = await app.runtimes(for: c.parts)
             totalMinutes = c.parts.reduce(0) { $0 + (runtimes[$1.key] ?? 0) }
-            withAnimation(collection == nil ? nil : Motion.snappy(reduceMotion)) { collection = c }
+            // The first answer fades in over the skeleton; later ones settle the order.
+            withAnimation(collection == nil ? Motion.standard(reduceMotion) : Motion.snappy(reduceMotion)) { collection = c }
             error = nil
         } catch is CancellationError {
         } catch {

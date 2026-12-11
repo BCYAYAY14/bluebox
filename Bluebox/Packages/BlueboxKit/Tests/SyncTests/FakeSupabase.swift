@@ -131,7 +131,8 @@ final class FakeSupabase: HTTPClient, @unchecked Sendable {
         struct Body<T: Decodable>: Decodable { let profile: String?; let items: [T] }
         // Library rows are stored per "user|profile"; the old RPCs mean the default profile.
         let query = URLComponents(url: req.url!, resolvingAgainstBaseURL: false)!.queryItems ?? []
-        let pulledProfile = query.first { $0.name == "profile_id" }?.value.map { String($0.dropFirst(4).dropLast()) } ?? "default"
+        // Like PostgREST, a top-level `eq.` value is taken literally: quotes stay part of it.
+        let pulledProfile = query.first { $0.name == "profile_id" }?.value.map { String($0.dropFirst("eq.".count)) } ?? "default"
         switch path {
         case "/rest/v1/rpc/sync_progress", "/rest/v1/rpc/sync_progress_for":
             let body = try! dec.decode(Body<ProgressRow>.self, from: req.httpBody!)

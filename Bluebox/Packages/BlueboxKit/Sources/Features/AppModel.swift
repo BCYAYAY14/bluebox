@@ -44,6 +44,15 @@ public final class AppModel {
     /// Fix Match choices for local and debrid files (`AppModel+FixMatch`).
     @ObservationIgnored let matchOverrides: MatchOverrides
     public private(set) var activePlayer: PlayerSession?
+    /// The close under way, which other closes (and Play) wait for.
+    @ObservationIgnored private var closingPlayer: Task<Void, Never>?
+    /// True while the player closes: on the Mac its keys (Escape, full screen) stand down.
+    public private(set) var isClosingPlayer = false
+    #if os(macOS)
+    /// Set by the player while it's up: leaves the full screen it entered, so
+    /// `closePlayer` fades it out only once the window is back to its size.
+    @ObservationIgnored var leavePlayerFullScreen: (@MainActor () async -> Void)?
+    #endif
     @ObservationIgnored private var activeVariant: MediaVariant?
     /// The Jellyfin or Emby item last reported as playing, so it can be
     /// reported stopped when the player closes or Up Next moves on.
@@ -119,6 +128,9 @@ public final class AppModel {
     @ObservationIgnored public let downloads: DownloadManager
     /// Bumped when any download changes, so download buttons and the list refresh.
     public private(set) var downloadsRevision = 0
+    /// Bumped only when a download comes, goes, finishes, changes state or
+    /// changes hands, not on progress ticks: Downloads' shelves follow this.
+    public private(set) var downloadsMembershipRevision = 0
     /// Keys with a finished download. Only reassigned when the set changes, so the "Downloaded"
     /// badge doesn't re-render every screen on each progress tick.
     public private(set) var completedDownloadKeys: Set<MediaKey> = []
@@ -177,6 +189,16 @@ public final class AppModel {
     /// The iPad menu bar's Settings… and Manage Profiles…: RootView opens the
     /// Settings sheet there (the Mac opens its Settings window directly).
     public var settingsOpenRequest: SettingsOpenRequest?
+    /// The row a docs link asked for (`bluebox://settings?path=…`), for
+    /// SettingsView to scroll to and flash once it's showing.
+    var settingsRowRequest: SettingsRowRequest?
+    /// The Wrapped year Home's banner asked to play: RootView shows the story.
+    var wrappedRequest: WrappedRequest?
+    /// Bumped when Wrapped's banner is dismissed, so Home looks again.
+    var wrappedRevision = 0
+    /// The last Wrapped story worked out, shared by Home's banner, My Bluebox
+    /// and the story itself (`wrappedStory(year:)`).
+    @ObservationIgnored var wrappedStoryCache: (key: String, task: Task<WrappedStoryData?, Never>)?
     @ObservationIgnored private var bootstrapped = false
     /// Torrents the user added (magnet links / .torrent files). Never searched for.
     @ObservationIgnored public let torrents: TorrentSource
@@ -186,6 +208,22 @@ public final class AppModel {
     public private(set) var debridKey: String
     /// What Play is doing while an add-on release is found and buffered.
     public private(set) var addonStatus: AddonPlaybackStatus?
+    /// Releases tried for the title playing and passed over, with why, oldest
+    /// first: for the loading words, the player's notice, and the list when
+    /// none play (DECISIONS.md, sources, question 4 A). Cleared by each Play,
+    /// and when the player moves on to another title (`attemptsKey`).
+    public private(set) var releaseAttempts: [ReleaseAttempt] = []
+    /// Torrents that failed while playing this title, so recovery doesn't go back to them.
+    @ObservationIgnored var triedHashes: Set<String> = []
+    /// The full names of releases that failed for this title, for releases
+    /// with no hash to go by (debrid links). `releaseAttempts` keeps the short
+    /// name, which is for showing.
+    @ObservationIgnored var triedNames: Set<String> = []
+    /// The title the three above belong to.
+    @ObservationIgnored private var attemptsKey: MediaKey?
+    /// Bumped each time a release failed mid-stream and recovery found
+    /// another to open: the player's "Trying another release" notice.
+    public private(set) var releaseSwitches = 0
     /// What Play is opening, for the preparing overlay's title and art.
     public private(set) var preparingItem: NowPlayingItem?
     /// Bumped by every `play`: only the newest one opens the player (a double
@@ -366,6 +404,7 @@ public final class AppModel {
             let records = self.downloads.all()
             let statesChanged = self.downloadKeyRevisions.update(records, wait: self.downloads.wait)
             if statesChanged {
+                self.downloadsMembershipRevision += 1
                 self.refreshDownloadSummary(records)
                 self.announceDownloadChanges(records)
                 DownloadPowerMonitor.shared.downloadsChanged(records, manager: self.downloads)
@@ -421,6 +460,14 @@ public final class AppModel {
                 // resolving the next episode, would leave the buffering overlay
                 // up after the player closes.
                 guard let self, self.preparing != nil else { return }
+                // A release passed over is kept for the words, not shown as a step.
+                if case .movedOn(let attempt) = status {
+                    self.releaseAttempts.append(attempt)
+                    // Dead on Play, so recovery mid-stream doesn't go back to them.
+                    self.triedHashes.formUnion(attempt.hashes)
+                    self.triedNames.insert(attempt.release)
+                    return
+                }
                 self.addonStatus = status
             }
         }
@@ -492,7 +539,8 @@ public final class AppModel {
     public func prepareForTermination(timeout: Duration = .seconds(6)) async {
         let work = Task { @MainActor in
             preparing?.cancel()
-            if activePlayer != nil { await closePlayer() }
+            // Quitting: no waiting on the turn upright or full screen's exit.
+            if activePlayer != nil { await closePlayer(animated: false) }
             await addons.stopStreaming(waitForTeardown: true)
             await downloads.setTorrentsSuspended(true)
         }
@@ -683,10 +731,11 @@ public final class AppModel {
         do {
             let s = try await libraryStore(for: id)
             guard id != currentProfileID else { return }  // another switch got there while it opened
-            if activePlayer != nil { await closePlayer() }
+            if activePlayer != nil { await closePlayer(animated: false) }
             store = s
             currentProfileID = id
             settingsUnlocked = false
+            downloadsShowEveryone = false
             prefs.set(id, for: PreferenceKey.currentProfile)
             account.switchLibrary(to: s, profileID: id)
             loadProfileSettings(id)
@@ -798,7 +847,20 @@ public final class AppModel {
     public private(set) var contentFilterRevision = 0
 
     /// Hands the current profile's maturity limit to the catalogue.
+    /// The profile watching, as the add-ons see it (`AddonSettings.profileScope`).
+    var addonProfileScope: AddonProfileScope { AddonProfileScope(id: currentProfileID, isKids: currentProfile.isKids) }
+
     func applyContentFilter() {
+        // Add-ons follow the profile as well (DECISIONS.md, add-ons per profile, question 7 A).
+        let scope = addonProfileScope
+        if addonSettings.profileScope != scope {
+            addonSettings.profileScope = scope
+            let settings = addonSettings, key = debridKey
+            Task { await addons.update(settings: settings, debridKey: key) }
+            sourcesRevision += 1
+        }
+        // New downloads are the watching profile's (DECISIONS.md, downloads per profile, 8 A).
+        downloads.setOwner(currentProfileID)
         (metadata as? CachedMetadataProvider)?.contentFilter = currentProfile.contentFilter
         (metadata as? CachedMetadataProvider)?.keyBridge = catalogMode == .sample ? nil : keyBridge
         contentFilterRevision += 1
@@ -912,6 +974,22 @@ public final class AppModel {
     public var myListTitle: String { HomeRowTitles.myList(currentProfile, profiles: profiles.count) }
     /// Shared things (Downloads) say so once there's more than one profile.
     public var showsSharedTags: Bool { profiles.count > 1 }
+
+    /// Downloads › Everyone's (DECISIONS.md, downloads per profile, 8 A): every
+    /// download on the device rather than this profile's. Back to Mine on each
+    /// profile switch; never in a Kids profile.
+    public var downloadsShowEveryone = false
+
+    /// Mine and Everyone's are offered: more than one profile, and not a Kids one.
+    public var offersEveryonesDownloads: Bool { showsSharedTags && !currentProfile.isKids }
+
+    /// The downloads the Downloads screens show: this profile's, or every one
+    /// on the device under Everyone's.
+    public func shownDownloads() -> [DownloadRecord] {
+        let all = downloads.all()
+        if downloadsShowEveryone && offersEveryonesDownloads { return all }
+        return all.filter { $0.isOwned(by: currentProfileID) }
+    }
 
     /// A profile's store, opened off the main thread the first time (see `liveReadingSecrets`).
     private func libraryStore(for id: String) async throws -> LibraryStore {
@@ -1212,6 +1290,26 @@ public final class AppModel {
         libraryRevision += 1  // "My Sources" lists downloads
     }
 
+    /// Delete, as you choose it (DECISIONS.md, downloads per profile, 8 A):
+    /// one of yours leaves your Downloads, and its file stays while another
+    /// profile has it; someone else's (seen under Everyone's) leaves the device.
+    public func removeDownloads(_ records: [DownloadRecord]) {
+        let mine = records.filter { $0.isOwned(by: currentProfileID) }.map(\.id)
+        let theirs = records.filter { !$0.isOwned(by: currentProfileID) }.map(\.id)
+        if !mine.isEmpty { downloads.release(mine, by: currentProfileID, everyone: downloadProfiles) }
+        if !theirs.isEmpty { downloads.delete(theirs) }
+        libraryRevision += 1
+    }
+
+    /// Every profile on the device, for a download from before profiles had their own.
+    var downloadProfiles: Set<String> { Set(profiles.filter { !$0.isRemoved }.map(\.id)) }
+
+    /// Another profile has this download as well, so Delete leaves the file.
+    func othersKeep(_ r: DownloadRecord) -> Bool {
+        guard r.isOwned(by: currentProfileID) else { return false }
+        return !(r.owners ?? downloadProfiles).subtracting([currentProfileID]).isEmpty
+    }
+
     // MARK: Torrents
 
     /// Adds a magnet link the user pasted. Waits for the file list, then
@@ -1301,6 +1399,10 @@ public final class AppModel {
         // release is being opened: learning the rating and asking the sources
         // can take seconds. A newer Play, or Cancel, owns it from then on.
         preparingItem = item
+        releaseAttempts = []
+        triedHashes = []
+        triedNames = []
+        attemptsKey = item.key
         defer { if request == playRequest, preparingItem == item { preparingItem = nil } }
         let preferredCopy = preferred.map { downloadedCopy(of: $0) ?? $0 }
         let saved = preferred == nil ? downloadedVariant(for: item.key) : nil
@@ -1422,6 +1524,19 @@ public final class AppModel {
             releaseTorrentDownloadHolds()
             Log.playback.error("Debrid link is a notice clip: \(error.problem.rawValue, privacy: .public)")
             alert = debridAlert(error, title: "Couldn't play “\(item.title)”", item: item)
+        } catch where variant.sourceID == addons.id && !releaseAttempts.isEmpty {
+            // Every release tried failed: say which, and why, with the way on.
+            addonStatus = nil
+            releaseTorrentDownloadHolds()
+            // Each one passed over was reported as it went (`AddonPlaybackStatus.movedOn`), the last included.
+            alert = AppAlert(title: "None of the releases played",
+                             message: ReleaseAttempt.list(releaseAttempts),
+                             actions: [
+                                 .init("Choose Another Release", role: .primary) { [weak self] in
+                                     self?.releasePickerRequest = TitleDetailView.ReleaseRequest(item: item)
+                                 },
+                                 .init("Close", role: .cancel),
+                             ])
         } catch {
             addonStatus = nil
             releaseTorrentDownloadHolds()
@@ -1512,13 +1627,38 @@ public final class AppModel {
         prefs.set(memory, for: PreferenceKey.lastPlayedSources)
     }
 
-    public func closePlayer() async {
+    /// - Parameter animated: false skips waiting for the iPhone to turn upright
+    ///   or the Mac to leave full screen (quitting, switching profile, the
+    ///   window closing): both still start, but nothing waits on them.
+    public func closePlayer(animated: Bool = true) async {
+        // A close already under way (it waits on the turn or full screen): a
+        // second one, or a Play, waits for it rather than racing it.
+        if let closing = closingPlayer { await closing.value; return }
         guard let session = activePlayer else { return }
+        let work = Task { @MainActor in await self.close(session, animated: animated) }
+        closingPlayer = work
+        isClosingPlayer = true
+        await work.value
+        closingPlayer = nil
+        isClosingPlayer = false
+    }
+
+    private func close(_ session: PlayerSession, animated: Bool) async {
+        // Lock-screen and AirPods commands stop reaching it at once.
+        nowPlaying.detach()
         // Closing the player leaves the party, unless the party itself is changing what plays.
         if party != nil, !partyIsSwitching { await leaveParty() }
         // Quiet straight away, and a video still opening stands down: the steps
         // below can take a moment, and the player is already leaving.
         session.beginClosing()
+        #if os(iOS)
+        // iPhone: start turning upright now, behind the still-covering player,
+        // while the steps below run; the cover only goes once the turn is done.
+        let turnedUpright = Task { await PlayerOrientation.leavePlayerAndSettle() }
+        #elseif os(macOS)
+        // Mac: the same for full screen the player entered.
+        let leftFullScreen = Task { [leavePlayerFullScreen] in await leavePlayerFullScreen?() }
+        #endif
         await reportServerPlayback(session, stopped: true)
         if let v = activeVariant, let plex = await registry.source(v.sourceID) as? PlexSource {
             let position = session.snapshot.position, duration = session.snapshot.duration
@@ -1535,9 +1675,18 @@ public final class AppModel {
         if wasStreaming { await addons.stopStreaming() }
         releaseTorrentDownloadHolds()
         if let watched { Task { await downloadsAfterWatching(watched) } }
-        nowPlaying.detach()
-        activePlayer = nil
-        listQueue = nil
+        if animated {
+            #if os(iOS)
+            await turnedUpright.value
+            #elseif os(macOS)
+            await leftFullScreen.value
+            #endif
+        }
+        // Only this player: never one a newer Play has put up meanwhile.
+        if activePlayer === session {
+            activePlayer = nil
+            listQueue = nil
+        }
         // Every live screen reloads on this. Wait for the player to finish
         // animating away, so the reloads don't land mid-dismissal.
         Task { [weak self] in
@@ -1570,27 +1719,50 @@ public final class AppModel {
         session.onSeekHint = { url, fraction, committed in
             TorrentStreamer.hintSeek(for: url, fraction: fraction, committed: committed)
         }
-        session.onRecoverStream = { [weak self, weak session] item, failed, _ in
+        session.onRecoverStream = { [weak self, weak session] item, failed, error in
             guard let self, !self.settings.isOffline, failed.variant.sourceID == self.addons.id else { return nil }
-            if failed.variant.id.hasPrefix("link:") {
-                return await self.addons.refreshDebridLink(for: failed.variant, key: item.key)
+            // A debrid link that expired over a long pause: the same release, a fresh link.
+            if failed.variant.id.hasPrefix("link:"), session?.recoveryCount == 1,
+               let fresh = await self.addons.refreshDebridLink(for: failed.variant, key: item.key) {
+                return fresh
             }
-            if let hash = DownloadRecord.infoHash(fromVariantID: failed.variant.id) {
-                let frac: Double? = {
-                    guard let s = session, let d = s.slowSnapshot.duration, d > 0, s.position > 30 else { return nil }
-                    return s.position / d
-                }()
-                return await TorrentStreamer.$resumeFraction.withValue(frac) {
-                    await self.addons.fallbackRelease(for: item.key, excludingHashes: [hash])
-                }
+            // Otherwise the next release (DECISIONS.md, sources, question 4 A), unless that's turned off.
+            guard self.addonSettings.tryNextRelease else { return nil }
+            // The short name is for the list; the full one is what releases are matched by.
+            let attempt = ReleaseAttempt(release: (failed.variant.displayName as NSString).lastPathComponent,
+                                         reason: ReleaseAttempt.reason(forPlayback: error))
+            var excluded = self.triedHashes
+            if let hash = DownloadRecord.infoHash(fromVariantID: failed.variant.id) { excluded.insert(hash) }
+            self.triedHashes = excluded
+            self.triedNames.insert(failed.variant.displayName)
+            let frac: Double? = {
+                guard let s = session, let d = s.slowSnapshot.duration, d > 0, s.position > 30 else { return nil }
+                return s.position / d
+            }()
+            let found = await TorrentStreamer.$resumeFraction.withValue(frac) {
+                await self.addons.fallbackRelease(for: item.key, excludingHashes: excluded, excludingNames: self.triedNames)
             }
-            return nil
+            // Listed either way, for the card if nothing plays; "Trying another
+            // release" only once there is one (the search can take a while).
+            self.releaseAttempts.append(attempt)
+            if found != nil { self.releaseSwitches &+= 1 }
+            return found
         }
+        session.maxRecoveries = addonSettings.tryNextRelease ? 5 : 1
         keepShowTracks(on: session)
         session.subtitleStyle = subtitleStyle
         session.defaultSubtitleDelay = settings.defaultSubtitleDelay
         session.subtitleTimings = subtitleTimingMemory()
         session.setAudioEffects(AudioEffects(dialogueBoost: settings.dialogueBoost, nightMode: settings.nightMode, equalizer: equalizer))
+        // Up Next, Next Episode and the Episodes panel start another title in
+        // this session: what was tried for the last one doesn't carry over.
+        session.onItemOpening = { [weak self] item in
+            guard let self, item.key != self.attemptsKey else { return }
+            self.attemptsKey = item.key
+            self.releaseAttempts = []
+            self.triedHashes = []
+            self.triedNames = []
+        }
         // Defaults for every item the session starts, Up Next and Next Episode included.
         session.onItemStarted = { [weak self, weak session] _ in
             guard let self, let session else { return }
@@ -1759,6 +1931,9 @@ extension AppModel {
     /// `reloading` false keeps the pages built from the sources as they are
     /// (Home saving the catalogs it just read).
     func saveAddonSettings(_ settings: AddonSettings, reloading: Bool) {
+        var settings = settings
+        // The profile scope isn't saved: settings from sync or Undo come without it.
+        settings.profileScope = addonProfileScope
         addonSettings = settings
         prefs.set(settings, for: PreferenceKey.addons)
         Task { await addons.update(settings: settings, debridKey: debridKey) }

@@ -33,20 +33,42 @@ public struct WatchStatistics: Codable, Sendable, Equatable {
         }
     }
 
-    /// The "Year in Bluebox" card.
+    /// The "Year in Bluebox" card, and what Wrapped tells as a story.
     public struct Year: Codable, Sendable, Equatable {
         public let year: Int
         public let seconds: TimeInterval
         public let filmsFinished: Int
         public let episodesFinished: Int
-        public let topShow: Ranked?
-        public let topFilm: Ranked?
-        public let topGenre: Ranked?
-        /// 1–12, the month with the most watching.
-        public let busiestMonth: Int?
+        /// The year's leaders, longest first: up to `yearTopCount` shows and
+        /// films (Wrapped's actor looks through all of them, the lists show five).
+        public let topShows: [Ranked]
+        public let topFilms: [Ranked]
+        public let topGenres: [Ranked]
+        /// Seconds by month, January first (12 values).
+        public let byMonth: [TimeInterval]
+        /// Seconds by the hour each record was last watched, midnight first (24 values).
+        public let byHour: [TimeInterval]
         public let longestBinge: Binge?
         public var titlesFinished: Int { filmsFinished + episodesFinished }
+        public var topShow: Ranked? { topShows.first }
+        public var topFilm: Ranked? { topFilms.first }
+        public var topGenre: Ranked? { topGenres.first }
+        /// 1–12, the month with the most watching; ties go to the earlier month.
+        public var busiestMonth: Int? {
+            guard let most = byMonth.max(), most > 0 else { return nil }
+            return byMonth.firstIndex(of: most).map { $0 + 1 }
+        }
+
+        public init(year: Int, seconds: TimeInterval, filmsFinished: Int, episodesFinished: Int, topShows: [Ranked],
+                    topFilms: [Ranked], topGenres: [Ranked], byMonth: [TimeInterval], byHour: [TimeInterval], longestBinge: Binge?) {
+            self.year = year; self.seconds = seconds; self.filmsFinished = filmsFinished; self.episodesFinished = episodesFinished
+            self.topShows = topShows; self.topFilms = topFilms; self.topGenres = topGenres
+            self.byMonth = byMonth; self.byHour = byHour; self.longestBinge = longestBinge
+        }
     }
+
+    /// How many shows and films a year keeps (more than the lists show, for Wrapped's actor).
+    public static let yearTopCount = 10
 
     public let secondsThisMonth: TimeInterval
     public let secondsThisYear: TimeInterval
@@ -95,13 +117,9 @@ public struct WatchStatistics: Codable, Sendable, Equatable {
     ///   - genreNames: TMDB genre names by ID.
     public static func compute(records: [WatchProgress], titles: [MediaKey: TitleInfo], genreNames: [Int: String],
                                now: Date, calendar: Calendar = .current) -> WatchStatistics {
-        let counted = records.compactMap { p -> (WatchProgress, TimeInterval)? in
-            let s = watchedSeconds(p)
-            return s > 0 || p.isCompleted ? (p, s) : nil
-        }
+        let counted = Self.counted(records)
         let thisYear = calendar.component(.year, from: now)
         let month = calendar.dateInterval(of: .month, for: now)
-        let inYear = counted.filter { calendar.component(.year, from: $0.0.updatedAt) == thisYear }
 
         var weekday = [TimeInterval](repeating: 0, count: 7)
         var hour = [TimeInterval](repeating: 0, count: 24)
@@ -112,11 +130,8 @@ public struct WatchStatistics: Codable, Sendable, Equatable {
             hour[calendar.component(.hour, from: p.updatedAt)] += s
         }
 
-        let all = Totals(counted, titles: titles, genreNames: genreNames, calendar: calendar)
-        let year = Totals(inYear, titles: titles, genreNames: genreNames, calendar: calendar)
-        var months = [Int: TimeInterval]()
-        for (p, s) in inYear { months[calendar.component(.month, from: p.updatedAt), default: 0] += s }
-        let busiest = months.filter { $0.value > 0 }.max { ($0.value, -$0.key) < ($1.value, -$1.key) }?.key
+        let all = Totals(counted, titles: titles, genreNames: genreNames, calendar: calendar, keep: topCount)
+        let year = Self.year(thisYear, counted: counted, titles: titles, genreNames: genreNames, calendar: calendar)
 
         return WatchStatistics(
             secondsThisMonth: counted.filter { month?.contains($0.0.updatedAt) ?? false }.reduce(0) { $0 + $1.1 },
@@ -127,9 +142,37 @@ public struct WatchStatistics: Codable, Sendable, Equatable {
             topShows: all.shows, topFilms: all.films, topGenres: all.genres,
             longestBinge: all.binge,
             byWeekday: weekday, byHour: hour,
-            year: Year(year: thisYear, seconds: year.seconds, filmsFinished: year.filmsFinished,
-                       episodesFinished: year.episodesFinished, topShow: year.shows.first, topFilm: year.films.first,
-                       topGenre: year.genres.first, busiestMonth: busiest, longestBinge: year.binge))
+            year: year)
+    }
+
+    /// One calendar year's figures, for any year: Wrapped works out a past
+    /// year that wasn't kept when it ended. Records count in the year they
+    /// were last watched, so a title rewatched since has moved on.
+    public static func year(_ year: Int, records: [WatchProgress], titles: [MediaKey: TitleInfo], genreNames: [Int: String],
+                            calendar: Calendar = .current) -> Year {
+        Self.year(year, counted: counted(records), titles: titles, genreNames: genreNames, calendar: calendar)
+    }
+
+    private static func counted(_ records: [WatchProgress]) -> [(WatchProgress, TimeInterval)] {
+        records.compactMap { p in
+            let s = watchedSeconds(p)
+            return s > 0 || p.isCompleted ? (p, s) : nil
+        }
+    }
+
+    private static func year(_ year: Int, counted: [(WatchProgress, TimeInterval)], titles: [MediaKey: TitleInfo],
+                             genreNames: [Int: String], calendar: Calendar) -> Year {
+        let inYear = counted.filter { calendar.component(.year, from: $0.0.updatedAt) == year }
+        let totals = Totals(inYear, titles: titles, genreNames: genreNames, calendar: calendar, keep: yearTopCount)
+        var months = [TimeInterval](repeating: 0, count: 12)
+        var hours = [TimeInterval](repeating: 0, count: 24)
+        for (p, s) in inYear {
+            months[calendar.component(.month, from: p.updatedAt) - 1] += s
+            hours[calendar.component(.hour, from: p.updatedAt)] += s
+        }
+        return Year(year: year, seconds: totals.seconds, filmsFinished: totals.filmsFinished,
+                    episodesFinished: totals.episodesFinished, topShows: totals.shows, topFilms: totals.films,
+                    topGenres: Array(totals.genres.prefix(topCount)), byMonth: months, byHour: hours, longestBinge: totals.binge)
     }
 
     /// Sums for one span of records (all time, or one year).
@@ -142,7 +185,8 @@ public struct WatchStatistics: Codable, Sendable, Equatable {
         var genres: [Ranked] = []
         var binge: Binge?
 
-        init(_ records: [(WatchProgress, TimeInterval)], titles: [MediaKey: TitleInfo], genreNames: [Int: String], calendar: Calendar) {
+        init(_ records: [(WatchProgress, TimeInterval)], titles: [MediaKey: TitleInfo], genreNames: [Int: String], calendar: Calendar,
+             keep: Int) {
             var showTime: [MediaKey: (TimeInterval, Int)] = [:]
             var filmTime: [MediaKey: TimeInterval] = [:]
             var genreTime: [Int: (TimeInterval, Set<MediaKey>)] = [:]
@@ -167,13 +211,13 @@ public struct WatchStatistics: Codable, Sendable, Equatable {
                 }
             }
             func name(_ key: MediaKey) -> String? { titles[key]?.name }
-            shows = Self.top(showTime.compactMap { k, v in
+            shows = Self.top(keep, showTime.compactMap { k, v in
                 v.0 > 0 ? Ranked(id: k.rawValue, name: name(k) ?? "Unknown Show", seconds: v.0, count: v.1) : nil
             })
-            films = Self.top(filmTime.compactMap { k, v in
+            films = Self.top(keep, filmTime.compactMap { k, v in
                 v > 0 ? Ranked(id: k.rawValue, name: name(k) ?? "Unknown Film", seconds: v, count: 1) : nil
             })
-            genres = Self.top(genreTime.compactMap { g, v in
+            genres = Self.top(keep, genreTime.compactMap { g, v in
                 guard v.0 > 0, let n = genreNames[g] else { return nil }
                 return Ranked(id: "genre:\(g)", name: n, seconds: v.0, count: v.1.count)
             })
@@ -189,8 +233,8 @@ public struct WatchStatistics: Codable, Sendable, Equatable {
         }
 
         /// Longest first; ties by name so the order is the same every time.
-        static func top(_ items: [Ranked]) -> [Ranked] {
-            Array(items.sorted { ($0.seconds, $1.name) > ($1.seconds, $0.name) }.prefix(WatchStatistics.topCount))
+        static func top(_ keep: Int, _ items: [Ranked]) -> [Ranked] {
+            Array(items.sorted { ($0.seconds, $1.name) > ($1.seconds, $0.name) }.prefix(keep))
         }
     }
 }

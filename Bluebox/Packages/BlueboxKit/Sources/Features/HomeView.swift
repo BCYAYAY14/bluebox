@@ -145,6 +145,7 @@ final class HomeModel {
         let profileID: String
         let live: Bool
         let tasteRows: Bool
+        let minimumPickRating: Double
         let contentFilter: ContentFilter?
     }
 
@@ -167,6 +168,7 @@ final class HomeModel {
     func load(_ app: AppModel, category: HomeCategory, force: Bool = false) async {
         let key = LoadKey(category: category, profileID: app.currentProfileID,
                           live: app.catalogMode == .live, tasteRows: app.featureSwitches.tasteRows,
+                          minimumPickRating: app.featureSwitches.minimumPickRating,
                           contentFilter: app.currentProfile.contentFilter)
         if !force, loaded.isCurrent(key) { return }
         loaded.forget()
@@ -290,7 +292,8 @@ final class HomeModel {
         let store = app.store
         let history = HomeHistory(records: (try? await store.recent(limit: 400)) ?? [], ratings: app.ratingEntries(),
                                   tasteRows: app.featureSwitches.tasteRows)
-        let fingerprint = history.fingerprint(category)
+        // Top Picks saved under another Minimum Rating for Picks aren't reused.
+        let fingerprint = history.fingerprint(category) + "|\(app.featureSwitches.minimumPickRating)"
         let now = Date()
         let fresh = snapshot.freshRows(category.rawValue, fingerprint: fingerprint, now: now)
         let enough = history.allowsPersonalRows
@@ -468,8 +471,11 @@ final class HomeModel {
                 let candidates = t.items + mv.items + sr.items + tr.items + genreRows.flatMap(\.titles)
                 let started = plan.history.records.filter { $0.position > 0 || $0.isCompleted }.map { $0.key.seriesKey ?? $0.key }
                 let names = Dictionary(g.map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a })
+                let minimum = app.featureSwitches.minimumPickRating
                 let scored = TopPicks.picks(candidates: candidates.filter(category.includes), affinity: plan.affinity,
-                                            excluded: seen.union(started).union(hidden), genreNames: names, now: .now)
+                                            excluded: seen.union(started).union(hidden), genreNames: names, now: .now,
+                                            minimumRating: minimum > 0 ? minimum : nil,
+                                            seed: DailySeed.make(profileID: app.currentProfileID, now: .now))
                 update(\.topPicks, scored.count >= TopPicks.minimumPicks ? scored : [])
             } else if !plan.enoughHistory {
                 update(\.topPicks, [])
@@ -672,14 +678,21 @@ struct HomeView: View {
     @Environment(\.pushRoute) private var pushRoute
     @Environment(\.openSettingsPage) private var openSettingsPage
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @AppStorage("bluebox.firstRunCardDismissed") private var firstRunDismissed = false
+    @AppStorage(SetupFlow.cardClosedKey) private var setupCardClosed = false
 
-    /// The welcome card: until it's closed, on Home's everything view.
-    /// Hidden in UI tests unless `-first-run-card` asks for it.
+    /// Finish Setting Up (it replaced the welcome card): on Home's everything
+    /// view until it's closed or everything is done (SetupChecklistViews.swift).
     private var showsFirstRunCard: Bool {
-        let args = ProcessInfo.processInfo.arguments
-        guard !firstRunDismissed, category == .all else { return false }
-        return !args.contains("-ui-testing") || args.contains("-first-run-card")
+        category == .all && SetupChecklistCard.isShown(closed: setupCardClosed)
+    }
+
+    /// The TV's overscan margins for the hero's picture; none elsewhere.
+    private static func tvSides(_ geo: GeometryProxy) -> (leading: CGFloat, trailing: CGFloat) {
+        #if os(tvOS)
+        (geo.safeAreaInsets.leading, geo.safeAreaInsets.trailing)
+        #else
+        (0, 0)
+        #endif
     }
 
     var body: some View {
@@ -696,7 +709,8 @@ struct HomeView: View {
                 LazyVStack(alignment: .leading, spacing: Spacing.rowGap) {
                     Group {
                         if let hero = model.visibleHero {
-                            HeroView(title: hero, width: geo.size.width, inset: inset, topInset: heroTop, pageHeight: geo.size.height)
+                            HeroView(title: hero, width: geo.size.width, inset: inset, topInset: heroTop, pageHeight: geo.size.height,
+                                     sides: Self.tvSides(geo))
                                 .id(hero.key)
                         } else if model.isLoading {
                             HeroSkeleton(width: geo.size.width, inset: inset, topInset: heroTop, pageHeight: geo.size.height)
@@ -710,6 +724,13 @@ struct HomeView: View {
                             .frame(maxWidth: 720, alignment: .leading)
                             .padding(.horizontal, inset)
                     }
+
+                    #if !os(tvOS)
+                    // December and January, once per profile: this year's Wrapped is ready.
+                    WrappedHomeBanner()
+                        .frame(maxWidth: 720, alignment: .leading)
+                        .padding(.horizontal, inset)
+                    #endif
 
                     // Offline: a slim card pointing to Downloads; everything saved stays under it.
                     if app.settings.isOffline {
@@ -726,10 +747,12 @@ struct HomeView: View {
                             }
                             // With no hero above it, keep clear of the logo and category chips.
                             .padding(.top, model.hero == nil && compact ? geo.safeAreaInsets.top : 0)
+                            .transition(.opacity)
                         } else {
                             // The rows from before stay; say they're not fresh.
                             StaleNotice(offline: false) { Task { await model.load(app, category: category, force: true) } }
                                 .padding(.horizontal, inset)
+                                .transition(.opacity)
                         }
                     }
 
@@ -752,6 +775,7 @@ struct HomeView: View {
                         }
                         .modifier(ChromeTextCap())
                     }
+                    if showsMoods && !visibleRows.contains(where: { $0.id == "top-picks" }) { moods(inset: inset) }
 
                     if !model.availableNow.isEmpty {
                         posterRow("Ready to Play", titles: model.availableNow, metrics: metrics, inset: inset)
@@ -781,13 +805,19 @@ struct HomeView: View {
                         case .landscape:
                             ShelfRow(row.title, items: row.titles, inset: inset, itemWidth: metrics.landscapeWidth) { t in
                                 TitleCardLink(t) {
-                                    LandscapeCard(title: t.name, subtitle: row.reasons[t.key] ?? subtitle(for: t),
+                                    LandscapeCard(title: t.name, subtitle: subtitle(for: t),
                                                   url: app.imageURL(t.backdrop, width: metrics.landscapeWidth), width: metrics.landscapeWidth)
+                                }
+                                // Why it's a pick, behind an ⓘ (design/mockups-explore-2026-12-11.html, question 6 B).
+                                .overlay(alignment: .topLeading) {
+                                    if let reason = row.reasons[t.key] { ReasonBadge(reason: reason).padding(Spacing.s) }
                                 }
                             }
                         }
                         }
                         .remoteSection(row.title)  // the phone names the row (the better remote, question 6)
+                        // The moods follow Top Picks (question 9 A).
+                        if row.id == "top-picks" && showsMoods { moods(inset: inset) }
                     }
                     .modifier(ChromeTextCap())
 
@@ -819,6 +849,7 @@ struct HomeView: View {
             .animation(Motion.standard(reduceMotion), value: model.continueWatching.map(\.id))
             .animation(Motion.standard(reduceMotion), value: model.myList.map(\.key))
             .animation(Motion.standard(reduceMotion), value: model.hidden)
+            .animation(Motion.standard(reduceMotion), value: model.catalogError != nil)
             // Ready to Play usually lands last (it waits on your servers).
             .animation(Motion.standard(reduceMotion), value: model.availableNow.map(\.key))
         }
@@ -829,7 +860,7 @@ struct HomeView: View {
         .navigationTitle(category.title)
         // The whole page: when what it's built from changes. The task also restarts
         // on the way back from a title page; the model keeps the page then (`PageLoadMemory`).
-        .task(id:"\(app.catalogMode == .live)-\(category)-\(app.currentProfileID)-\(app.contentFilterRevision)-\(app.featureSwitches.tasteRows)") {
+        .task(id:"\(app.catalogMode == .live)-\(category)-\(app.currentProfileID)-\(app.contentFilterRevision)-\(app.featureSwitches.tasteRows)-\(app.featureSwitches.minimumPickRating)") {
             await model.load(app, category: category)
         }
         // Watching, My List or a download: only the rows read from the library.
@@ -916,9 +947,18 @@ struct HomeView: View {
         return { Task { await app.dismissUpNext(entry) } }
     }
 
+    /// Explore's moods on Home: from the catalogue, so not offline or with the sample one.
+    private var showsMoods: Bool {
+        app.catalogMode == .live && !app.settings.isOffline && category != .series
+    }
+
+    private func moods(inset: CGFloat) -> some View {
+        MoodTiles(inset: inset) { pushRoute(.mood($0), zoomFrom: nil) }
+    }
+
     private var firstRunCard: some View {
-        FirstRunCard(mode: app.catalogMode, setUpCatalog: { openSettingsPage(.catalog) }) {
-            withAnimation(Motion.standard(reduceMotion)) { firstRunDismissed = true }
+        SetupChecklistCard {
+            withAnimation(Motion.standard(reduceMotion)) { setupCardClosed = true }
         }
         .transition(.opacity)
     }
@@ -930,70 +970,6 @@ struct HomeView: View {
 struct ChromeTextCap: ViewModifier {
     func body(content: Content) -> some View {
         content.dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-    }
-}
-
-/// First launch: where Play finds video, and, without a TMDB token, how to
-/// get the full catalog. Closed once, it stays closed.
-struct FirstRunCard: View {
-    let mode: AppModel.CatalogMode
-    let setUpCatalog: () -> Void
-    let dismiss: () -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Spacing.s) {
-            HStack(alignment: .center, spacing: Spacing.s) {
-                Text("Welcome to Bluebox")
-                    .font(.headline)
-                    .accessibilityAddTraits(.isHeader)
-                Spacer(minLength: 0)
-                Button(action: dismiss) {
-                    Image(systemName: "xmark")
-                        .font(.footnote.weight(.bold))
-                        .foregroundStyle(Palette.textSecondary)
-                        .frame(width: 44, height: 44)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(PressableStyle())
-                .padding(.trailing, -Spacing.m)
-                .accessibilityLabel("Close")
-                .accessibilityIdentifier("firstRunClose")
-            }
-            .frame(minHeight: 32)
-            Text("Play streams torrents your add-ons find, peer to peer. Debrid is in Settings › Torrents & Debrid; your own files and media servers are in Settings › Sources.")
-                .font(.subheadline)
-                .foregroundStyle(Palette.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
-            if mode != .live {
-                HStack(spacing: Spacing.m) {
-                    tmdbLine
-                    Spacer(minLength: 0)
-                    setUpButton
-                }
-                .padding(.top, Spacing.xs)
-            }
-        }
-        .padding(.horizontal, Spacing.l)
-        .padding(.top, Spacing.xs)
-        .padding(.bottom, Spacing.l)
-        .background(Palette.surface, in: RoundedRectangle(cornerRadius: Radius.hero, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Radius.hero, style: .continuous).strokeBorder(Palette.edge))
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("firstRunCard")
-    }
-
-    private var tmdbLine: some View {
-        Text("Add a free TMDB token for the full catalog.")
-            .font(.subheadline.weight(.medium))
-            .foregroundStyle(Palette.textPrimary)
-            .fixedSize(horizontal: false, vertical: true)
-    }
-
-    private var setUpButton: some View {
-        Button("Set Up", action: setUpCatalog)
-            .buttonStyle(SecondaryButtonStyle())
-            .fixedSize()
-            .accessibilityIdentifier("firstRunSetUp")
     }
 }
 
@@ -1153,6 +1129,9 @@ struct HeroView: View {
     var topInset: CGFloat = 0
     /// The page's height, which caps the iPhone card's (`compactHeight`).
     var pageHeight: CGFloat = .infinity
+    /// Apple TV: the overscan margins, which the picture runs under so it
+    /// reaches the screen's edges (the words and buttons stay inside them).
+    var sides: (leading: CGFloat, trailing: CGFloat) = (0, 0)
     @Environment(\.pushRoute) private var pushRoute
     @State private var onList = false
     @State private var playable = false
@@ -1195,7 +1174,7 @@ struct HeroView: View {
             settled = false
             try? await Task.sleep(for: .seconds(6))
             guard !Task.isCancelled else { return }
-            withAnimation(.easeInOut(duration: 0.9)) { settled = true }
+            withAnimation(Motion.spatial(reduceMotion)) { settled = true }
         }
         .task(id: title.key) {
             onList = (try? await app.store.isOnWatchlist(title.key)) ?? false
@@ -1273,8 +1252,8 @@ struct HeroView: View {
         if let trailer {
             let w = max(width, height * 16 / 9)
             TrailerPlayerView(youtubeKey: trailer.youtubeKey, muted: trailerMuted, showsControls: false,
-                              onReady: { withAnimation(.easeInOut(duration: 0.8)) { trailerPlaying = true } },
-                              onEnd: { withAnimation(.easeInOut(duration: 0.8)) { stopTrailer() } })
+                              onReady: { withAnimation(Motion.crossfade) { trailerPlaying = true } },
+                              onEnd: { withAnimation(Motion.crossfade) { stopTrailer() } })
                 .frame(width: w, height: w * 9 / 16)
                 .frame(width: width, height: height)
                 .clipped()
@@ -1367,10 +1346,12 @@ struct HeroView: View {
 
     private var wide: some View {
         let height = Self.wideHeight(width)
+        let full = width + sides.leading + sides.trailing
         return ZStack(alignment: .bottomLeading) {
-            ArtworkView(url: app.imageURL(title.backdrop ?? title.poster, width: width),
-                        fallbackTitle: title.name, kind: .backdrop, pixelWidth: Int(width * 2), showsFallbackTitle: false)
-                .frame(width: width, height: height)
+            ZStack(alignment: .bottomLeading) {
+            ArtworkView(url: app.imageURL(title.backdrop ?? title.poster, width: full),
+                        fallbackTitle: title.name, kind: .backdrop, pixelWidth: Int(full * 2), showsFallbackTitle: false)
+                .frame(width: full, height: height)
                 // Ken Burns: one 10 s push-in that then rests (24 s overlapped the
                 // first scrolls of every visit). It used to repeat
                 // forever, which kept a full-window layer animating at display
@@ -1386,6 +1367,13 @@ struct HeroView: View {
             LinearGradient(colors: [Palette.background.opacity(0.85), Palette.background.opacity(0.3), .clear],
                            startPoint: .leading, endPoint: UnitPoint(x: 0.65, y: 0.5))
             LinearGradient(colors: [.black.opacity(0.5), .clear], startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.25))
+            }
+            // The picture and its fades, out to the screen's edges on a TV.
+            .frame(width: full, height: height)
+            .clipped()
+            .offset(x: -sides.leading)
+            // Laid out at the hero's own width, so only the picture spills past it.
+            .frame(width: width, height: height, alignment: .leading)
             VStack(alignment: .leading, spacing: Spacing.m) {
                 if !genres.isEmpty {
                     HStack(spacing: 6) {
@@ -1403,7 +1391,8 @@ struct HeroView: View {
                     .minimumScaleFactor(0.6)
                     .shadow(color: .black.opacity(0.5), radius: 10)
                     .accessibilityAddTraits(.isHeader)
-                    .scaleEffect(settled ? 0.8 : 1, anchor: .bottomLeading)
+                    // Reduce Motion keeps the title its size; only the overview fades away.
+                    .scaleEffect(settled && !reduceMotion ? 0.8 : 1, anchor: .bottomLeading)
                     .rise(appeared, delay: 0.05, reduceMotion: reduceMotion)
                     .frame(maxWidth: 640, alignment: .leading)
                 if !settled, !title.overview.isEmpty {
@@ -1435,7 +1424,9 @@ struct HeroView: View {
                 .padding(.bottom, Spacing.xxl + Spacing.xl + 2)
         }
         .frame(width: width, height: height)
+        #if !os(tvOS)  // a TV's picture runs out under the overscan margins (clipped above)
         .clipped()
+        #endif
     }
 
     // MARK: Buttons
@@ -1599,7 +1590,7 @@ extension View {
     func rise(_ on: Bool, delay: Double, reduceMotion: Bool) -> some View {
         opacity(on ? 1 : 0)
             .offset(y: on || reduceMotion ? 0 : 18)
-            .animation(reduceMotion ? .easeOut(duration: 0.2) : .smooth(duration: 0.6).delay(delay), value: on)
+            .animation(reduceMotion ? Motion.appear : Motion.spatial(reduceMotion).delay(delay), value: on)
     }
 }
 

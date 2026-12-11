@@ -176,6 +176,7 @@ enum FixMatchMenu {
 struct FixMatchSheet: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let request: FixMatchRequest
     @State private var query = ""
     @State private var results: [Title] = []
@@ -267,6 +268,10 @@ struct FixMatchSheet: View {
             }
             .formStyle(.grouped)
             .navigationTitle("Fix Match")
+            // The spinner, an error and the results ease in rather than popping into the form.
+            .animation(Motion.standard(reduceMotion), value: searching)
+            .animation(Motion.standard(reduceMotion), value: error)
+            .animation(Motion.standard(reduceMotion), value: results.map(\.id))
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {

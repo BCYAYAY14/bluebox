@@ -32,6 +32,13 @@ public actor LibraryStore: LibraryRepository, ProgressRepository, TitleCache {
         return try modelContext.fetch(d).compactMap { try? Self.decoder.decode(Title.self, from: $0.titleData) }
     }
 
+    /// Whether anything is on the watchlist, without decoding it (the welcome check).
+    public func hasWatchlist() throws -> Bool {
+        var d = FetchDescriptor<WatchlistEntryRecord>(predicate: #Predicate { !$0.isRemoved })
+        d.fetchLimit = 1
+        return try modelContext.fetchCount(d) > 0
+    }
+
     public func isOnWatchlist(_ key: MediaKey) throws -> Bool {
         let raw = key.rawValue
         return try modelContext.fetchCount(FetchDescriptor<WatchlistEntryRecord>(predicate: #Predicate { $0.key == raw && !$0.isRemoved })) > 0
@@ -168,6 +175,14 @@ public actor LibraryStore: LibraryRepository, ProgressRepository, TitleCache {
     public func recent(limit: Int) throws -> [WatchProgress] {
         var d = FetchDescriptor<ProgressRecord>(sortBy: [SortDescriptor(\.updatedAt, order: .reverse)])
         d.fetchLimit = limit
+        return try modelContext.fetch(d).map(\.value)
+    }
+
+    /// Progress last watched from `start` up to `end`, newest first: one
+    /// year's for Wrapped, rather than the whole history.
+    public func progress(updatedFrom start: Date, to end: Date) throws -> [WatchProgress] {
+        let d = FetchDescriptor<ProgressRecord>(predicate: #Predicate { $0.updatedAt >= start && $0.updatedAt < end },
+                                                sortBy: [SortDescriptor(\.updatedAt, order: .reverse)])
         return try modelContext.fetch(d).map(\.value)
     }
 

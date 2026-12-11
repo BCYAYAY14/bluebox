@@ -283,6 +283,16 @@ import TestingSupport
         #expect(req.value(forHTTPHeaderField: "Authorization") == "Bearer t")
         #expect(req.value(forHTTPHeaderField: "apikey") == FakeSupabase.config.publishableKey)
     }
+
+    /// PostgREST keeps the quotes of a top-level `eq.` value, so a quoted
+    /// profile matched no rows and nothing per-profile ever came down.
+    @Test func profileFilterIsNotQuoted() async throws {
+        let server = FakeSupabase()
+        let a = try await device(server)
+        let req = try await a.engine.selectRequest("watch_progress", columns: "media_key", after: nil, token: "t", profile: "default")
+        let filter = URLComponents(url: req.url!, resolvingAgainstBaseURL: false)!.queryItems!.first { $0.name == "profile_id" }?.value
+        #expect(filter == "eq.default")
+    }
 }
 
 final class Clock: @unchecked Sendable {
