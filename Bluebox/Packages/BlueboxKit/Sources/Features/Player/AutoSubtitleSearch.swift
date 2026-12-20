@@ -16,7 +16,11 @@ enum AutoSubtitleSearch {
     /// The first result in the language from `results` in `SubtitleSearchMerge`
     /// order: made by a person before machine-translated, a file made for this
     /// release first, then the closest release name and the most downloaded.
-    static func best(_ results: [OnlineSubtitle], language: String) -> OnlineSubtitle? {
-        results.first { $0.language.map { AppModel.sameLanguage($0, language) } ?? false }
+    static func best(_ results: [OnlineSubtitle], language: String, preferSDH: Bool? = nil) -> OnlineSubtitle? {
+        let matches = results.filter { $0.language.map { AppModel.sameLanguage($0, language) } ?? false }
+        if let preferSDH, let preferred = matches.first(where: { $0.hearingImpaired == preferSDH }) {
+            return preferred
+        }
+        return matches.first
     }
 }

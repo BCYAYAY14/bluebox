@@ -21,6 +21,7 @@ public final class TogetherPeek {
         /// In, but the host hasn't picked anything yet.
         case picking
         case locked
+        case removed
         case ended
         /// The room couldn't be reached; the reason is shown.
         case unreachable(String)
@@ -150,6 +151,7 @@ public final class TogetherPeek {
         if case .failed(let why) = connection { return .unreachable(why) }
         if let settings {
             if settings.ended { return .ended }
+            if settings.removed.contains(id) { return .removed }
             if settings.locked, !settings.admitted.contains(id) { return .locked }
         }
         guard answered else { return gaveUp ? .quiet : .looking }

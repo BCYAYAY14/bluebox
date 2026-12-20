@@ -12,6 +12,7 @@ public enum PlaybackEngines {
     public static func kind(for resource: PlaybackResource) -> PlaybackEngineKind {
         PlaybackEngineRouting.choose(container: resource.variant.container, url: resource.url,
                                      codecHint: resource.variant.displayName,
+                                     preferVLC: resource.preferVLC,
                                      av: AVPlayerEngine.supportedContainers, vlc: VLCEngine.supportedContainers)
     }
 

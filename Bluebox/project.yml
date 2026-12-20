@@ -14,7 +14,7 @@ settings:
     SWIFT_VERSION: "6.0"
     CODE_SIGN_STYLE: Automatic
     DEVELOPMENT_TEAM: Z6Z3BJY3S7
-    MARKETING_VERSION: "1.3"
+    MARKETING_VERSION: "1.4"
     CURRENT_PROJECT_VERSION: "1"
     ENABLE_USER_SCRIPT_SANDBOXING: YES
     ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
@@ -101,9 +101,9 @@ targets:
         TraktClientID: $(TRAKT_CLIENT_ID)
         TraktClientSecret: $(TRAKT_CLIENT_SECRET)
         AppleSignInEnabled: $(ENABLE_APPLE_SIGN_IN)
-        NSLocalNetworkUsageDescription: Bluebox connects to media servers on your local network that you add in Settings, and sends your keys between your iPhone and Apple TV.
+        NSLocalNetworkUsageDescription: Bluebox connects to your media servers and lets your iPhone send keys and remote commands to Apple TV on your local network.
         # Send to Apple TV (Features/KeyHandoff.swift).
-        NSBonjourServices: [_bluebox-keys._tcp]
+        NSBonjourServices: [_bluebox-keys._tcp, _bluebox-pad._tcp]
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
         # Open In… lists the players that are installed (Features/ExternalPlayer.swift).
@@ -266,9 +266,9 @@ targets:
         TraktClientID: $(TRAKT_CLIENT_ID)
         TraktClientSecret: $(TRAKT_CLIENT_SECRET)
         AppleSignInEnabled: NO
-        NSLocalNetworkUsageDescription: Bluebox connects to media servers on your local network that you add in Settings, and sends your keys between your iPhone and Apple TV.
+        NSLocalNetworkUsageDescription: Bluebox connects to your media servers and lets your iPhone send keys and remote commands to Apple TV on your local network.
         # Send to Apple TV (Features/KeyHandoff.swift).
-        NSBonjourServices: [_bluebox-keys._tcp]
+        NSBonjourServices: [_bluebox-keys._tcp, _bluebox-pad._tcp]
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
         CFBundleURLTypes:

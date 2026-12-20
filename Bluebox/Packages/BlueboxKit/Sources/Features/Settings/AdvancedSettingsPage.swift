@@ -13,6 +13,10 @@ struct AdvancedSettingsPage: View {
         @Bindable var settings = app.settings
         SettingsForm(.advanced) {
             Section {
+                SettingsLink("Finish Setup") { SetupChecklistSheet() }
+                    .settingsRow("Finish Setup")
+            }
+            Section {
                 SettingsLink("Torrent Diagnostics") { TorrentDiagnosticsPage() }
                     .settingsRow("Torrent Diagnostics")
                 SettingsLink("App Log") { LogViewerPage() }
@@ -22,7 +26,7 @@ struct AdvancedSettingsPage: View {
             } header: {
                 Text("Diagnostics")
             } footer: {
-                Text("Peers, speed and network while a torrent streams. The exported log adds this session's app log. Tokens and keys are never logged.")
+                Text("Bluebox keeps up to 240 recent events on this device for 24 hours. Exports include timings, error codes and torrent counts without links, titles or account details.")
             }
 
             Section {
@@ -161,24 +165,31 @@ struct AnyHashableSendable: @unchecked Sendable {
 
 // MARK: - App log
 
-/// Bluebox's own log from this session (OSLog), newest last.
+/// Show the local system log alongside the events that survive a restart.
 struct LogViewerPage: View {
     @State private var entries: [AppLog.Entry]?
     @State private var filter = ""
+    @State private var errorsOnly = false
+    @State private var revision = 0
 
     var body: some View {
-        let shown = (entries ?? []).filter { filter.isEmpty || $0.category == filter }
+        let shown = (entries ?? []).filter { (filter.isEmpty || $0.category == filter) && (!errorsOnly || $0.isError) }
         let categories = Array(Set((entries ?? []).map(\.category))).sorted()
         List {
+            Button("Refresh", systemImage: "arrow.clockwise") { revision += 1 }
+            Toggle("Errors only", isOn: $errorsOnly)
+            if !filter.isEmpty {
+                Button("All") { filter = "" }
+            }
             if entries == nil {
                 HStack { ProgressView().controlSize(.small); Text("Reading the log…") }
             } else if shown.isEmpty {
-                Text("No log entries yet in this session.").foregroundStyle(Palette.textSecondary)
+                Text("No matching events").foregroundStyle(Palette.textSecondary)
             } else {
-                ForEach(shown.suffix(500)) { e in
+                ForEach(Array(shown.suffix(500).reversed())) { e in
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: Spacing.s) {
-                            Text(e.date.formatted(date: .omitted, time: .standard)).monospacedDigit()
+                            Text(e.date.formatted(date: .abbreviated, time: .standard)).monospacedDigit()
                             Text(e.category).foregroundStyle(Palette.brand)
                             if e.isError { Image(systemName: "exclamationmark.triangle.fill").accessibilityLabel("Error") }
                         }
@@ -212,14 +223,18 @@ struct LogViewerPage: View {
                 }
             }
         }
-        .task { entries = await Task.detached { AppLog.read() }.value }
+        .task(id: revision) {
+            let result = await Task.detached { AppLog.read() }.value
+            if !Task.isCancelled { entries = result }
+        }
     }
 }
 
-/// Exports this session's log and the torrent metrics as one text file.
+/// Only the structured trail and numeric torrent counters leave this screen.
 struct ExportLogsButton: View {
     @State private var file: URL?
     @State private var working = false
+    @State private var failed = false
 
     var body: some View {
         #if os(tvOS)
@@ -227,11 +242,15 @@ struct ExportLogsButton: View {
         #else
         if let file {
             ShareLink(item: file) { Label("Share Log File", systemImage: "square.and.arrow.up") }
+            Button("Refresh") { self.file = nil }
         } else {
+            if failed { Text("Could not prepare the log file") }
             Button {
                 working = true
+                failed = false
                 Task {
                     file = await Task.detached { AppLog.exportFile() }.value
+                    failed = file == nil
                     working = false
                 }
             } label: {
@@ -259,29 +278,43 @@ enum AppLog {
     static let subsystems: Set<String> = [Log.subsystem, "TorrentKit"]
 
     nonisolated static func read(since: Date = .now.addingTimeInterval(-24 * 3600)) -> [Entry] {
+        var out = DiagnosticTrail.shared.snapshot().filter { $0.date >= since }.enumerated().map { index, e in
+            Entry(id: index, date: e.date, category: e.area.rawValue, message: e.message, isError: e.result.isError)
+        }
         guard let store = try? OSLogStore(scope: .currentProcessIdentifier),
-              let all = try? store.getEntries(at: store.position(date: since)) else { return [] }
-        var out: [Entry] = []
+              let all = try? store.getEntries(at: store.position(date: since)) else { return out }
         for case let e as OSLogEntryLog in all where subsystems.contains(e.subsystem) {
             out.append(Entry(id: out.count, date: e.date, category: e.subsystem == "TorrentKit" ? "torrent" : e.category,
-                             message: e.composedMessage, isError: e.level == .error || e.level == .fault))
+                             message: PlaybackStats.redactHosts(PlaybackStats.redact(e.composedMessage)),
+                             isError: e.level == .error || e.level == .fault))
         }
-        return out
+        return out.sorted { $0.date < $1.date }
     }
 
-    nonisolated static func exportFile() -> URL? {
+    nonisolated static func report(_ entries: [DiagnosticTrail.Entry], metrics: [DiagnosticsLine]) -> String {
         let info = Bundle.main.infoDictionary
         let version = "\(info?["CFBundleShortVersionString"] as? String ?? "dev") (\(info?["CFBundleVersion"] as? String ?? "?"))"
         var text = "Bluebox \(version)\n\(ProcessInfo.processInfo.operatingSystemVersionString)\nExported \(Date().formatted(.iso8601))\n\n"
-        text += "== App log (this session) ==\n"
-        for e in read() {
-            text += "\(e.date.formatted(.iso8601.time(includingFractionalSeconds: true))) [\(e.category)]\(e.isError ? " ERROR" : "") \(e.message)\n"
+        let errors = entries.filter { $0.result.isError }
+        text += "\(entries.count) events · \(errors.count) errors · last 24h\n"
+        if let last = errors.last { text += "Last error [\(last.area.rawValue)] \(last.message)\n" }
+        text += "\n== App log (UTC, oldest first) ==\n"
+        for e in entries {
+            text += "\(e.date.formatted(.iso8601.time(includingFractionalSeconds: true))) [\(e.area.rawValue)]\(e.result.isError ? " ERROR" : "") \(e.message)\n"
         }
-        let metrics = TorrentDiagnosticsPage.read()
         if !metrics.isEmpty {
             text += "\n== Torrent metrics (latest \(metrics.count)) ==\n"
-            text += metrics.map(\.raw).joined(separator: "\n") + "\n"
+            for row in metrics {
+                let counters = ["rate", "peers", "seeds", "conns", "candidates", "doneMB", "wantedMB", "playheadMB", "dhtNodes"]
+                    .compactMap { key in row.int(key).map { "\(key)=\($0)" } }
+                if !counters.isEmpty { text += counters.joined(separator: " ") + "\n" }
+            }
         }
+        return text
+    }
+
+    nonisolated static func exportFile() -> URL? {
+        let text = report(DiagnosticTrail.shared.snapshot(), metrics: TorrentDiagnosticsPage.read())
         let stamp = Date().formatted(.iso8601.year().month().day().time(includingFractionalSeconds: false))
             .replacingOccurrences(of: ":", with: "")
         let url = FileManager.default.temporaryDirectory.appending(path: "Bluebox-Log-\(stamp).txt")

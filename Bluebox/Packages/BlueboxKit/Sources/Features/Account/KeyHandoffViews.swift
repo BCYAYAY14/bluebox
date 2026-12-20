@@ -1,4 +1,5 @@
 import DesignSystem
+import Domain
 import SwiftUI
 
 // Send to Apple TV's two screens (KeyHandoff.swift has the pairing).
@@ -38,6 +39,8 @@ struct KeyHandoffReceiveCard: View {
                 Text(code)
                     .font(.system(size: 76, weight: .bold, design: .rounded).monospacedDigit())
                     .accessibilityIdentifier("keyHandoffCode")
+                Button("Cancel") { receiver.reset() }
+                    .buttonStyle(SecondaryButtonStyle())
             case .received(let bundle, _):
                 Text("Your iPhone sent:").foregroundStyle(Palette.textSecondary)
                 VStack(alignment: .leading, spacing: Spacing.xs) {
@@ -47,12 +50,34 @@ struct KeyHandoffReceiveCard: View {
                 }
                 HStack(spacing: Spacing.l) {
                     Button { Task { await use(bundle) } } label: {
-                        Text("Use These Keys").padding(.horizontal, Spacing.xl)
+                        HStack(spacing: Spacing.s) {
+                            if using { ProgressView().controlSize(.small) }
+                            Text(using ? "Applying Keys…" : "Use These Keys")
+                        }
+                        .padding(.horizontal, Spacing.xl)
                     }
                     .buttonStyle(AccountPrimaryButtonStyle())
                     .disabled(using)
                     .fixedSize()
                     .focused($useFocused)
+                    Button("Not Now") { receiver.reset() }
+                        .buttonStyle(SecondaryButtonStyle())
+                        .disabled(using)
+                }
+            case .receivedSnapshot(let snapshot, _):
+                Text("Your iPhone sent:").foregroundStyle(Palette.textSecondary)
+                Text(verbatim: snapshot.diffSummary.headline).foregroundStyle(Palette.textPrimary)
+                HStack(spacing: Spacing.l) {
+                    Button { Task { await restore(snapshot, mode: .merge) } } label: {
+                        Text("Merge Backup").padding(.horizontal, Spacing.xl)
+                    }
+                    .buttonStyle(AccountPrimaryButtonStyle())
+                    .disabled(using)
+                    .fixedSize()
+                    .focused($useFocused)
+                    Button("Replace with Backup") { Task { await restore(snapshot, mode: .replace) } }
+                        .buttonStyle(SecondaryButtonStyle())
+                        .disabled(using)
                     Button("Not Now") { receiver.reset() }
                         .buttonStyle(SecondaryButtonStyle())
                 }
@@ -69,7 +94,17 @@ struct KeyHandoffReceiveCard: View {
         .onDisappear { receiver.stop() }
         .onChange(of: receiver.phase) { _, phase in
             if case .received = phase { useFocused = true }
+            if case .receivedSnapshot = phase { useFocused = true }
         }
+    }
+
+    private func restore(_ snapshot: BackupSnapshot, mode: BackupRestoreMode) async {
+        using = true
+        _ = await app.restoreBackupSnapshot(snapshot, mode: mode, decryptedSecrets: nil)
+        using = false
+        used = true
+        failed = []
+        receiver.reset()
     }
 
     private func use(_ bundle: KeyBundle) async {
@@ -103,9 +138,9 @@ struct SendToAppleTVSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var sender = KeyHandoffSender()
+    @State private var bundle = KeyBundle()
 
     var body: some View {
-        let bundle = app.keyBundleToSend()
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: Spacing.l) {
@@ -125,7 +160,10 @@ struct SendToAppleTVSheet: View {
         .tint(Palette.brand)
         .animation(Motion.standard(reduceMotion), value: sender.phase)
         .animation(Motion.standard(reduceMotion), value: sender.tvs)
-        .onAppear { sender.startBrowsing() }
+        .onAppear {
+            bundle = app.keyBundleToSend()
+            if !bundle.isEmpty { sender.startBrowsing() }
+        }
         .onDisappear { sender.stop() }
     }
 

@@ -35,6 +35,8 @@ public struct SubtitleStyle: Hashable, Codable, Sendable {
     public var weight: Weight = .semibold
     public var italic = false
     public var textColor: RGBA = .white
+    /// Only for Bluebox's text overlay when both the stream and screen are HDR.
+    public var softerHDRWhite = false
     /// Outline thickness in points at 1080p (0 = none).
     public var outlineWidth: Double = 1  // a thin dark edge, with the shadow: legible on bright scenes
     public var outlineColor: RGBA = .black
@@ -81,6 +83,20 @@ public struct SubtitleStyle: Hashable, Codable, Sendable {
     public var savedLooks: [SavedLook] = []
 
     public init() {}
+
+    /// A display copy keeps a drag, a pinch or Save Current from overwriting
+    /// the regular look. Coloured lines and their outlines stay as chosen.
+    public func forDisplay(hdr: Bool) -> Self {
+        guard hdr, softerHDRWhite else { return self }
+        func softened(_ c: RGBA) -> RGBA {
+            guard c.r == c.g, c.g == c.b, c.r > 0.82 else { return c }
+            return RGBA(0.82, 0.82, 0.82, c.a)
+        }
+        var displayed = self
+        displayed.textColor = softened(textColor)
+        displayed.secondaryColor = softened(secondaryColor)
+        return displayed
+    }
 
     /// Point size for a video of the given height.
     public func pointSize(forHeight h: Double) -> Double {
@@ -237,6 +253,7 @@ public struct SubtitleStyle: Hashable, Codable, Sendable {
         case design, fontName, relativeSize, weight, italic, textColor, outlineWidth, outlineColor, shadow, shadowOpacity
         case backgroundColor, backgroundOpacity, alignment, anchor, verticalMargin, horizontalMargin, horizontalOffset, lineSpacing
         case avoidControls, secondaryScale, secondaryColor, preferredLanguage, secondaryLanguage, hidesSoundCues, savedLooks, turnsOn
+        case softerHDRWhite
         case size, color, background, position
     }
 
@@ -247,6 +264,7 @@ public struct SubtitleStyle: Hashable, Codable, Sendable {
         design = v(.design, base.design); fontName = v(.fontName, base.fontName)
         relativeSize = v(.relativeSize, base.relativeSize); weight = v(.weight, base.weight); italic = v(.italic, base.italic)
         textColor = v(.textColor, base.textColor); outlineWidth = v(.outlineWidth, base.outlineWidth)
+        softerHDRWhite = v(.softerHDRWhite, false)
         outlineColor = v(.outlineColor, base.outlineColor); shadow = v(.shadow, base.shadow)
         shadowOpacity = v(.shadowOpacity, base.shadowOpacity); backgroundColor = v(.backgroundColor, base.backgroundColor)
         backgroundOpacity = v(.backgroundOpacity, base.backgroundOpacity); alignment = v(.alignment, base.alignment)
@@ -280,6 +298,7 @@ public struct SubtitleStyle: Hashable, Codable, Sendable {
         try c.encode(design, forKey: .design); try c.encodeIfPresent(fontName, forKey: .fontName)
         try c.encode(relativeSize, forKey: .relativeSize); try c.encode(weight, forKey: .weight); try c.encode(italic, forKey: .italic)
         try c.encode(textColor, forKey: .textColor); try c.encode(outlineWidth, forKey: .outlineWidth)
+        if softerHDRWhite { try c.encode(true, forKey: .softerHDRWhite) }
         try c.encode(outlineColor, forKey: .outlineColor); try c.encode(shadow, forKey: .shadow)
         try c.encode(shadowOpacity, forKey: .shadowOpacity); try c.encode(backgroundColor, forKey: .backgroundColor)
         try c.encode(backgroundOpacity, forKey: .backgroundOpacity); try c.encode(alignment, forKey: .alignment)

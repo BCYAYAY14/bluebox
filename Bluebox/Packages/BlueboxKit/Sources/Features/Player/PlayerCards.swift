@@ -24,18 +24,29 @@ struct PlayerMessageCard: View {
 
     var body: some View {
         GeometryReader { geo in
+            #if os(tvOS)
+            ViewThatFits(in: .vertical) {
+                card(short: false).fixedSize(horizontal: false, vertical: true)
+                ScrollView { card(short: false, overflow: true) }
+            }
+            .frame(maxWidth: 920)
+            .padding(60)
+            .frame(width: geo.size.width, height: geo.size.height)
+            .focusSection()
+            #else
             // Phones in landscape are short: no symbol, buttons two to a row.
             let short = geo.size.height < 500
             card(short: short)
                 .frame(maxWidth: short ? 560 : 440)
                 .padding(.horizontal, Spacing.l)
                 .frame(width: geo.size.width, height: geo.size.height)
+            #endif
         }
         .background(Color.black.opacity(0.55).ignoresSafeArea())
         .transition(.opacity)
     }
 
-    private func card(short: Bool) -> some View {
+    private func card(short: Bool, overflow: Bool = false) -> some View {
         VStack(alignment: .center, spacing: Spacing.m) {
             if let symbol, !short {
                 Image(systemName: symbol)
@@ -47,11 +58,11 @@ struct PlayerMessageCard: View {
             }
             VStack(spacing: Spacing.xs) {
                 if let eyebrow {
-                    Text(eyebrow.uppercased())
+                    Text(ui: eyebrow).textCase(.uppercase)
                         .font(.caption.weight(.heavy)).tracking(1.4)
                         .foregroundStyle(Palette.textTertiary)
                 }
-                Text(ui: title)
+                (eyebrow == nil ? Text(ui: title) : Text(verbatim: title))
                     .font(.title3.weight(.bold))
                     .foregroundStyle(Palette.textPrimary)
                     .lineLimit(2)
@@ -60,6 +71,9 @@ struct PlayerMessageCard: View {
                         .font(.callout)
                         .foregroundStyle(Palette.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
+                        #if os(tvOS)
+                        .focusable(overflow)
+                        #endif
                 }
             }
             .multilineTextAlignment(.center)
@@ -97,17 +111,31 @@ struct PlayerMessageCard: View {
 
     @ViewBuilder private func button(_ a: Action) -> some View {
         let label = Group {
-            if let symbol = a.symbol { Label(a.title, systemImage: symbol) } else { Text(a.title) }
+            if let symbol = a.symbol {
+                Label { Text(ui: a.title) } icon: { Image(systemName: symbol) }
+            } else { Text(ui: a.title) }
         }
+        #if os(tvOS)
+        .lineLimit(2)
+        #else
         .lineLimit(1)
+        #endif
         .minimumScaleFactor(0.85)
         if a.primary {
             Button(action: a.perform) { label }
+                #if os(tvOS)
+                .buttonStyle(PrimaryButtonStyle(fullWidth: true))
+                #else
                 .buttonStyle(PlayButtonStyle(fullWidth: true))
+                #endif
                 .accessibilityIdentifier("playerCard.\(a.id)")
         } else {
             Button(action: a.perform) { label }
+                #if os(tvOS)
+                .buttonStyle(SecondaryButtonStyle(fullWidth: true))
+                #else
                 .buttonStyle(GlassButtonStyle(fullWidth: true))
+                #endif
                 .accessibilityIdentifier("playerCard.\(a.id)")
         }
     }

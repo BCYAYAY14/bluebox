@@ -67,8 +67,11 @@ private func film(_ id: Int, _ name: String, _ date: String?) -> Title {
         #expect(app.libraryRevision > before)
         #expect(app.toast?.title == "Added 2 films to My List" && app.toast?.actionTitle == "Undo")
 
-        // Again: nothing to add, and it says so.
+        // The routine update waits until the original Undo is gone.
+        let undo = try #require(app.toast)
         #expect(await app.addCollectionToMyList(collection).isEmpty)
+        #expect(app.toast == undo)
+        app.dismissToast(undo)
         #expect(app.toast?.title == "Already on My List")
     }
 

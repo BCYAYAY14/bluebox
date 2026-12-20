@@ -86,31 +86,44 @@ struct TracksPanel: View {
 
     private var pageTransition: AnyTransition { reduceMotion ? .opacity : .push(from: .trailing) }
 
+    #if os(tvOS)
+    private var columnGap: CGFloat { 34 }
+    private var inset: CGFloat { 18 }
+    private var markWidth: CGFloat { 30 }
+    private var rowGap: CGFloat { 14 }
+    #else
+    private var columnGap: CGFloat { 6 }
+    private var inset: CGFloat { 6 }
+    private var markWidth: CGFloat { 14 }
+    private var rowGap: CGFloat { 1 }
+    #endif
+
     private var main: some View {
         let preferred = TrackRows.preferredLanguages(session, style: app.subtitleStyle)
         let audio = TrackRows.audio(session)
         let subs = TrackRows.subtitles(session, preferred: preferred)
-        return VStack(alignment: .leading, spacing: 8) {
+        return VStack(alignment: .leading, spacing: max(inset, 8)) {
             if sideBySide {
                 // Audio a little narrower than subtitles (1 : 1.15), as in the design.
-                let audioWidth = audio.isEmpty ? 0 : ((width - 6) / 2.15).rounded()
-                HStack(alignment: .top, spacing: 6) {
+                let audioWidth = audio.isEmpty ? 0 : ((width - columnGap) / 2.15).rounded()
+                HStack(alignment: .top, spacing: columnGap) {
                     if !audio.isEmpty {
                         audioColumn(audio, preferred: preferred).frame(width: audioWidth, alignment: .topLeading)
                     }
                     subtitleColumn(subs, preferred: preferred)
-                        .frame(width: audio.isEmpty ? width : width - audioWidth - 6, alignment: .topLeading)
+                        .frame(width: audio.isEmpty ? width : width - audioWidth - columnGap, alignment: .topLeading)
                 }
             } else {
                 if !audio.isEmpty { audioColumn(audio, preferred: preferred) }
                 subtitleColumn(subs, preferred: preferred)
             }
+            SeriesSubtitleControls(session: session)
             if let err = session.subtitleError {
                 Label(err, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(Palette.warning)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Rectangle().fill(Palette.separator).frame(height: 1).padding(.horizontal, 4)
-            FlowLayout(spacing: 6) {
+            FlowLayout(spacing: inset) {
                 PlayerPageChip(title: "Style", symbol: "textformat", action: onStyle)
                     .accessibilityIdentifier("tracks.style")
                 PlayerPageChip(title: "Timing", value: session.subtitleOffset.isDefault ? nil : session.subtitleOffset.label) { page = .timing }
@@ -195,7 +208,7 @@ struct TracksPanel: View {
     #endif
 
     private func column<Content: View>(_ title: String, shortcut: String, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 1) {
+        VStack(alignment: .leading, spacing: rowGap) {
             HStack(spacing: 4) {
                 Text(title.uppercased())
                     .font(.caption2.weight(.bold)).tracking(0.8)
@@ -215,7 +228,7 @@ struct TracksPanel: View {
     /// (starting at the chosen one) when there are more.
     @ViewBuilder
     private func scrolling<Rows: View>(count: Int, selected: String?, @ViewBuilder rows: () -> Rows) -> some View {
-        let list = VStack(spacing: 1) { rows() }
+        let list = VStack(spacing: rowGap) { rows() }
         if count <= visibleRows + 1 {
             list
         } else {
@@ -223,7 +236,7 @@ struct TracksPanel: View {
                 ScrollView { list }
                 .scrollIndicators(.automatic)
                 // Half a row shows past the edge, so it's plain the list goes on.
-                .frame(height: (Double(visibleRows) + 0.5) * (PlayerPopoverMetrics.rowHeight + 1))
+                .frame(height: (Double(visibleRows) + 0.5) * (PlayerPopoverMetrics.rowHeight + rowGap))
                 .onAppear { if let selected { proxy.scrollTo(selected, anchor: .center) } }
             }
         }
@@ -246,7 +259,7 @@ struct TracksPanel: View {
                 HStack(spacing: 6) {
                     Image(systemName: "checkmark")
                         .font(.caption.weight(.bold)).foregroundStyle(Palette.brandBright)
-                        .opacity(chosen != nil ? 1 : 0).frame(width: 14)
+                        .opacity(chosen != nil ? 1 : 0).frame(width: markWidth)
                         .accessibilityHidden(true)
                     Text(g.title)
                         .font(PlayerPopoverMetrics.rowFont.weight(chosen != nil ? .semibold : .regular))
@@ -321,12 +334,12 @@ struct TracksPanel: View {
     private func linkRow(_ title: String, symbol: String, highlighted: Bool = false, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 6) {
-                Image(systemName: symbol).font(.caption.weight(.bold)).frame(width: 14)
+                Image(systemName: symbol).font(.caption.weight(.bold)).frame(width: markWidth)
                 Text(ui: title).font(PlayerPopoverMetrics.rowFont.weight(highlighted ? .semibold : .regular)).lineLimit(1)
                 Spacer(minLength: 0)
             }
             .foregroundStyle(Palette.brandBright)
-            .padding(.horizontal, 6)
+            .padding(.horizontal, inset)
             .frame(minHeight: PlayerPopoverMetrics.rowHeight)
             .background {
                 if highlighted { RoundedRectangle(cornerRadius: PlayerPopoverMetrics.rowRadius, style: .continuous).fill(Palette.wash) }
@@ -343,7 +356,7 @@ struct TracksPanel: View {
                     .font(.caption.weight(.bold))
                     .foregroundStyle(Palette.brandBright)
                     .opacity(r.selected ? 1 : 0)
-                    .frame(width: 14)
+                    .frame(width: markWidth)
                     .accessibilityHidden(true)
                 Text(r.title)
                     .font(PlayerPopoverMetrics.rowFont.weight(r.selected ? .semibold : .regular))
@@ -360,7 +373,7 @@ struct TracksPanel: View {
                         .help(tag)
                 }
             }
-            .padding(.horizontal, 6)
+            .padding(.horizontal, inset)
             .frame(minHeight: PlayerPopoverMetrics.rowHeight)
             .background {
                 if r.selected {

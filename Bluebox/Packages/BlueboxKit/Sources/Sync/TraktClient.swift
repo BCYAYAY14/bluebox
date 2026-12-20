@@ -322,3 +322,241 @@ public actor TraktClient {
         }
     }
 }
+
+// MARK: - Custom & Liked Lists (Feature 2.2)
+
+/// A Trakt custom list (the user's own or a liked community list), used for
+/// pinning external shelves on Home and browsing in My Library › Lists.
+/// Independent of `Sync Lists with Trakt` library mirroring.
+public struct TraktExternalList: Codable, Hashable, Identifiable, Sendable {
+    public let traktID: Int
+    public let slug: String
+    public let owner: String
+    public let name: String
+    public let description: String?
+    public let itemCount: Int
+    public let likes: Int
+    public let privacy: String?
+    public let isLiked: Bool
+
+    /// Canonical `owner/slug` identifier matching `HomeRowID.traktList(id:)`.
+    public var id: String { "\(owner)/\(slug)" }
+
+    public var webURL: URL? {
+        URL(string: "https://trakt.tv/users/\(owner)/lists/\(slug)")
+    }
+
+    public init(
+        traktID: Int,
+        slug: String,
+        owner: String,
+        name: String,
+        description: String? = nil,
+        itemCount: Int = 0,
+        likes: Int = 0,
+        privacy: String? = nil,
+        isLiked: Bool = false
+    ) {
+        self.traktID = traktID
+        self.slug = slug
+        self.owner = owner
+        self.name = name
+        self.description = description
+        self.itemCount = itemCount
+        self.likes = likes
+        self.privacy = privacy
+        self.isLiked = isLiked
+    }
+}
+
+/// A movie or show entry inside a Trakt custom list.
+public struct TraktExternalListItem: Hashable, Sendable {
+    public let rank: Int?
+    public let kind: TitleKind
+    public let title: String
+    public let year: Int?
+    public let imdbID: String?
+    public let tmdbID: Int?
+    public let traktID: Int?
+
+    public init(
+        rank: Int? = nil,
+        kind: TitleKind,
+        title: String,
+        year: Int? = nil,
+        imdbID: String? = nil,
+        tmdbID: Int? = nil,
+        traktID: Int? = nil
+    ) {
+        self.rank = rank
+        self.kind = kind
+        self.title = title
+        self.year = year
+        self.imdbID = imdbID
+        self.tmdbID = tmdbID
+        self.traktID = traktID
+    }
+
+    /// Converts this item into a Bluebox `Title`, or `nil` when it has neither
+    /// a TMDB nor an IMDb ID.
+    public func toTitle(preferTMDB: Bool) -> Title? {
+        let key: MediaKey
+        if preferTMDB, let tmdbID {
+            key = kind == .movie ? .movie(tmdbID: tmdbID) : .series(tmdbID: tmdbID)
+        } else if let imdbID, !imdbID.isEmpty {
+            key = kind == .movie ? .movie(imdbID: imdbID) : .series(imdbID: imdbID)
+        } else if let tmdbID {
+            key = kind == .movie ? .movie(tmdbID: tmdbID) : .series(tmdbID: tmdbID)
+        } else {
+            return nil
+        }
+
+        let releaseDate: Date? = year.flatMap { y in
+            var comps = DateComponents()
+            comps.year = y
+            comps.month = 1
+            comps.day = 1
+            var cal = Calendar(identifier: .gregorian)
+            cal.timeZone = TimeZone(secondsFromGMT: 0) ?? .gmt
+            return cal.date(from: comps)
+        }
+
+        return Title(key: key, kind: kind, name: title, overview: "", releaseDate: releaseDate)
+    }
+}
+
+extension TraktClient {
+    /// Fetches the authenticated user's own custom lists (`/users/me/lists`).
+    public func userLists() async throws -> [TraktExternalList] {
+        let data = try await get("users/me/lists")
+        return try Self.decodeUserLists(from: data, fallbackOwner: username ?? "me")
+    }
+
+    /// Fetches the authenticated user's liked custom lists (`/users/likes/lists`).
+    public func likedLists(limit: Int = 50) async throws -> [TraktExternalList] {
+        let data = try await get("users/likes/lists", query: [URLQueryItem(name: "limit", value: String(max(1, limit)))])
+        return try Self.decodeLikedLists(from: data)
+    }
+
+    /// Fetches movie and show items from a Trakt custom list (`/users/<user>/lists/<id>/items`).
+    public func listItems(user: String, listID: String, limit: Int? = nil) async throws -> [TraktExternalListItem] {
+        var query: [URLQueryItem] = []
+        if let limit, limit > 0 {
+            query.append(URLQueryItem(name: "limit", value: String(limit)))
+        }
+        let encodedUser = user.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? user
+        let encodedList = listID.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? listID
+        let data = try await get("users/\(encodedUser)/lists/\(encodedList)/items", query: query)
+        return try Self.decodeListItems(from: data)
+    }
+
+    // MARK: - Decoding
+
+    public static func decodeUserLists(from data: Data, fallbackOwner: String = "me") throws -> [TraktExternalList] {
+        guard let dtos = try? JSONDecoder().decode([TraktListDTO].self, from: data) else {
+            throw TraktError.decoding("user lists")
+        }
+        return dtos.compactMap { $0.toModel(isLiked: false, fallbackOwner: fallbackOwner) }
+    }
+
+    public static func decodeLikedLists(from data: Data) throws -> [TraktExternalList] {
+        guard let dtos = try? JSONDecoder().decode([TraktLikedListDTO].self, from: data) else {
+            throw TraktError.decoding("liked lists")
+        }
+        return dtos.compactMap { $0.list?.toModel(isLiked: true, fallbackOwner: "trakt") }
+    }
+
+    public static func decodeListItems(from data: Data) throws -> [TraktExternalListItem] {
+        guard let dtos = try? JSONDecoder().decode([TraktListItemDTO].self, from: data) else {
+            throw TraktError.decoding("list items")
+        }
+        return dtos.compactMap { $0.toModel() }
+    }
+}
+
+private struct TraktLikedListDTO: Decodable {
+    let type: String?
+    let list: TraktListDTO?
+}
+
+private struct TraktListDTO: Decodable {
+    struct IDs: Decodable {
+        let trakt: Int
+        let slug: String?
+    }
+    struct User: Decodable {
+        struct UserIDs: Decodable { let slug: String? }
+        let username: String?
+        let ids: UserIDs?
+    }
+
+    let name: String
+    let description: String?
+    let privacy: String?
+    let item_count: Int?
+    let likes: Int?
+    let ids: IDs
+    let user: User?
+
+    func toModel(isLiked: Bool, fallbackOwner: String) -> TraktExternalList? {
+        let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedName.isEmpty else { return nil }
+        let owner = user?.ids?.slug ?? user?.username ?? fallbackOwner
+        let slug = (ids.slug?.isEmpty == false) ? ids.slug! : String(ids.trakt)
+        return TraktExternalList(
+            traktID: ids.trakt,
+            slug: slug,
+            owner: owner,
+            name: trimmedName,
+            description: description,
+            itemCount: item_count ?? 0,
+            likes: likes ?? 0,
+            privacy: privacy,
+            isLiked: isLiked
+        )
+    }
+}
+
+private struct TraktListItemDTO: Decodable {
+    struct Media: Decodable {
+        struct IDs: Decodable {
+            let trakt: Int?
+            let imdb: String?
+            let tmdb: Int?
+        }
+        let title: String
+        let year: Int?
+        let ids: IDs?
+    }
+
+    let rank: Int?
+    let type: String?
+    let movie: Media?
+    let show: Media?
+
+    func toModel() -> TraktExternalListItem? {
+        if let movie, type == nil || type == "movie" {
+            return TraktExternalListItem(
+                rank: rank,
+                kind: .movie,
+                title: movie.title,
+                year: movie.year,
+                imdbID: movie.ids?.imdb,
+                tmdbID: movie.ids?.tmdb,
+                traktID: movie.ids?.trakt
+            )
+        }
+        if let show, type == nil || type == "show" {
+            return TraktExternalListItem(
+                rank: rank,
+                kind: .series,
+                title: show.title,
+                year: show.year,
+                imdbID: show.ids?.imdb,
+                tmdbID: show.ids?.tmdb,
+                traktID: show.ids?.trakt
+            )
+        }
+        return nil
+    }
+}

@@ -1,3 +1,4 @@
+import Domain
 import Foundation
 
 /// Minimal transport seam so services can be tested with fixtures.
@@ -13,6 +14,7 @@ public struct URLSessionHTTPClient: HTTPClient {
         do {
             return try await attempt(request)
         } catch let e as URLError where Self.retriesOnce(e, method: request.httpMethod) {
+            DiagnosticTrail.shared.record(.network, .retry, .classify(e), code: e.errorCode)
             // iOS drops pooled connections when the app wakes or the network changes
             // (-1005), and briefly reports "not connected" at launch. One quiet retry
             // turns those into a normal load instead of an error screen.
@@ -22,9 +24,21 @@ public struct URLSessionHTTPClient: HTTPClient {
     }
 
     private func attempt(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
-        let (data, response) = try await session.data(for: request)
-        guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
-        return (data, http)
+        let start = ContinuousClock.now
+        do {
+            let (data, response) = try await session.data(for: request)
+            guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+            if http.statusCode >= 400 || start.duration(to: .now) > .seconds(5) {
+                DiagnosticTrail.shared.record(.network, .request, http.statusCode >= 400 ? .failed : .ok,
+                                              since: start, code: http.statusCode)
+            }
+            return (data, http)
+        } catch {
+            if !Task.isCancelled {
+                DiagnosticTrail.shared.record(.network, .request, .classify(error), since: start, code: (error as? URLError)?.errorCode)
+            }
+            throw error
+        }
     }
 
     /// Reads (GET and HEAD) that failed for a reason worth one more try.

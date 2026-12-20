@@ -171,6 +171,7 @@ struct RemoteFrictionMeasureTests {
             case .screen: "screen"
             case .hello: "hello"
             case .device: "device"
+            case .requestTitle: "requestTitle"
             case .stopped: "stopped"
             }
             c["\(e.from).\(k)", default: 0] += 1

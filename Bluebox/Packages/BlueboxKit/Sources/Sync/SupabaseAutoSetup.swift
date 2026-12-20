@@ -323,7 +323,7 @@ public struct SupabaseAutoSetup: Sendable {
                        and pronamespace = 'public'::regnamespace) as sync_profiles,
                to_regclass('public.account_settings') is not null as settings,
                to_regclass('public.lists') is not null as lists,
-               (select count(*)::int from auth.users) as users;
+               (select count(*)::int from auth.users where not coalesce(is_anonymous, false)) as users;
         """
 
     enum TablePlan: Equatable { case nothing, everything, profilesOnly, settingsOnly, listsOnly }
@@ -358,12 +358,13 @@ public struct SupabaseAutoSetup: Sendable {
         }
         do {
             if let sql { _ = try await api.runQuery(ref, sql) }
-            // The private-channel policies are safe to run again, so every set-up
-            // runs them: a project set up before them gets them here (setup.sql
-            // already has them for a new one).
-            if sql != SupabaseSetupFiles.setupSQL { _ = try await api.runQuery(ref, SupabaseSetupFiles.realtimePrivateMigrationSQL) }
-            // Watch Together's room policies aren't in setup.sql: every set-up runs them.
-            _ = try await api.runQuery(ref, SupabaseSetupFiles.watchTogetherMigrationSQL)
+            // The idempotent policy migrations are already in setup.sql for new
+            // projects; existing projects get them here in order.
+            if sql != SupabaseSetupFiles.setupSQL {
+                _ = try await api.runQuery(ref, SupabaseSetupFiles.realtimePrivateMigrationSQL)
+                _ = try await api.runQuery(ref, SupabaseSetupFiles.watchTogetherMigrationSQL)
+                _ = try await api.runQuery(ref, SupabaseSetupFiles.blockAnonymousSyncMigrationSQL)
+            }
         } catch ManagementAPIError.server(let status, let message) where (400..<500).contains(status) {
             throw Failure.sqlFailed(message ?? "error \(status)")
         }

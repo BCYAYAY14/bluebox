@@ -19,6 +19,17 @@ public enum CacheState: String, Codable, Sendable, Hashable {
     case uncached
 }
 
+/// A subtitle track attached directly to a Stremio stream object (`stream.subtitles`).
+public struct StreamSubtitle: Hashable, Codable, Sendable {
+    public let id: String
+    public let url: URL
+    public let lang: String
+
+    public init(id: String, url: URL, lang: String) {
+        self.id = id; self.url = url; self.lang = lang
+    }
+}
+
 /// One release an add-on offered: a torrent (info hash) or a direct/debrid link.
 public struct AddonRelease: Identifiable, Hashable, Codable, Sendable {
     /// "<info hash>:<file index or -1>" for torrents, the URL for links. Also the variant ID.
@@ -54,12 +65,21 @@ public struct AddonRelease: Identifiable, Hashable, Codable, Sendable {
     public var filenameHint: String?
     /// `behaviorHints.videoSize`, in bytes.
     public var videoSize: Int64?
+    /// `behaviorHints.videoHash`: OpenSubtitles-style hash for exact subtitle matching.
+    public var videoHash: String?
+    /// `behaviorHints.proxyHeaders.request`: custom HTTP headers (Referer, User-Agent, etc.) for playback.
+    public var requestHeaders: [String: String] = [:]
+    /// `behaviorHints.notWebReady`: add-on flagged this stream as needing a native/VLC player rather than web/AVPlayer.
+    public var notWebReady: Bool = false
+    /// Subtitles attached directly to this stream (`stream.subtitles`).
+    public var subtitles: [StreamSubtitle] = []
 
     public init(id: String, title: String, name: String, infoHash: String?, fileIndex: Int?, trackers: [String],
                 seeders: Int?, sizeText: String?, resolution: String?, container: String?, url: URL?,
                 addonID: String? = nil, addonName: String? = nil, info: ReleaseInfo? = nil,
                 cache: CacheState = .unknown, bingeGroup: String? = nil, filename: String? = nil,
-                videoSize: Int64? = nil) {
+                videoSize: Int64? = nil, videoHash: String? = nil, requestHeaders: [String: String] = [:],
+                notWebReady: Bool = false, subtitles: [StreamSubtitle] = []) {
         self.id = id
         self.title = title
         self.name = name
@@ -72,6 +92,10 @@ public struct AddonRelease: Identifiable, Hashable, Codable, Sendable {
         self.bingeGroup = bingeGroup
         self.filenameHint = filename
         self.videoSize = videoSize
+        self.videoHash = videoHash
+        self.requestHeaders = requestHeaders
+        self.notWebReady = notWebReady
+        self.subtitles = subtitles
         self.cache = cache
         var parsed = info ?? ReleaseNameParser.parse(label: name, description: title, filename: filename)
         if let resolution { parsed.resolution = resolution }
@@ -177,7 +201,7 @@ public enum AddonError: LocalizedError, Sendable, Equatable {
         case .timedOut: "The add-ons took too long to answer. Try again in a moment."
         case .invalidAddonURL: "That isn't an add-on link. Paste the add-on's manifest link (ending in manifest.json)."
         case .invalidManifest: "Bluebox couldn't read that add-on's manifest. Check the link."
-        case .noStreams(let name): "\(name) doesn't offer streams or catalogs for movies or series, so Bluebox can't use it."
+        case .noStreams(let name): "\(name) doesn't offer streams, catalogs or subtitles for movies or series, so Bluebox can't use it."
         case .needsConfiguration(let name): "\(name) needs setting up on its website first. Configure it there, then paste the link it gives you."
         case .alreadyInstalled(let name): "\(name) is already in your add-ons."
         case .responseTooLarge: "The add-on sent far more data than a list of streams needs, so Bluebox ignored it."

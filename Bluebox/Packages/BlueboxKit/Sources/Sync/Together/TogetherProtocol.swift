@@ -389,11 +389,19 @@ public struct TogetherInvite: Hashable, Sendable {
         self.code = code; self.projectURL = projectURL; self.publishableKey = publishableKey
     }
 
+    /// Serializes `projectURL` for the `p` query parameter, preserving custom ports
+    /// and `http://` for local development hosts.
+    private var serializedProject: String {
+        guard let host = projectURL.host() else { return projectURL.absoluteString }
+        let hostPort = projectURL.port.map { "\(host):\($0)" } ?? host
+        return projectURL.scheme?.lowercased() == "http" ? "http://\(hostPort)" : hostPort
+    }
+
     /// bluebox://party/K7QM2XDP?p=<project host>&k=<key>
     public var url: URL {
         var c = URLComponents()
         c.scheme = "bluebox"; c.host = "party"; c.path = "/" + code.value
-        c.queryItems = [URLQueryItem(name: "p", value: projectURL.host() ?? projectURL.absoluteString),
+        c.queryItems = [URLQueryItem(name: "p", value: serializedProject),
                         URLQueryItem(name: "k", value: publishableKey)]
         return c.url!
     }
@@ -409,7 +417,7 @@ public struct TogetherInvite: Hashable, Sendable {
     public func webURL(from inviter: String? = nil, watching title: String? = nil) -> URL {
         var c = URLComponents()
         c.scheme = "https"; c.host = Self.webHost; c.path = Self.webPath
-        let fields: [(String, String?)] = [("p", projectURL.host() ?? projectURL.absoluteString), ("k", publishableKey),
+        let fields: [(String, String?)] = [("p", serializedProject), ("k", publishableKey),
                                            ("n", inviter.map { String($0.prefix(40)) }), ("t", title.map { String($0.prefix(120)) })]
         // & = + # are encoded inside a value (URLComponents would leave them), so "Tom & Jerry" can't add a field.
         var allowed = CharacterSet.urlQueryAllowed
@@ -431,7 +439,8 @@ public struct TogetherInvite: Hashable, Sendable {
         switch url.scheme?.lowercased() {
         case "bluebox":
             // "together" was the first round's name; its links still open.
-            guard url.host() == "party" || url.host() == "together" else { return nil }
+            let host = url.host()?.lowercased()
+            guard host == "party" || host == "together" else { return nil }
             code = TogetherJoinCode(url.lastPathComponent)
             query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.percentEncodedQuery
         case "https":
@@ -448,18 +457,42 @@ public struct TogetherInvite: Hashable, Sendable {
         q.percentEncodedQuery = query
         let items = q.queryItems ?? []
         guard let code,
-              let host = items.first(where: { $0.name == "p" })?.value,
-              !host.isEmpty,
-              !host.contains(where: { "/@?#\\".contains($0) || $0.isWhitespace }),
+              let rawProject = items.first(where: { $0.name == "p" })?.value,
+              !rawProject.isEmpty,
               let key = items.first(where: { $0.name == "k" })?.value, !key.isEmpty,
-              let project = URL(string: "https://\(host)") else { return nil }
+              let project = Self.parseProject(rawProject) else { return nil }
         self.init(code: code, projectURL: project, publishableKey: key)
+    }
+
+    private static func parseProject(_ raw: String) -> URL? {
+        let localHosts: Set<String> = ["localhost", "127.0.0.1", "[::1]", "::1"]
+        let isHTTP = raw.lowercased().hasPrefix("http://")
+        let hostPart = isHTTP ? String(raw.dropFirst(7)) : raw
+        guard !hostPart.isEmpty,
+              !hostPart.contains(where: { "/@?#\\".contains($0) || $0.isWhitespace }),
+              let url = URL(string: (isHTTP ? "http://" : "https://") + hostPart),
+              let host = url.host()?.lowercased(), !host.isEmpty else { return nil }
+        if isHTTP && !localHosts.contains(host) { return nil }
+        return url
     }
 
     /// An invite link anywhere in some pasted text ("Join my Watch Party… https://…").
     public init?(text: String) {
-        let words = text.split(whereSeparator: { $0.isWhitespace || $0 == "<" || $0 == ">" || $0 == "\"" })
-        guard let invite = words.lazy.compactMap({ URL(string: String($0)).flatMap(TogetherInvite.init(url:)) }).first else { return nil }
-        self = invite
+        let trailing = CharacterSet(charactersIn: ".,)!?;:\"'<>")
+        let lower = text.lowercased()
+        for scheme in ["https://", "bluebox://"] {
+            var searchStart = lower.startIndex
+            while let range = lower.range(of: scheme, range: searchStart..<lower.endIndex) {
+                let tail = text[range.lowerBound...]
+                let end = tail.firstIndex(where: { $0.isWhitespace || $0 == "<" || $0 == ">" || $0 == "\"" }) ?? tail.endIndex
+                let candidate = String(tail[..<end]).trimmingCharacters(in: trailing)
+                if let url = URL(string: candidate), let invite = TogetherInvite(url: url) {
+                    self = invite
+                    return
+                }
+                searchStart = range.upperBound
+            }
+        }
+        return nil
     }
 }

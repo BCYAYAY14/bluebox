@@ -115,6 +115,26 @@ func waitUntil(_ timeout: Duration = .seconds(3), _ condition: @MainActor () -> 
         return (s, engine)
     }
 
+    @Test func failedSwitchPreservesThePlayheadEvenBeforeResumeThreshold() async {
+        let (session, engine) = make()
+        await session.start(movie, resource: resource(), resume: false)
+        await session.seek(to: 14)
+        let point = session.releasePosition
+        #expect(point == 14)
+        engine.snapshot.position = 0
+        engine.failLoad = .unsupportedFormat("mkv")
+        await session.start(movie, resource: resource("bad"), startAt: point)
+        #expect(session.releasePosition == 14)
+        engine.failLoad = nil
+        await session.start(movie, resource: resource("other"), resume: false, startAt: session.releasePosition)
+        #expect(engine.loadedStart == 14)
+        await session.seek(to: 25)
+        #expect(session.releasePosition == 25)
+        await session.seek(to: 0)
+        engine.snapshot.status = .failed(.unreachable("gone"))
+        #expect(session.releasePosition == 0)
+    }
+
     @Test func resumesFromSavedProgress() async throws {
         let progress = MemoryProgress()
         _ = try await progress.save(.fixture(movie.key, 900, at: 1))

@@ -254,8 +254,8 @@ struct PartyPanel: View {
                     .accessibilityIdentifier("partyMessage")
                 Button(action: send) { Image(systemName: "arrow.up.circle.fill").font(.title2) }
                     .buttonStyle(.plain)
-                    .foregroundStyle(draft.trimmingCharacters(in: .whitespaces).isEmpty ? Palette.textTertiary : Palette.brandBright)
-                    .disabled(draft.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .foregroundStyle(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? Palette.textTertiary : Palette.brandBright)
+                    .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     .accessibilityLabel("Send")
             }
             .padding(.horizontal, Spacing.s + 2).padding(.vertical, Spacing.s)
@@ -402,8 +402,9 @@ struct PartyInviteCard: View {
             #if !os(tvOS)  // no share sheet or clipboard on a TV
             HStack(spacing: Spacing.s) {
                 // A web link every chat app makes tappable (TogetherInvite.webURL), not the bluebox:// one.
+                let shareMessage = party.title.map { "Join my Watch Party in Bluebox: \($0.name)" } ?? "Join my Watch Party in Bluebox"
                 ShareLink(item: link, subject: Text("Join my Watch Party"),
-                          message: Text("Join my Watch Party in Bluebox: \(party.title?.name ?? "")")) {
+                          message: Text(shareMessage)) {
                     Label("Share Invite…", systemImage: "square.and.arrow.up")
                 }
                 .buttonStyle(SecondaryButtonStyle())
@@ -825,6 +826,7 @@ struct PartyJoiningBanner: View {
 
     private var failed: Bool {
         if case .ended = party.phase { return true }
+        if case .unavailable = party.phase { return true }
         return party.phase == .connecting && connectionFailed
     }
 
@@ -844,6 +846,7 @@ struct PartyJoiningBanner: View {
             return party.room.connection == .connected ? "Waiting for the host to pick something…" : "Joining the party…"
         case .finding(let name): return "Finding your copy of \(name)…"
         case .watching: return "Opening…"
+        case .unavailable(let why): return why
         case .ended(let why): return why
         }
     }

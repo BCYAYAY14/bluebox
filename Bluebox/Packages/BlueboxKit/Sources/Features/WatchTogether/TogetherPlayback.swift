@@ -139,7 +139,8 @@ public final class TogetherPlayback {
         let mine = moveGeneration
         applying += 1
         defer { applying -= 1 }
-        if setRate || target.rate != (session.chosenRate ?? 1) { session.setRate(target.rate) }
+        let safeRate = target.rate.isFinite ? min(max(target.rate, 0.25), 4.0) : 1
+        if setRate || safeRate != (session.chosenRate ?? 1) { session.setRate(safeRate) }
         let position = target.position(at: now())
         let gap = session.displayPosition - position
         if abs(gap) > Self.seekThreshold {
@@ -149,7 +150,8 @@ public final class TogetherPlayback {
         } else if !target.paused, abs(gap) >= 0.3 {
             // Smooth rate nudge right away instead of waiting for the next heartbeat tick.
             let change = min(max(-gap / 8.0, -0.03), 0.03)
-            session.engine.setRate(Float(Double(target.rate) * (1 + change)))
+            session.engine.setRate(Float(Double(safeRate) * (1 + change)))
+            room.markDriftNudging()
         }
         if session.appearsPlaying == target.paused { session.togglePlayPause() }
     }

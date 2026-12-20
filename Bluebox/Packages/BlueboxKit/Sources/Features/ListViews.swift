@@ -265,7 +265,7 @@ struct ListDetailView: View {
                     LazyVGrid(columns: grid.columns, alignment: .leading, spacing: Spacing.cardGap) {
                         ForEach(shown) { t in
                             TitleCardLink(t) {
-                                PosterCard(title: t.name, url: app.imageURL(t.poster, width: grid.itemWidth), width: grid.itemWidth)
+                                PosterCard(title: t, app: app, width: grid.itemWidth)
                             }
                         }
                     }
@@ -602,6 +602,7 @@ struct ListEditorCard: View {
                     .submitLabel(.done)
                     .onSubmit(save)
                     .accessibilityIdentifier("listEditor.name")
+                    .tvRemoteField("list.name", label: String(localized: "List name"), text: $name, layer: 1)
             }
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Spacing.xs), count: 6), spacing: Spacing.xs) {
                 ForEach(Self.symbols, id: \.self) { s in
@@ -699,6 +700,7 @@ struct MyListTile: View {
         .accessibilityValue(model.onList ? "On My List" : "Not on My List")
         .accessibilityAction(named: "Add to List…") { listsRequest = true }
         .accessibilityIdentifier("watchlistButton")
+        .tvRemoteAction("title.myList", label: String(localized: "My List")) { setOnMyList(!model.onList) }
         .keyboardShortcut("l", modifiers: .command)
         .help(model.onList ? "Remove from My List (⌘L). Hold for your other lists." : "Add to My List (⌘L). Hold for your other lists.")
     }

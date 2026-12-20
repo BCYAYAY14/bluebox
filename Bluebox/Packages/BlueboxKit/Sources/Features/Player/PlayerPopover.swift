@@ -10,7 +10,10 @@ enum PlayerPopoverMetrics {
     static let inset: CGFloat = 6
     /// Concentric with the card: 12 − 6.
     static var rowRadius: CGFloat { radius - inset }
-    #if os(macOS)
+    #if os(tvOS)
+    static let rowHeight: CGFloat = 72
+    static let rowFont = Font.callout
+    #elseif os(macOS)
     static let rowHeight: CGFloat = 28
     static let rowFont = Font.body
     #else

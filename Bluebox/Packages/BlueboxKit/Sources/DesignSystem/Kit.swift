@@ -140,17 +140,18 @@ public struct PressableStyle: ButtonStyle {
         let haptic: Bool
         let scale: CGFloat
         @Environment(\.isEnabled) private var isEnabled
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
         var body: some View {
             #if os(tvOS)
             configuration.label
-                .scaleEffect(configuration.isPressed ? 0.97 : 1)
-                .opacity(isEnabled ? 1 : 0.45)
+                .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
+                .opacity(isEnabled ? (configuration.isPressed && reduceMotion ? 0.85 : 1) : 0.45)
                 .animation(Motion.press, value: configuration.isPressed)
                 .tvFocus(scale == 1 ? .row : .lift)  // scale 1: a full-width row
             #else
             configuration.label
                 #if os(iOS)
-                .scaleEffect(configuration.isPressed ? scale : 1)
+                .scaleEffect(configuration.isPressed && !reduceMotion ? scale : 1)
                 .opacity(isEnabled ? (configuration.isPressed ? 0.85 : 1) : 0.45)
                 #else
                 .opacity(isEnabled ? (configuration.isPressed ? 0.75 : 1) : 0.45)
@@ -210,12 +211,17 @@ public struct PrimaryButtonStyle: ButtonStyle {
     var fullWidth: Bool
     public init(fullWidth: Bool = false) { self.fullWidth = fullWidth }
     public func makeBody(configuration: Configuration) -> some View {
+        #if os(tvOS)
+        TVAction(configuration: configuration, fullWidth: fullWidth, primary: true)
+        #else
         PrimaryBody(configuration: configuration, fullWidth: fullWidth)
+        #endif
     }
     struct PrimaryBody: View {
         let configuration: Configuration
         let fullWidth: Bool
         @Environment(\.isEnabled) private var isEnabled
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
         var body: some View {
             configuration.label
                 .font(Typography.button)
@@ -225,7 +231,7 @@ public struct PrimaryButtonStyle: ButtonStyle {
                 .background(isEnabled ? Color.white.opacity(configuration.isPressed ? 0.78 : 1) : Palette.elevated,
                             in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
                 .foregroundStyle(isEnabled ? Color.black : Palette.textTertiary)
-                .scaleEffect(configuration.isPressed ? 0.97 : 1)
+                .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
                 .animation(Motion.press, value: configuration.isPressed)
                 .pressHaptic(configuration.isPressed)
                 .contentShape(RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
@@ -243,12 +249,17 @@ public struct SecondaryButtonStyle: ButtonStyle {
     var fullWidth: Bool
     public init(fullWidth: Bool = false) { self.fullWidth = fullWidth }
     public func makeBody(configuration: Configuration) -> some View {
+        #if os(tvOS)
+        TVAction(configuration: configuration, fullWidth: fullWidth, primary: false)
+        #else
         SecondaryBody(configuration: configuration, fullWidth: fullWidth)
+        #endif
     }
     struct SecondaryBody: View {
         let configuration: Configuration
         let fullWidth: Bool
         @Environment(\.isEnabled) private var isEnabled
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
         var body: some View {
             configuration.label
                 .font(Typography.button)
@@ -258,7 +269,7 @@ public struct SecondaryButtonStyle: ButtonStyle {
                 .background(configuration.isPressed ? Palette.glassFillPressed : Palette.glassFill,
                             in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
                 .foregroundStyle(isEnabled ? Palette.textPrimary : Palette.textTertiary)
-                .scaleEffect(configuration.isPressed ? 0.97 : 1)
+                .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
                 .animation(Motion.press, value: configuration.isPressed)
                 .pressHaptic(configuration.isPressed)
                 .contentShape(RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
@@ -269,6 +280,35 @@ public struct SecondaryButtonStyle: ButtonStyle {
         }
     }
 }
+
+#if os(tvOS)
+// Reserve white for the one action the remote will trigger.
+private struct TVAction: View {
+    let configuration: ButtonStyleConfiguration
+    let fullWidth: Bool
+    let primary: Bool
+    @Environment(\.isFocused) private var focused
+    @Environment(\.isEnabled) private var enabled
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let active = enabled && focused
+        let shape = RoundedRectangle(cornerRadius: Radius.control, style: .continuous)
+        configuration.label
+            .font(.callout.weight(.semibold))
+            .padding(.horizontal, 30).padding(.vertical, 14)
+            .frame(maxWidth: fullWidth ? .infinity : nil, minHeight: 80)
+            .foregroundStyle(active ? Color.black : .white)
+            .background(active ? .white : Color.white.opacity(primary ? 0.24 : 0.13), in: shape)
+            .contentShape(shape)
+            .shadow(color: .black.opacity(active ? 0.28 : 0), radius: 14, y: 6)
+            .opacity(enabled ? (configuration.isPressed ? 0.78 : 1) : 0.4)
+            .scaleEffect(active && !reduceMotion && !configuration.isPressed ? 1.035 : 1)
+            .animation(Motion.focus(reduceMotion), value: active)
+            .animation(Motion.focus(reduceMotion), value: configuration.isPressed)
+    }
+}
+#endif
 
 /// The secondary button's look for a label that isn't a plain button, such as
 /// a `BlueboxMenu` trigger (the menu supplies the press feedback).
@@ -321,6 +361,7 @@ public struct ActionTileStyle: ButtonStyle {
         let configuration: Configuration
         @State private var hovering = false
         @Environment(\.isEnabled) private var isEnabled
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
         var body: some View {
             configuration.label
                 .labelStyle(TileLabelStyle())
@@ -329,7 +370,7 @@ public struct ActionTileStyle: ButtonStyle {
                 .background(hovering ? Palette.elevated : .clear, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
                 .opacity(isEnabled ? (configuration.isPressed ? 0.6 : 1) : 0.4)
                 #if os(iOS)
-                .scaleEffect(configuration.isPressed ? 0.94 : 1)
+                .scaleEffect(configuration.isPressed && !reduceMotion ? 0.94 : 1)
                 #endif
                 .animation(Motion.press, value: configuration.isPressed)
                 .pressHaptic(configuration.isPressed)
@@ -378,6 +419,24 @@ extension View {
 // MARK: - Chips
 
 /// A square-cornered filter chip ("TV Shows", "Movies"), outlined until selected.
+#if os(tvOS)
+public extension EnvironmentValues {
+    // Features supplies the pairing layer. The same chip or menu in a preview works without it.
+    @Entry var televisionControl: @MainActor @Sendable (AnyView, String, String, @escaping @MainActor () -> Void) -> AnyView = { view, _, _, _ in view }
+}
+
+struct TelevisionControl: ViewModifier {
+    let kind: String
+    let label: String
+    let activate: @MainActor () -> Void
+    @Environment(\.televisionControl) private var wrap
+
+    func body(content: Content) -> some View {
+        wrap(AnyView(content), kind, label, activate)
+    }
+}
+#endif
+
 public struct CategoryChip: View {
     let title: String
     var systemImage: String?
@@ -404,6 +463,7 @@ public struct CategoryChip: View {
             .frame(minHeight: 66)
         }
         .buttonStyle(TVChipStyle(selected: selected))
+        .modifier(TelevisionControl(kind: "chip", label: title) { action() })
         .animation(Motion.snappy(reduceMotion), value: selected)
         .accessibilityAddTraits(selected ? .isSelected : [])
         #else
@@ -465,15 +525,95 @@ private struct TVChipStyle: ButtonStyle {
 
 // MARK: - Section header
 
-/// A row header with an optional "See All" chevron.
-public struct SectionHeader: View {
-    let title: String
-    let action: (() -> Void)?
-    public init(_ title: String, action: (() -> Void)? = nil) { self.title = title; self.action = action }
+/// Subtle square-cornered (`Radius.tag`, 4pt) source badge shown beside external
+/// list row titles on Home (MDBList in brand wash, Trakt in warm amber wash).
+public struct RowSourceBadge: Equatable, Sendable {
+    public enum Tone: Equatable, Sendable {
+        case brand
+        case warm
+    }
+
+    public let label: String
+    public let tone: Tone
+
+    public init(_ label: String, tone: Tone) {
+        self.label = label
+        self.tone = tone
+    }
+}
+
+/// Square-cornered `Radius.tag` (4pt) source pill — never `Capsule()`.
+public struct RowSourceBadgeView: View {
+    let badge: RowSourceBadge
+
+    public init(_ badge: RowSourceBadge) { self.badge = badge }
+
+    private var foreground: Color {
+        switch badge.tone {
+        case .brand: Palette.brandBright
+        case .warm: Color(red: 1.0, green: 0.74, blue: 0.36)
+        }
+    }
+
+    private var fill: Color {
+        switch badge.tone {
+        case .brand: Palette.brand.opacity(0.18)
+        case .warm: Color(red: 0.96, green: 0.58, blue: 0.16).opacity(0.18)
+        }
+    }
+
+    private var stroke: Color {
+        switch badge.tone {
+        case .brand: Palette.brand.opacity(0.35)
+        case .warm: Color(red: 0.96, green: 0.58, blue: 0.16).opacity(0.36)
+        }
+    }
 
     public var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: Spacing.s) {
-            Text(ui: title).font(Typography.rowTitle).lineLimit(1).accessibilityAddTraits(.isHeader)
+        Text(ui: badge.label)
+            .font(.caption2.weight(.semibold))
+            .foregroundStyle(foreground)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .background(fill, in: RoundedRectangle(cornerRadius: Radius.tag, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: Radius.tag, style: .continuous)
+                    .strokeBorder(stroke, lineWidth: 1)
+            )
+    }
+}
+
+/// A row header with an optional source badge and "See All" chevron.
+public struct SectionHeader: View {
+    let title: String
+    let verbatimTitle: Bool
+    let badge: RowSourceBadge?
+    let action: (() -> Void)?
+
+    public init(_ title: String, verbatimTitle: Bool = false, badge: RowSourceBadge? = nil, action: (() -> Void)? = nil) {
+        self.title = title
+        self.verbatimTitle = verbatimTitle
+        self.badge = badge
+        self.action = action
+    }
+
+    public var body: some View {
+        HStack(alignment: .center, spacing: Spacing.s) {
+            Group {
+                if verbatimTitle {
+                    Text(verbatim: title)
+                } else {
+                    Text(ui: title)
+                }
+            }
+            .font(Typography.rowTitle)
+            .lineLimit(1)
+            .accessibilityAddTraits(.isHeader)
+
+            if let badge {
+                RowSourceBadgeView(badge)
+            }
+
             Spacer(minLength: Spacing.s)
             if let action {
                 Button(action: action) {
@@ -541,19 +681,22 @@ public struct TopTenCard: View {
     let rank: Int
     let title: String
     let url: URL?
+    let fallbackURL: URL?
     let posterWidth: CGFloat
+    let ratingBadge: String?
     @State private var hovering = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    public init(rank: Int, title: String, url: URL?, posterWidth: CGFloat) {
-        self.rank = rank; self.title = title; self.url = url; self.posterWidth = posterWidth
+    public init(rank: Int, title: String, url: URL?, fallbackURL: URL? = nil, posterWidth: CGFloat, ratingBadge: String? = nil) {
+        self.rank = rank; self.title = title; self.url = url; self.fallbackURL = fallbackURL
+        self.posterWidth = posterWidth; self.ratingBadge = ratingBadge
     }
 
     public var body: some View {
         let h = posterWidth * 1.5
         HStack(spacing: -posterWidth * (rank >= 10 ? 0.2 : 0.14)) {
             RankNumeral(rank: rank, height: h)
-            PosterCard(title: title, url: url, width: posterWidth)
+            PosterCard(title: title, url: url, fallbackURL: fallbackURL, width: posterWidth, ratingBadge: ratingBadge)
         }
         .frame(height: h)
         .contentShape(Rectangle())

@@ -19,7 +19,7 @@ extension AppModel {
                                              hasLibrary: hasLibrary)
         if !fresh {
             defaults.set(true, forKey: SetupFlow.doneKey)
-            // Closed the old welcome card: Finish Setup waits in the profile menu instead.
+            // Preserve a dismissal from a previous version too.
             if defaults.bool(forKey: SetupFlow.legacyCardKey) { defaults.set(true, forKey: SetupFlow.cardClosedKey) }
         }
         return fresh

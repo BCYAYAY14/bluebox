@@ -327,7 +327,7 @@ struct PartyJoinScreen: View {
                 Text("Nobody in the party has answered yet. It may have ended, or everyone there has an older Bluebox.")
                     .font(.callout).foregroundStyle(Palette.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
-            case .looking, .locked, .ended, .unreachable:
+            case .looking, .locked, .removed, .ended, .unreachable:
                 EmptyView()
             }
         }
@@ -347,7 +347,7 @@ struct PartyJoinScreen: View {
                     Text("Under way")
                 }
                 if let head, let duration, duration > 0 {
-                    ProgressView(value: min(head.position / duration, 1))
+                    ProgressView(value: min(max(head.position / duration, 0), 1))
                         .tint(Palette.brand)
                         .frame(maxWidth: 140)
                 }
@@ -511,7 +511,7 @@ struct PartyJoinScreen: View {
     private var canJoin: Bool {
         guard invitation != nil, invitation?.problem == nil, !joined else { return false }
         switch peek?.situation {
-        case .locked?, .ended?, .unreachable?: return false
+        case .locked?, .removed?, .ended?, .unreachable?: return false
         default: return true
         }
     }
@@ -586,6 +586,7 @@ struct PartyJoinScreen: View {
         switch party.phase {
         case .finding(let name): return String(localized: "You're in. Finding your copy of \(name)…")
         case .watching: return String(localized: "You're in. Opening…")
+        case .unavailable(let why): return why
         case .ended(let why): return why
         case .connecting:
             if party.isLobby { return String(localized: "You're in. Starts when \(host) presses Start.") }
@@ -606,7 +607,11 @@ struct PartyJoinScreen: View {
         if let retrying { return retrying }
         let host = hostName ?? String(localized: "The host")
         if let why = app.partyJoinProblem {
-            return Problem(headline: String(localized: "Couldn't join the party"), message: why, canRetry: true)
+            let permanent = why.localizedCaseInsensitiveContains("removed") || why.localizedCaseInsensitiveContains("ended")
+            return Problem(headline: String(localized: "Couldn't join the party"), message: why, canRetry: !permanent)
+        }
+        if joined, let party, case .unavailable(let why) = party.phase {
+            return Problem(headline: String(localized: "Couldn't open the title"), message: why, canRetry: false)
         }
         if joined, let party, case .failed(let why) = party.room.connection {
             return Problem(symbol: "wifi.exclamationmark", headline: String(localized: "\(host)'s server isn't answering"), message: why, canRetry: true)
@@ -620,6 +625,9 @@ struct PartyJoinScreen: View {
             return Problem(symbol: "lock.fill", headline: String(localized: "\(host) locked this party"),
                            message: String(localized: "Nobody new can join right now. Ask \(hostName ?? String(localized: "the host")) to unlock it, then try again."),
                            canRetry: true)
+        case .removed?:
+            return Problem(symbol: "person.fill.xmark", headline: String(localized: "You were removed from this party"),
+                           message: String(localized: "The host removed you from this party."), canRetry: false)
         case .ended?:
             return Problem(symbol: "moon.zzz.fill", headline: String(localized: "This party has ended"),
                            message: String(localized: "Ask for a new invite if they start another."), canRetry: false)
@@ -681,10 +689,6 @@ struct PartyJoinScreen: View {
             guard attempt == retryCount else { return }
             retrySignedIn = true
             settleRetry()
-            // A room that never answers gives up by itself (quiet or unreachable);
-            // this is only so the card can't wait forever.
-            try? await Task.sleep(for: .seconds(10))
-            if attempt == retryCount, retrying != nil { retrying = nil; retrySignedIn = false }
         }
     }
 
@@ -739,6 +743,16 @@ struct PartyCodeBoxes: View {
     }
 
     var body: some View {
+        #if os(tvOS)
+        TextField("Party code", text: $raw)
+            .focused($focused)
+            .autocorrectionDisabled()
+            .frame(maxWidth: 420)
+            .accessibilityIdentifier("partyCode")
+            .onAppear { raw = code; focused = true }
+            .onChange(of: raw) { _, typed in take(typed) }
+            .onChange(of: code) { _, c in if c != raw { raw = c } }
+        #else
         ZStack {
             // The field takes the typing and pasting; the boxes draw it.
             codeField
@@ -772,6 +786,7 @@ struct PartyCodeBoxes: View {
         .onChange(of: selection) { pinCaret() }
         .animation(Motion.snappy(reduceMotion), value: code)
         .animation(Motion.snappy(reduceMotion), value: focused)
+        #endif
     }
 
     private func box(_ i: Int) -> some View {

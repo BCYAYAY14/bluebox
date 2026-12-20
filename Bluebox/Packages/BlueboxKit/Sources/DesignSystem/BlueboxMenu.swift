@@ -186,6 +186,9 @@ public struct BlueboxMenu<Label: View>: View {
     let content: @MainActor () -> [BlueboxMenuEntry]
     let label: Label
     @State private var isPresented = false
+    @State private var returningFocus = false
+    @FocusState private var focused: Bool
+    @AccessibilityFocusState private var accessibilityFocused: Bool
 
     /// - Parameter title: names the menu for VoiceOver.
     public init(_ title: String, @BlueboxMenuBuilder content: @escaping @MainActor () -> [BlueboxMenuEntry],
@@ -196,7 +199,21 @@ public struct BlueboxMenu<Label: View>: View {
     public var body: some View {
         Button { isPresented.toggle() } label: { label }
             .buttonStyle(MenuTriggerStyle(isOpen: isPresented))
-            .blueboxMenu(isPresented: $isPresented, title: title, content: content)
+            #if os(tvOS)
+            .modifier(TelevisionControl(kind: "menu", label: title) { isPresented.toggle() })
+            #endif
+            .focused($focused)
+            .accessibilityFocused($accessibilityFocused)
+            .modifier(BlueboxMenuAnchor(isPresented: $isPresented, title: title, content: content,
+                                        onBack: { returningFocus = true }))
+            .onChange(of: returningFocus) { _, requested in
+                // Wait for the host to re-enable the page before asking for focus.
+                guard requested else { return }
+                returningFocus = false
+                guard !isPresented else { return }
+                focused = true
+                accessibilityFocused = true
+            }
             .accessibilityHint("Opens a menu")
     }
 }
@@ -204,14 +221,15 @@ public struct BlueboxMenu<Label: View>: View {
 /// Dims a trigger while pressed or while its menu is open.
 private struct MenuTriggerStyle: ButtonStyle {
     let isOpen: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .opacity(configuration.isPressed ? 0.6 : isOpen ? 0.8 : 1)
             #if os(iOS)
-            .scaleEffect(configuration.isPressed ? 0.96 : 1)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.96 : 1)
             #endif
             .animation(Motion.press, value: configuration.isPressed)
-            .tvFocus()
+            .tvFocus(.row)
     }
 }
 
@@ -235,20 +253,20 @@ final class BlueboxMenuPresenter {
         var anchor: CGRect
         let title: String
         let content: @MainActor () -> [BlueboxMenuEntry]
-        let onDismiss: @MainActor () -> Void
+        let onDismiss: @MainActor (_ returnFocus: Bool) -> Void
     }
 
     var active: Active?
 
     func present(_ a: Active) {
-        if let old = active, old.id != a.id { old.onDismiss() }
+        if let old = active, old.id != a.id { old.onDismiss(false) }
         active = a
     }
 
-    func dismiss(_ id: UUID? = nil) {
+    func dismiss(_ id: UUID? = nil, returnFocus: Bool = false) {
         guard let a = active, id == nil || a.id == id else { return }
         active = nil
-        a.onDismiss()
+        a.onDismiss(returnFocus)
     }
 
     func move(_ id: UUID, to anchor: CGRect) {
@@ -273,6 +291,7 @@ private struct BlueboxMenuAnchor: ViewModifier {
     @Binding var isPresented: Bool
     let title: String
     let content: @MainActor () -> [BlueboxMenuEntry]
+    var onBack: (@MainActor () -> Void)? = nil
     @State private var id = UUID()
     /// Where the anchor is, in a plain box, so measuring it never re-renders the card.
     @State private var box = AnchorBox()
@@ -308,7 +327,8 @@ private struct BlueboxMenuAnchor: ViewModifier {
                 .onDisappear { presenter.dismiss(id) }
         } else {
             view.popover(isPresented: $isPresented, arrowEdge: .bottom) {
-                BlueboxMenuPanel(title: title, entries: content(), dismiss: { isPresented = false }, inPopover: true)
+                BlueboxMenuPanel(title: title, entries: content(), dismiss: { isPresented = false },
+                                 back: { isPresented = false; onBack?() }, inPopover: true)
                     .presentationCompactAdaptation(.popover)
             }
         }
@@ -319,8 +339,10 @@ private struct BlueboxMenuAnchor: ViewModifier {
     private func openIfReady(_ presenter: BlueboxMenuPresenter) {
         guard box.opening, let frame = box.frame else { return }
         box.opening = false
-        presenter.present(.init(id: id, anchor: frame, title: title, content: content,
-                                onDismiss: { isPresented = false }))
+        presenter.present(.init(id: id, anchor: frame, title: title, content: content) { returnFocus in
+            isPresented = false
+            if returnFocus { onBack?() }
+        })
     }
 }
 
@@ -342,20 +364,24 @@ private struct BlueboxMenuHost: ViewModifier {
                 GeometryReader { safe in
                     let safeFrame = safe.frame(in: .global)
                     GeometryReader { proxy in
-                        let origin = proxy.frame(in: .global).origin
+                        let window = proxy.frame(in: .global)
+                        let origin = window.origin
                         ZStack {
                             if let active = presenter.active {
                                 // Clicks outside close the menu (and, like a system menu, go no further).
-                                Color.black.opacity(0.001)
+                                Color.black.opacity(0.29)
+                                    .transition(.opacity)
                                     .contentShape(Rectangle())
-                                    .onTapGesture { close() }
+                                    .onTapGesture { presenter.dismiss(active.id) }
                                     .accessibilityHidden(true)
                                 MenuPlacement(anchor: active.anchor.offsetBy(dx: -origin.x, dy: -origin.y),
                                               area: safeFrame.offsetBy(dx: -origin.x, dy: -origin.y)) {
-                                    BlueboxMenuPanel(title: active.title, entries: active.content(), dismiss: close)
-                                        .id(active.id)
-                                        .transition(transition(for: active, in: safeFrame))
+                                    BlueboxMenuPanel(title: active.title, entries: active.content(),
+                                                     dismiss: { presenter.dismiss(active.id) },
+                                                     back: { presenter.dismiss(active.id, returnFocus: true) })
                                 }
+                                .id(active.id)
+                                .transition(transition(for: active.anchor, in: window))
                             }
                         }
                         .animation(Motion.popover(reduceMotion), value: presenter.active?.id)
@@ -368,15 +394,11 @@ private struct BlueboxMenuHost: ViewModifier {
             #endif
     }
 
-    private func close() { presenter.dismiss() }
-
-    private func transition(for a: BlueboxMenuPresenter.Active, in area: CGRect) -> AnyTransition {
-        if reduceMotion { return .opacity }
-        // Grows from the side it opens on; placement only opens up with more room above.
-        let room = BlueboxMenuPlacement.room(anchor: a.anchor, in: area)
-        let opensUp = room.above > room.below && a.anchor.midY - area.minY > area.height * 0.6
-        return .asymmetric(insertion: .scale(scale: 0.94, anchor: opensUp ? .bottom : .top).combined(with: .opacity),
-                           removal: .opacity)
+    private func transition(for anchor: CGRect, in window: CGRect) -> AnyTransition {
+        // The layout fills the window, so the same pivot works above, below
+        // and beside the button without guessing the height of a scrolling menu.
+        let pivot = BlueboxMenuPlacement.pivot(anchor: anchor, in: window)
+        return .asymmetric(insertion: Motion.pop(reduceMotion, scale: 0.94, anchor: pivot), removal: .opacity)
     }
 }
 
@@ -424,6 +446,12 @@ enum BlueboxMenuPlacement {
     #endif
     /// The least room worth opening into: below this it covers the anchor.
     static let minimumRoom: CGFloat = 120
+
+    static func pivot(anchor: CGRect, in window: CGRect) -> UnitPoint {
+        guard window.width > 0, window.height > 0 else { return .center }
+        return UnitPoint(x: min(1, max(0, (anchor.midX - window.minX) / window.width)),
+                         y: min(1, max(0, (anchor.midY - window.minY) / window.height)))
+    }
 
     /// Space for the menu below and above the anchor, once both are held inside `area`.
     static func room(anchor: CGRect, in area: CGRect,
@@ -476,6 +504,7 @@ struct BlueboxMenuPanel: View {
     let title: String
     let entries: [BlueboxMenuEntry]
     let dismiss: @MainActor () -> Void
+    let back: @MainActor () -> Void
     var inPopover = false
 
     /// The highlighted item, kept where a remote can move it too (`BlueboxMenuRemote`).
@@ -494,9 +523,11 @@ struct BlueboxMenuPanel: View {
     #if os(tvOS)
     // Read from the sofa: wide enough for a row's second line, with room round the focused row.
     static let radius: CGFloat = 32
-    static let inset: CGFloat = 16
-    static let minWidth: CGFloat = 560, maxWidth: CGFloat = 820
+    static let inset: CGFloat = 22
+    static let minWidth: CGFloat = 640, maxWidth: CGFloat = 880
+    static let rowGap: CGFloat = 6
     #else
+    static let rowGap: CGFloat = 0
     static let radius: CGFloat = 12
     static let inset: CGFloat = 6
     static let minWidth: CGFloat = 220, maxWidth: CGFloat = 340
@@ -519,7 +550,13 @@ struct BlueboxMenuPanel: View {
         #if os(tvOS)
         .focusSection()
         .defaultFocus($tvRow, selectable.first)
-        .onExitCommand { dismiss() }
+        .onChange(of: tvRow) { _, row in
+            if let row, highlighted != row { highlighted = row }
+        }
+        .onChange(of: highlighted) { _, row in
+            if let row, tvRow != row { tvRow = row }
+        }
+        .onExitCommand { back() }
         #else
         .focusable()
         .focused($focused)
@@ -535,7 +572,9 @@ struct BlueboxMenuPanel: View {
             driver.title = title
             driver.entries = entries
             driver.activateItem = { item in activate(item) }
-            driver.close = dismiss
+            driver.close = { [back, dismiss] returnFocus in
+                if returnFocus { back() } else { dismiss() }
+            }
             BlueboxMenuRemote.opened(driver)
         }
         .onDisappear { BlueboxMenuRemote.closed(driver) }
@@ -545,15 +584,16 @@ struct BlueboxMenuPanel: View {
         .onKeyPress(.end) { highlighted = selectable.last; return .handled }
         .onKeyPress(.return) { activateHighlighted() }
         .onKeyPress(.space) { activateHighlighted() }
-        .onKeyPress(.escape) { dismiss(); return .handled }
+        .onKeyPress(.escape) { back(); return .handled }
         .onKeyPress(phases: .down) { press in jump(to: press.characters) }
         #if os(macOS)
-        .onExitCommand { dismiss() }
+        .onExitCommand { back() }
         #endif
         .accessibilityElement(children: .contain)
         .accessibilityLabel(title)
         .accessibilityAddTraits(.isModal)
-        .accessibilityAction(.escape) { dismiss() }
+        .accessibilityIdentifier("blueboxMenuPanel")
+        .accessibilityAction(.escape) { back() }
     }
 
     /// A solid panel (the OLED finish has no glass): opaque grey, a faint
@@ -628,7 +668,7 @@ struct BlueboxMenuPanel: View {
     }
 
     private func list(_ rows: [Row]) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: Self.rowGap) {
             ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
                 switch row {
                 case .item(let index, let item):
@@ -767,7 +807,7 @@ struct BlueboxMenuPanel: View {
         didSet { if highlighted != oldValue, BlueboxMenuRemote.current === self { BlueboxMenuRemote.onChange?() } }
     }
     @ObservationIgnored var activateItem: @MainActor (BlueboxMenuItem) -> Void = { _ in }
-    @ObservationIgnored var close: @MainActor () -> Void = {}
+    @ObservationIgnored var close: @MainActor (Bool) -> Void = { _ in }
 
     init() {}
 
@@ -810,7 +850,7 @@ struct BlueboxMenuPanel: View {
         activateItem(item)
     }
 
-    public func dismiss() { close() }
+    public func dismiss(returnFocus: Bool = false) { close(returnFocus) }
 }
 
 private struct MenuRow: View {
@@ -821,7 +861,7 @@ private struct MenuRow: View {
     let action: () -> Void
 
     #if os(tvOS)
-    private let minHeight: CGFloat = 80
+    private let minHeight: CGFloat = 88
     private let font = Font.body.weight(.medium)
     private let iconWidth: CGFloat = 44
     static let padding: CGFloat = 26
@@ -844,7 +884,7 @@ private struct MenuRow: View {
         Button(action: action) {
             HStack(spacing: Self.padding) {
                 if leadingColumn { leading.frame(width: iconWidth) }
-                VStack(alignment: .leading, spacing: 1) {
+                VStack(alignment: .leading, spacing: Self.padding > 20 ? 6 : 1) {
                     Text(ui: item.title).font(font).lineLimit(1)
                     if let subtitle = item.subtitle {
                         Text(subtitle).font(.caption).foregroundStyle(dim(Palette.textTertiary)).lineLimit(subtitleLines)

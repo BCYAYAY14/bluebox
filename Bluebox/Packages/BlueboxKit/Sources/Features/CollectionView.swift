@@ -287,8 +287,7 @@ struct CollectionView: View {
                 ForEach(collection.parts) { t in
                     TitleCardLink(t) {
                         VStack(alignment: .leading, spacing: 4) {
-                            PosterCard(title: t.name, url: app.imageURL(t.poster, width: grid.itemWidth), width: grid.itemWidth,
-                                       isDownloaded: isDownloaded(t.key))
+                            PosterCard(title: t, app: app, width: grid.itemWidth, isDownloaded: isDownloaded(t.key))
                             Group {
                                 if let year = t.year, released.contains(t) {
                                     Text(verbatim: String(year))

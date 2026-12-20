@@ -5,12 +5,27 @@ extension View {
     /// Shows the result of opening a link from another device
     /// (`bluebox://connect…`, or a refused `bluebox://auth-callback…` sign-in link)
     /// as a banner along the top edge.
-    public func accountLinkBanner() -> some View { modifier(AccountLinkBanner()) }
+    public func accountLinkBanner(isFrontmost: Bool = true) -> some View {
+        modifier(AccountLinkBanner(isFrontmost: isFrontmost))
+    }
 }
 
 struct AccountLinkBanner: ViewModifier {
+    let isFrontmost: Bool
     @Environment(AppModel.self) private var app
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    #if os(macOS)
+    @Environment(\.controlActiveState) private var controlActiveState
+    #endif
+
+    private var canPresentAlerts: Bool {
+        guard isFrontmost else { return false }
+        #if os(macOS)
+        return controlActiveState == .key
+        #else
+        return true
+        #endif
+    }
 
     func body(content: Content) -> some View {
         content.overlay(alignment: .top) {
@@ -22,8 +37,8 @@ struct AccountLinkBanner: ViewModifier {
             }
         }
         .animation(Motion.standard(reduceMotion), value: app.account.linkEvent)
-        .modifier(AccountChangePrompt())
-        .modifier(ConnectLinkPrompt())
+        .modifier(AccountChangePrompt(active: canPresentAlerts))
+        .modifier(ConnectLinkPrompt(active: canPresentAlerts))
     }
 
     private func banner(_ event: AccountModel.LinkEvent) -> some View {
@@ -74,12 +89,13 @@ struct AccountLinkBanner: ViewModifier {
 /// with: what happens to the device's library (security review BB-01). Nothing
 /// syncs until one is chosen. Choices in design/mockups-security-choices-2026-10-30.html.
 struct AccountChangePrompt: ViewModifier {
+    let active: Bool
     @Environment(AppModel.self) private var app
 
     func body(content: Content) -> some View {
         let change = app.account.accountChange
         content.alert("This device has \(change?.previousName ?? "another account")'s library",
-                      isPresented: Binding(get: { app.account.accountChange != nil }, set: { _ in })) {
+                      isPresented: Binding(get: { active && app.account.accountChange != nil }, set: { _ in })) {
             if let change {
                 Button("Use \(change.newName)'s Library") { Task { await app.account.resolveAccountChange(.useAccountLibrary) } }
                 Button("Add This \(Self.device)'s Library to \(change.newName)") {
@@ -105,6 +121,8 @@ struct AccountChangePrompt: ViewModifier {
     static var device: String {
         #if os(macOS)
         "Mac"
+        #elseif os(tvOS)
+        "Apple TV"
         #else
         UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone"
         #endif
@@ -115,12 +133,13 @@ struct AccountChangePrompt: ViewModifier {
 /// server before connecting, since whoever runs it receives the username and
 /// password typed next.
 struct ConnectLinkPrompt: ViewModifier {
+    let active: Bool
     @Environment(AppModel.self) private var app
 
     func body(content: Content) -> some View {
         let pending = app.pendingConnect
         content.alert("Connect to \(pending?.host ?? "this server")?",
-                      isPresented: Binding(get: { app.pendingConnect != nil }, set: { if !$0 { app.cancelConnect() } })) {
+                      isPresented: Binding(get: { active && app.pendingConnect != nil }, set: { if !$0 { app.cancelConnect() } })) {
             Button("Connect") { Task { await app.confirmConnect() } }
             Button("Cancel", role: .cancel) { app.cancelConnect() }
         } message: {

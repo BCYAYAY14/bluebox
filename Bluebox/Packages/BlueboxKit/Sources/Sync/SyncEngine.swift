@@ -48,6 +48,7 @@ public actor SyncEngine {
 
     private var running = false
     private var rerun = false
+    private var waiters: [UUID: CheckedContinuation<Report, Error>] = [:]
 
     public init(auth: SupabaseAuth, config: SupabaseConfig, http: any HTTPClient, store: LibraryStore, prefs: PreferencesStore,
                 profileID: String = Profile.defaultID, profiles: ProfileStore? = nil, settings: SettingsSync? = nil) {
@@ -56,19 +57,51 @@ public actor SyncEngine {
     }
 
     /// Runs a sync pass. A call made while a pass is running makes that pass
-    /// run once more instead of starting a second one in parallel.
+    /// run once more instead of starting a second one in parallel, and awaits
+    /// the combined pass so callers like sign-out don't proceed early.
     @discardableResult
     public func sync() async throws -> Report {
-        if running { rerun = true; return Report() }
+        if running {
+            rerun = true
+            let id = UUID()
+            return try await withTaskCancellationHandler {
+                try await withCheckedThrowingContinuation { continuation in
+                    if !running {
+                        continuation.resume(returning: Report())
+                    } else {
+                        waiters[id] = continuation
+                    }
+                }
+            } onCancel: {
+                Task { await self.cancelWaiter(id) }
+            }
+        }
         running = true
-        defer { running = false }
         var total = Report()
-        repeat {
-            rerun = false
-            let r = try await runOnce()
-            total.uploaded += r.uploaded; total.applied += r.applied; total.settingsChanged += r.settingsChanged
-        } while rerun
-        return total
+        do {
+            repeat {
+                rerun = false
+                let r = try await runOnce()
+                total.uploaded += r.uploaded; total.applied += r.applied; total.settingsChanged += r.settingsChanged
+            } while rerun
+            running = false
+            let pendingWaiters = waiters.values
+            waiters.removeAll()
+            for w in pendingWaiters { w.resume(returning: total) }
+            return total
+        } catch {
+            running = false
+            let pendingWaiters = waiters.values
+            waiters.removeAll()
+            for w in pendingWaiters { w.resume(throwing: error) }
+            throw error
+        }
+    }
+
+    private func cancelWaiter(_ id: UUID) {
+        if let w = waiters.removeValue(forKey: id) {
+            w.resume(throwing: CancellationError())
+        }
     }
 
     /// Changes on this device the server hasn't had yet: progress, My List,
@@ -131,8 +164,10 @@ public actor SyncEngine {
     }
 
     /// The user chose `user`'s library and this device's was erased: nothing
-    /// is flagged for upload, the account's library comes down.
+    /// is flagged for upload, and saved cursors are cleared so the account's
+    /// full library comes down even when returning to a previously synced account.
     public static func adopt(user: String, profileIDs: [String], prefs: PreferencesStore) {
+        forgetCursors(prefs)
         for id in profileIDs + [Profile.defaultID] { prefs.set(user, for: Keys.lastUserID(profile: id)) }
         prefs.set(user, for: Keys.lastAccountID)
         prefs.set(user, for: Keys.approvedUserID)
@@ -203,13 +238,13 @@ public actor SyncEngine {
     private func syncProfiles(user: String, _ report: inout Report) async throws {
         guard let profiles else { return }
         let pending = profiles.pendingUploads()
-        if !pending.isEmpty {
-            let rows = pending.map(ProfileRow.init)
+        for batch in pending.chunked(50) {
+            let rows = batch.map(ProfileRow.init)
             let data = try await authorized { try self.rpcRequest("sync_profiles", items: rows, token: $0, profile: nil) }
             let stored = try decode([ProfileRow].self, data)
             report.applied += profiles.applyRemote(stored.compactMap(\.profile))
-            profiles.markSynced(ifUpdatedAt: Dictionary(pending.map { ($0.id, $0.updatedAt) }) { a, _ in a })
-            report.uploaded += pending.count
+            profiles.markSynced(ifUpdatedAt: Dictionary(batch.map { ($0.id, $0.updatedAt) }) { a, _ in a })
+            report.uploaded += batch.count
         }
         try await pull(table: "profiles", columns: ProfileRow.columns, user: user, as: ProfileRow.self, scoped: false) { rows in
             profiles.applyRemote(rows.compactMap(\.profile))
@@ -234,12 +269,22 @@ public actor SyncEngine {
                 settings.markSynced(rows)
                 report.uploaded += rows.count
             }
+            let keysOn = settings.keysEnabled(for: user)
+            let keysPulledKey = Keys.keysPulled(user: user)
+            if keysOn, prefs.value(Bool.self, for: keysPulledKey) != true {
+                // First pull with Sync API Keys enabled: re-read from the start
+                // so secret.* rows skipped while the switch was off come down.
+                prefs.set(String?.none, for: Keys.cursor(user: user, table: "account_settings", profile: nil))
+            } else if !keysOn {
+                prefs.set(Bool?.none, for: keysPulledKey)
+            }
             var changed: [String] = []
             try await pull(table: "account_settings", columns: SettingRow.columns, user: user, as: SettingRow.self, scoped: false) { rows in
                 let keys = settings.applyRemote(rows)
                 changed += keys
                 return keys.count
             } report: { _ in }
+            if keysOn { prefs.set(true, for: keysPulledKey) }
             report.settingsChanged += changed
         } catch SyncError.server(let status, let message) where Self.isMissingTable(status: status, message: message) {
             return
@@ -318,11 +363,11 @@ public actor SyncEngine {
         do {
             return try await SupabaseTransport.send(try make(token), http: http)
         } catch SyncError.server(status: 401, _) {
-            let fresh = try await auth.refresh()
+            let fresh = try await auth.refresh(ifMatching: token)
             do {
                 return try await SupabaseTransport.send(try make(fresh.accessToken), http: http)
             } catch SyncError.server(status: 401, _) {
-                await auth.invalidate()
+                await auth.invalidate(ifMatching: fresh.accessToken)
                 throw SyncError.signedOut
             }
         }
@@ -417,6 +462,7 @@ public actor SyncEngine {
             guard let profile, profile != Profile.defaultID else { return "bluebox.sync.cursor.\(user).\(table)" }
             return "bluebox.sync.cursor.\(user).\(profile).\(table)"
         }
+        static func keysPulled(user: String) -> String { "bluebox.sync.keysPulled.\(user.lowercased())" }
     }
 }
 

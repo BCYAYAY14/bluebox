@@ -15,7 +15,8 @@ public enum AuthCallback {
     /// True for any URL meant for sign-in, even a malformed one.
     public static func matches(_ url: URL) -> Bool {
         guard url.scheme?.lowercased() == redirectURL.scheme else { return false }
-        let target = (url.host() ?? url.path().trimmingCharacters(in: CharacterSet(charactersIn: "/"))).lowercased()
+        let host = url.host().flatMap { $0.isEmpty ? nil : $0 }
+        let target = (host ?? url.path().trimmingCharacters(in: CharacterSet(charactersIn: "/"))).lowercased()
         return target == "auth-callback" || target.hasPrefix("auth-callback/")
     }
 

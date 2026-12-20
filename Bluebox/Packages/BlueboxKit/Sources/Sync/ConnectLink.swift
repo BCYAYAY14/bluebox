@@ -22,7 +22,8 @@ public struct ConnectLink: Equatable, Sendable {
     /// True for any `bluebox://connect` URL, even a broken one.
     public static func matches(_ url: URL) -> Bool {
         guard url.scheme?.lowercased() == "bluebox" else { return false }
-        let target = (url.host() ?? url.path().trimmingCharacters(in: CharacterSet(charactersIn: "/"))).lowercased()
+        let host = url.host().flatMap { $0.isEmpty ? nil : $0 }
+        let target = (host ?? url.path().trimmingCharacters(in: CharacterSet(charactersIn: "/"))).lowercased()
         return target == "connect"
     }
 
@@ -39,11 +40,15 @@ public struct ConnectLink: Equatable, Sendable {
         return ConnectLink(config: try SupabaseSetupInput.config(url: project, key: key))
     }
 
-    /// Text pasted or typed by the user: a link, perhaps with spaces or a line around it.
+    /// Text pasted or typed by the user: a link, perhaps with spaces, quotes or punctuation around it.
     public static func parse(text: String) throws -> ConnectLink {
+        let wrappers = CharacterSet(charactersIn: "<>\"'().,!?;:")
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        let candidate = trimmed.split(whereSeparator: \.isWhitespace).first { $0.lowercased().hasPrefix("bluebox://") }
-        guard let candidate, let url = URL(string: String(candidate)), let link = try parse(url) else {
+        let candidate = trimmed
+            .split(whereSeparator: \.isWhitespace)
+            .map { String($0).trimmingCharacters(in: wrappers) }
+            .first { $0.lowercased().hasPrefix("bluebox://") }
+        guard let candidate, let url = URL(string: candidate), let link = try parse(url) else {
             throw SupabaseSetupError.invalidURL("That isn't a Bluebox link. On your other device, open Settings › Account › Add Another Device and copy the link there.")
         }
         return link

@@ -86,6 +86,10 @@ public final class AppSettings {
     }
     /// Settings › Picture: applied to each video as it starts.
     public var pictureDefaults: PictureDefaults { didSet { save(pictureDefaults, PreferenceKey.pictureDefaults) } }
+    /// Settings › Appearance: rating overlays on poster cards (Off, Native Badges, RPDB).
+    public var posterBadgeMode: PosterBadgeMode { didSet { save(posterBadgeMode, PreferenceKey.posterBadgeMode) } }
+    /// Settings › Home Layout: per-profile row order, visibility and custom titles.
+    public var homeLayout: HomeLayoutConfig { didSet { save(homeLayout, ProfileSettingKey.homeLayout(profileID)) } }
 
     /// The network right now. Updated on every path change.
     public private(set) var network = NetworkPathInfo()
@@ -183,6 +187,8 @@ public final class AppSettings {
         if !allowCellular { mobile.streaming = .never }  // turned off before Mobile Data existed
         mobileData = mobile
         pictureDefaults = prefs.value(PictureDefaults.self, for: PreferenceKey.pictureDefaults) ?? PictureDefaults()
+        posterBadgeMode = prefs.value(PosterBadgeMode.self, for: PreferenceKey.posterBadgeMode) ?? .off
+        homeLayout = prefs.value(HomeLayoutConfig.self, for: ProfileSettingKey.homeLayout(profileID)) ?? .defaultConfig()
         dataUsage = (prefs.value(MobileDataUsage.self, for: PreferenceKey.mobileDataUsage) ?? MobileDataUsage()).current()
         monitor.start { [weak self] path in
             Task { @MainActor in if self?.simulatedNetwork == false { self?.networkChanged(path) } }
@@ -222,6 +228,7 @@ public final class AppSettings {
         if openVideosIn != openIn { openVideosIn = openIn }
         load(PreferenceKey.mobileData, MobileDataSettings(), into: \.mobileData)
         load(PreferenceKey.pictureDefaults, PictureDefaults(), into: \.pictureDefaults)
+        load(PreferenceKey.posterBadgeMode, PosterBadgeMode.off, into: \.posterBadgeMode)
         loadProfile(profileID)
     }
 
@@ -234,6 +241,8 @@ public final class AppSettings {
         if audio != preferredAudioLanguage { preferredAudioLanguage = audio }
         let rules = prefs.value(ShowSkipRules.self, for: ProfileSettingKey.showSkipRules(id)) ?? ShowSkipRules()
         if rules != showSkipRules { showSkipRules = rules }
+        let layout = prefs.value(HomeLayoutConfig.self, for: ProfileSettingKey.homeLayout(id)) ?? .defaultConfig()
+        if layout != homeLayout { homeLayout = layout }
     }
 
     private func networkChanged(_ path: NetworkPathInfo) {
@@ -296,6 +305,8 @@ public final class AppSettings {
         openVideosIn = nil
         mobileData = MobileDataSettings()
         pictureDefaults = PictureDefaults()
+        posterBadgeMode = .off
+        homeLayout = .defaultConfig()
     }
 
     /// Open Videos In, or Always Open in Infuse from before there was a choice.
@@ -492,8 +503,9 @@ extension AppModel {
             // A pick made while it searches (Off included) is left alone.
             let picks = session.subtitlePicks
             let release = session.currentResource?.variant.displayName
-            let found = await self.searchAllSubtitles(for: key, release: release, title: session.item?.title)
-            guard let best = AutoSubtitleSearch.best(found.results, language: lang),
+            let found = await self.searchAllSubtitles(for: key, release: release, title: session.item?.title, preferred: lang)
+            let sdh = session.rememberedSubtitle?.details.contains("SDH")
+            guard let best = AutoSubtitleSearch.best(found.results, language: lang, preferSDH: sdh),
                   let url = try? await self.downloadSubtitle(best),
                   session.item?.key == key, session.subtitlePicks == picks, session.subtitleSelection == .off else { return }
             session.importSubtitle(url)

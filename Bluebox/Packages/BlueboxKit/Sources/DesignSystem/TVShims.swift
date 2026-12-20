@@ -126,7 +126,11 @@ private struct TVFocusEffect: ViewModifier {
             content
                 .background {
                     RoundedRectangle(cornerRadius: Radius.control, style: .continuous)
-                        .fill(.white.opacity(focused ? 0.16 : 0))
+                        .fill(.white.opacity(focused ? 0.2 : 0))
+                        .overlay {
+                            RoundedRectangle(cornerRadius: Radius.control, style: .continuous)
+                                .strokeBorder(.white.opacity(focused ? 0.75 : 0), lineWidth: 2)
+                        }
                         .padding(-Spacing.s)
                 }
                 .scaleEffect(focused && !reduceMotion ? 1.02 : 1)

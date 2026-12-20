@@ -33,6 +33,8 @@ enum SettingsSearchIndex {
         .init(title: "Sign In", page: .account, section: "Account", keywords: ["email", "code", "apple", "sign out", "login"]),
         .init(title: "Sync Now", page: .account, section: "Account", keywords: ["cloud", "icloud"]),
         .init(title: "Sync API Keys", page: .account, section: "Account", keywords: ["keychain", "keys", "tokens", "debrid", "add-on links"]),
+        .init(title: "Backup & Restore", page: .account, section: "Account",
+              keywords: ["backup", "restore", "snapshot", "export", "import", "blueboxbackup", "passphrase", "encrypt", "transfer"]),
         .init(title: "Send to Apple TV", page: .account, section: "Account", keywords: ["tv", "keys", "debrid", "pair", "remote"],
               phoneOnly: true, notTV: true),
         .init(title: "Get Your Keys from iPhone", page: .account, section: "Account", keywords: ["phone", "keys", "debrid", "pair"],
@@ -40,6 +42,8 @@ enum SettingsSearchIndex {
         .init(title: "Change Server", page: .account, section: "Server", keywords: ["disconnect", "project"]),
         .init(title: "Trakt", page: .account, section: "Trakt", keywords: ["watchlist", "history", "scrobble"]),
         .init(title: "Sync Lists with Trakt", page: .account, section: "Trakt", keywords: ["custom lists", "lists", "trakt"]),
+        .init(title: "Letterboxd", page: .account, section: "Letterboxd",
+              keywords: ["letterboxd", "csv", "zip", "import", "diary", "rss", "watched", "watchlist", "ratings"]),
         // Profiles
         .init(title: "Add Profile", page: .profiles, section: "Profiles", keywords: ["kids", "user", "who's watching"]),
         .init(title: "Switch Profile", page: .profiles, section: "Profiles"),
@@ -50,6 +54,10 @@ enum SettingsSearchIndex {
         // Appearance
         .init(title: "Theme Colour", page: .appearance, section: "Theme Colour",
               keywords: ["theme", "color", "colour", "accent", "tint", "app icon", "logo", "dock", "purple", "pink", "red", "orange", "green", "appearance"]),
+        .init(title: "Poster Rating Badges", page: .appearance, section: "Poster Rating Badges",
+              keywords: ["ratings", "badges", "rpdb", "rating poster database", "imdb", "tmdb", "scores", "posters"]),
+        .init(title: "RPDB API Key", page: .appearance, section: "Poster Rating Badges",
+              keywords: ["rpdb", "rating poster database", "api key", "posters", "ratings"]),
         // Appearance › App Language (the device's); Languages (the profile's audio and subtitles)
         .init(title: "App Language", page: .appearance, section: "Bluebox",
               keywords: ["language", "translate", "english", "español", "français", "deutsch", "日本語", "locale", "region"]),
@@ -88,6 +96,7 @@ enum SettingsSearchIndex {
         .init(title: "Font", page: .subtitles, section: "Font", keywords: ["typeface", "atkinson", "inter", "subtitle font"]),
         .init(title: "Weight", page: .subtitles, section: "Font", keywords: ["bold", "thin", "heavy", "subtitle font"]),
         .init(title: "Hide Sound Cues", page: .subtitles, section: "Look", keywords: ["sdh", "hearing impaired", "sounds", "lyrics", "music", "speaker names"]),
+        .init(title: "Softer White for HDR", page: .subtitles, section: "HDR", keywords: ["hdr10", "dolby vision", "hlg", "brightness", "subtitle colour", "white"]),
         .init(title: "Move Up for Player Controls", page: .subtitles, section: "Position", keywords: ["controls", "overlap", "position", "avoid"]),
         .init(title: "Second Language Size", page: .subtitles, section: "Second Language", keywords: ["dual subtitles", "colour", "color", "learn"]),
         .init(title: "OpenSubtitles API Key", page: .subtitles, section: "OpenSubtitles", keywords: ["search", "download", "sign in"]),
@@ -97,6 +106,7 @@ enum SettingsSearchIndex {
         .init(title: "AI and Whisper", page: .subtitles, section: "Generated Subtitles", keywords: ["ai", "whisper", "generate", "privacy"]),
         .init(title: "Saved Subtitles", page: .subtitles, section: "Generated Subtitles", keywords: ["generated", "storage", "delete", "space"]),
         .init(title: "Subdl API Key", page: .subtitles, section: "Subdl", keywords: ["subdl", "subtitle sites", "search"]),
+        .init(title: "Subtitle Add-ons", page: .subtitles, section: "Subtitle Add-ons", keywords: ["stremio", "search online", "subtitle providers"]),
         .init(title: "Search Online Sites", page: .subtitles, section: "Search Online",
               keywords: ["opensubtitles", "subdl", "podnapisi", "jellyfin", "subtitle sites"]),
         // Picture
@@ -116,6 +126,8 @@ enum SettingsSearchIndex {
         .init(title: "Test Add-ons", page: .torrents, section: "Add-ons"),
         .init(title: "Add-on Catalogs on Home", page: .torrents, section: "Rows on Home", keywords: ["catalog", "lists", "rows", "home", "board", "trakt", "stremio"],
               subpage: addons),
+        .init(title: "Add-on Directory", page: .torrents, section: "Discover & Import", keywords: ["stremio", "community", "browse", "discover", "catalog", "streams", "subtitles", "install"], subpage: addons),
+        .init(title: "Import from Stremio", page: .torrents, section: "Discover & Import", keywords: ["stremio", "account", "login", "authkey", "migrate", "library", "watchlist", "addons"], subpage: addons),
         .init(title: "Add Add-on by Link", page: .torrents, section: "Add by Link", keywords: ["stremio", "manifest", "url", "install", "custom"], subpage: addons),
         .init(title: "Add-on Order", page: .torrents, section: "Your Add-ons", keywords: ["order", "priority", "remove", "reorder"], subpage: addons),
         .init(title: "Torrentio", page: .torrents, section: "Your Add-ons", keywords: ["add-on", "turn on", "turn off"], subpage: addons),
@@ -188,6 +200,8 @@ enum SettingsSearchIndex {
         // Catalog & Ratings
         .init(title: "TMDB Token", page: .catalog, section: "Catalog", keywords: ["api key", "themoviedb", "metadata", "sample"]),
         .init(title: "OMDb API Key", page: .catalog, section: "Ratings", keywords: ["imdb", "rotten tomatoes", "metacritic"]),
+        .init(title: "MDBList", page: .catalog, section: "External Lists",
+              keywords: ["mdblist", "api key", "custom lists", "external lists", "lists", "home rows", "trakt"]),
         // Features (the profile's)
         .init(title: "Statistics", page: .profileFeatures, section: "", keywords: ["my bluebox", "year in bluebox", "hours watched", "stats", "history", "privacy"]),
         .init(title: "My Bluebox", page: .profileFeatures, section: "", keywords: ["statistics", "year in bluebox", "hours watched", "stats"]),
@@ -195,6 +209,9 @@ enum SettingsSearchIndex {
         .init(title: "Spoiler Guard", page: .profileFeatures, section: "", keywords: ["spoilers", "blur", "synopsis", "hide", "privacy"]),
         .init(title: "Personal Recommendations", page: .profileFeatures, section: "", keywords: ["top picks", "because you watched", "explore", "algorithm", "taste", "rows based on your taste", "personalised", "personalized", "recommendations", "privacy"]),
         .init(title: "Minimum Rating for Picks", page: .profileFeatures, section: "", keywords: ["rating", "stars", "quality", "recommendations", "top picks", "explore"]),
+        // Home Layout (the profile's)
+        .init(title: "Home Layout", page: .homeLayout, section: "Rows",
+              keywords: ["home", "rows", "order", "reorder", "hide", "show", "customize", "customise", "layout", "shelves", "rename", "reset"]),
         // Hidden Titles (the profile's)
         .init(title: "Hidden Titles", page: .hiddenTitles, section: "Not Interested", keywords: ["not interested", "hide", "unhide", "restore", "recommendations"]),
         // Privacy & Features
@@ -209,6 +226,7 @@ enum SettingsSearchIndex {
         .init(title: "Downloads Live Activity", page: .privacy, section: "This Device", keywords: ["lock screen", "dynamic island"], phoneOnly: true),
         .init(title: "Allow Remote Control of This Device", page: .privacy, section: "This Device", keywords: ["remote", "control", "realtime"]),
         .init(title: "Use This Device as a Remote", page: .privacy, section: "This Device", keywords: ["remote", "control", "iphone"], notTV: true),
+        .init(title: "Request Site", page: .privacy, section: "This Device", keywords: ["holyarrs", "requests", "iphone", "remote"], phoneOnly: true, notTV: true),
         .init(title: "Save Search History", page: .privacy, section: "Search", keywords: ["recent searches", "history", "privacy", "pause"]),
         .init(title: "Clear Search History", page: .privacy, section: "Search", keywords: ["recent searches", "history", "delete"]),
         // Notifications
@@ -223,8 +241,9 @@ enum SettingsSearchIndex {
         .init(title: "Reset All Settings", page: .storage, section: "Reset", keywords: ["defaults", "factory"]),
         .init(title: "Erase All Data", page: .storage, section: "Reset", keywords: ["reset app", "factory", "wipe", "delete everything", "start over"]),
         // Advanced
+        .init(title: "Finish Setup", page: .advanced, section: "Advanced", keywords: ["welcome", "onboarding", "checklist"]),
         .init(title: "Torrent Diagnostics", page: .advanced, section: "Diagnostics", keywords: ["peers", "debug", "metrics"]),
-        .init(title: "App Log", page: .advanced, section: "Diagnostics", keywords: ["debug", "logs"]),
+        .init(title: "App Log", page: .advanced, section: "Diagnostics", keywords: ["debug", "logs", "errors", "failures", "troubleshooting"]),
         .init(title: "Export Logs", page: .advanced, section: "Diagnostics", keywords: ["share", "debug", "bug report"]),
         .init(title: "Play Intro at Launch", page: .advanced, section: "Launch", keywords: ["animation", "ident", "onboarding"]),
         // About

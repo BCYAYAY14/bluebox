@@ -1,6 +1,7 @@
 import CoreGraphics
 @testable import Features
 import Foundation
+import SwiftUI
 import Sync
 import Testing
 
@@ -54,6 +55,30 @@ import Testing
         focus.move(.right, driver: "iPhone")
         #expect(focus.focusedID == "r0c1")
         #expect(focus.visible && focus.driver == "iPhone")
+    }
+
+    @Test func phoneTypingFollowsOnlyAnExposedVisibleField() {
+        let focus = RemoteFocus()
+        let field = UUID()
+        let value = Box()
+        let text = Binding<String>(get: { value.items.first ?? "" }, set: { value.items = [$0] })
+        focus.register(field, .init(id: "search", label: "Search", frame: play, layer: 0,
+                                    kind: .field, select: {}, text: text))
+        focus.focus(id: "search", driver: "Phone")
+        focus.type("Harbor", driver: "Phone")
+        #expect(focus.screen().focused?.value == "Harbor")
+        focus.setCovered(true)
+        focus.type("covered", driver: "Phone")
+        focus.setCovered(false)
+        #expect(text.wrappedValue == "Harbor")
+        let alert = UUID()
+        focus.register(alert, .init(id: "alert", label: "OK", frame: play, layer: 3, select: {}))
+        focus.type("behind the alert", driver: "Phone")
+        #expect(text.wrappedValue == "Harbor")
+        focus.unregister(alert)
+        focus.unregister(field)
+        focus.type("gone", driver: "Phone")
+        #expect(text.wrappedValue == "Harbor")
     }
 
     @Test func aSheetTakesTheFocusAndSelectPressesIt() {

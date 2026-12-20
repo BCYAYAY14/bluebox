@@ -52,6 +52,10 @@ public actor RealtimeListener {
     private var lastHeard = ContinuousClock.now
     /// Set once the server refused the list tables; kept for this listener's life.
     private var withoutLists = false
+    /// Set when the 40-minute refresh timer fires so the next connect forces a fresh JWT.
+    private var refreshDue = false
+    /// The access token used by the most recent connection attempt.
+    private var lastToken: String?
 
     public init(config: SupabaseConfig, auth: SupabaseAuth, session: URLSession = URLSession(configuration: .ephemeral),
                 onChange: @escaping @Sendable (Signal) -> Void, onState: @escaping @Sendable (State) -> Void = { _ in }) {
@@ -82,6 +86,10 @@ public actor RealtimeListener {
                 Log.sync.notice("Realtime: refused (\(why, privacy: .public)), joining without the list tables")
                 withoutLists = true
                 continue
+            } catch RealtimeError.refused(let why) where Self.isAuthProblem(why) {
+                if Task.isCancelled { break }
+                Log.sync.notice("Realtime: auth refused, refreshing token")
+                if let token = lastToken { _ = try? await auth.refresh(ifMatching: token) }
             } catch {
                 if Task.isCancelled { break }
                 Log.sync.notice("Realtime: \(String(describing: error), privacy: .public)")
@@ -98,7 +106,12 @@ public actor RealtimeListener {
     /// One connection: join, then read until the socket closes, the token is
     /// due for a refresh, or the task is cancelled.
     private func connectAndListen() async throws {
-        let token = try await auth.accessToken()
+        // After the 40-minute timer fires, require at least 25 minutes left so
+        // an hour-long token actually refreshes instead of reconnecting with the old one.
+        let minValidity: TimeInterval = refreshDue ? 25 * 60 : 60
+        refreshDue = false
+        let token = try await auth.accessToken(minValidity: minValidity)
+        lastToken = token
         guard let userID = await auth.currentSession?.userID else { throw SyncError.signedOut }
         let topic = Self.topic(userID: userID)
         let socket = session.webSocketTask(with: Self.socketURL(config))
@@ -116,8 +129,10 @@ public actor RealtimeListener {
             }
         }
         defer { heartbeat.cancel() }
-        let refresh = Task {
+        let refresh = Task { [weak self] in
             try? await Task.sleep(for: Self.tokenRefreshInterval)
+            guard !Task.isCancelled else { return }
+            await self?.markRefreshDue()
             socket.cancel(with: .normalClosure, reason: nil)  // the outer loop reconnects with a new token
         }
         defer { refresh.cancel() }
@@ -158,6 +173,8 @@ public actor RealtimeListener {
             socket.cancel(with: .goingAway, reason: nil)
         }
     }
+
+    private func markRefreshDue() { refreshDue = true }
 
     /// A refusal about the sign-in, not the tables: joining without the list
     /// tables wouldn't help, so it gets the normal backoff.

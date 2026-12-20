@@ -20,6 +20,8 @@ public final class WatchParty {
         /// Finding this device's copy of what the party is watching.
         case finding(String)
         case watching
+        /// Couldn't open a copy of the party's title on this device.
+        case unavailable(String)
         /// The party is over for you (removed, locked out, ended, or the room couldn't be reached).
         case ended(String)
     }
@@ -124,6 +126,7 @@ public final class WatchParty {
         // The party decides what plays next, not the player's own Up Next.
         session.autoplayNext = false
         joinedFilm = false
+        waitingPaused = false
         copyProblem = nil
         phase = .watching
     }
@@ -133,8 +136,9 @@ public final class WatchParty {
     func failed(_ reason: String) {
         // No player opened, so the last title's (closed) one no longer speaks for this device.
         playback?.detach(); playback = nil
+        waitingPaused = false
         copyProblem = reason
-        phase = .watching
+        phase = .unavailable(reason)
     }
 
     /// How this device is doing while no player is joined: still finding and
@@ -255,8 +259,12 @@ public final class WatchParty {
 
         // Joining mid-film: jump to where the party is, once this player has opened.
         if !joinedFilm, room.settings?.lobby == false, countdownFrom == nil, duration > 0, !room.isHost {
-            joinedFilm = true
-            if let there = room.partyPlayhead { await playback.move(to: there, setRate: true) }
+            if let there = room.partyPlayhead {
+                joinedFilm = true
+                await playback.move(to: there, setRate: true)
+            } else if room.others.isEmpty {
+                joinedFilm = true
+            }
         }
 
         // Everyone waits for whoever buffers: the anchor pauses the room, and plays again after.

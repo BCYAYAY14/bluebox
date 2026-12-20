@@ -6,6 +6,17 @@ import SwiftUI
 import AppKit
 #endif
 
+extension PosterCard {
+    /// Builds a poster card with UI-only RPDB URL resolution and/or native rating badge.
+    @MainActor
+    init(title: Title, app: AppModel, width: CGFloat, progress: Double? = nil, badge: String? = nil,
+         isDownloaded: Bool = false, imdbID: String? = nil, externalRating: String? = nil) {
+        let presentation = app.posterPresentation(for: title, width: width, imdbID: imdbID, externalRating: externalRating)
+        self.init(title: title.name, url: presentation.url, fallbackURL: presentation.fallbackURL, width: width,
+                  progress: progress, badge: badge, ratingBadge: presentation.ratingBadge, isDownloaded: isDownloaded)
+    }
+}
+
 // Quick actions on any poster (GAPS B1, X8; decision Q3 A): touch and hold
 // on iPhone and iPad, right-click (or Control-click) on Mac, opens the same
 // solid Bluebox menu everywhere: Play, My List, Add to List…, Mark as
@@ -275,6 +286,12 @@ private struct QuickActionsMenu: ViewModifier {
             holder.lists.entries(app, subject.title)
         } else {
             BlueboxMenuTitle(subject.title.name, subtitle: subtitle)
+            if subject.title.kind == .series, subject.remove != nil || app.heldShows.contains(where: { $0.key == subject.title.key }) {
+                let held = app.heldShows.contains { $0.key == subject.title.key }
+                BlueboxMenuButton(held ? "Move to Watching" : "Put On Hold", systemImage: held ? "play.circle" : "pause.circle") {
+                    app.setOnHold(subject.title, held: !held)
+                }
+            }
             for group in holder.actions?.groups ?? [] {
                 BlueboxMenuSection {
                     for action in group { button(action) }

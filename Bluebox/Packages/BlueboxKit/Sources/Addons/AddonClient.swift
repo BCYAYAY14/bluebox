@@ -90,8 +90,7 @@ public struct AddonClient: Sendable {
         }
     }
 
-    /// Reads and checks an add-on's manifest: it must offer streams for
-    /// movies or series by IMDb ID, and not need configuring first.
+    /// Check that the configured add-on offers streams, catalogs or subtitles.
     public func manifest(base: URL, timeout: TimeInterval = 10) async throws -> AddonManifest {
         let data = try await get(base.appending(path: "manifest.json"), timeout: timeout)
         let manifest: AddonManifest
@@ -106,14 +105,24 @@ public struct AddonClient: Sendable {
 
     public static func validate(_ manifest: AddonManifest) throws {
         if manifest.behaviorHints?.configurationRequired == true { throw AddonError.needsConfiguration(manifest.name) }
-        // One with only catalogs (lists for Home) is welcome too; it's never asked for streams.
-        guard !manifest.streamTypes.isEmpty || !manifest.homeCatalogs.isEmpty else { throw AddonError.noStreams(manifest.name) }
+        // One with only catalogs (Home or Live), live streams, or subtitles is welcome too.
+        guard !manifest.streamTypes.isEmpty || !manifest.homeCatalogs.isEmpty || !manifest.liveCatalogs.isEmpty
+                || manifest.offersLiveStreams || manifest.offersSubtitles else {
+            throw AddonError.noStreams(manifest.name)
+        }
     }
 
     /// One add-on's streams for a movie or episode.
     public func streams(_ addon: ResolvedAddon, request: StreamRequest, timeout: TimeInterval) async throws -> StreamResponse {
         let data = try await get(request.url(base: addon.base), timeout: timeout)
         return try StreamParser.parse(data, addonID: addon.id, addonName: addon.name)
+    }
+
+    /// One add-on's streams for a live channel or sports event: `{base}/stream/{type}/{id}.json`.
+    public func liveStreams(base: URL, type: String, id: String, addonID: String? = nil, addonName: String? = nil,
+                            timeout: TimeInterval = 10) async throws -> StreamResponse {
+        let data = try await get(AddonCatalogPath.url(base: base, resource: "stream", type: type, id: id), timeout: timeout)
+        return try StreamParser.parse(data, addonID: addonID, addonName: addonName)
     }
 
     /// One page of an add-on's catalog: `{base}/catalog/{type}/{id}.json`, or
@@ -127,6 +136,44 @@ public struct AddonClient: Sendable {
             return try JSONDecoder().decode(AddonMetaItem.CatalogResponse.self, from: data).metas?.compactMap(\.value) ?? []
         } catch {
             throw AddonError.unexpectedResponse
+        }
+    }
+
+    /// Subtitles from a Stremio `subtitles` resource add-on:
+    /// `{base}/subtitles/{type}/{id}.json` or `…/{id}/videoHash=…&videoSize=….json`.
+    public func subtitles(base: URL, type: String, id: String, extra: [String: String] = [:],
+                          timeout: TimeInterval = 10) async throws -> [StreamSubtitle] {
+        let data = try await get(AddonCatalogPath.url(base: base, resource: "subtitles", type: type, id: id, extra: extra),
+                                 timeout: timeout)
+        do {
+            return try JSONDecoder().decode(SubtitlesResponse.self, from: data).subtitles
+        } catch {
+            throw AddonError.unexpectedResponse
+        }
+    }
+
+    private struct SubtitlesResponse: Decodable {
+        let subtitles: [StreamSubtitle]
+        init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: Keys.self)
+            let raw = (try? c.decodeIfPresent([Entry].self, forKey: .subtitles)) ?? []
+            subtitles = raw.compactMap(\.value)
+        }
+        enum Keys: String, CodingKey { case subtitles }
+        struct Entry: Decodable {
+            let value: StreamSubtitle?
+            init(from decoder: any Decoder) throws {
+                let c = try decoder.container(keyedBy: Keys.self)
+                guard let urlStr = try? c.decodeIfPresent(String.self, forKey: .url),
+                      let url = URL(string: urlStr),
+                      let scheme = url.scheme?.lowercased(), scheme == "https" || scheme == "http" else {
+                    value = nil; return
+                }
+                let lang = (try? c.decodeIfPresent(String.self, forKey: .lang)) ?? "und"
+                let id = (try? c.decodeIfPresent(String.self, forKey: .id)) ?? url.absoluteString
+                value = StreamSubtitle(id: id, url: url, lang: lang)
+            }
+            enum Keys: String, CodingKey { case id, url, lang }
         }
     }
 }

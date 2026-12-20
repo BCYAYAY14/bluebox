@@ -101,8 +101,9 @@ extension AppModel {
     /// episodes), and My List.
     private func makeSnapshot(_ target: LibrarySnapshotStore) async -> LibrarySnapshot {
         let now = Date()
-        let progress = (try? await store.continueWatching(limit: 20)) ?? []
-        let records = (try? await store.recent(limit: 400)) ?? []
+        let held = Set(heldShows.map(\.key))
+        let progress = (try? await watchingProgress(limit: 20)) ?? []
+        let records = ((try? await store.recent(limit: 400)) ?? []).filter { !held.contains($0.key.seriesKey ?? $0.key) }
         var shows: [MediaKey] = []
         for p in records where now.timeIntervalSince(p.updatedAt) <= ContinueWatchingRules.nextUpWindow {
             if let s = p.key.seriesKey, !shows.contains(s) { shows.append(s) }

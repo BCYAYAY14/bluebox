@@ -22,6 +22,8 @@ import AppKit
 /// group last played for this show is marked "Same group".
 struct ReleasePickerSheet: View {
     let item: NowPlayingItem
+    let comparing: PlayerSession?
+    let startAt: TimeInterval?
     /// Plays the picked release; nil plays it with `app.play(_:release:)`.
     let onChoose: ((AddonRelease) -> Void)?
     /// Whether "No releases" offers Settings. Off where the settings action
@@ -35,6 +37,10 @@ struct ReleasePickerSheet: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     #endif
     @State private var releases: [AddonRelease] = []
+    @State private var playingProvider: String?
+    #if os(tvOS)
+    @FocusState private var focusedRelease: String?
+    #endif
     @State private var choice: ShowChoice?
     @State private var loading = true
     @State private var error: String?
@@ -47,14 +53,17 @@ struct ReleasePickerSheet: View {
     /// When a touch-and-hold opened a menu, so the tap that ends it doesn't also play.
     @State private var longPressAt: Date?
 
-    init(item: NowPlayingItem, canOpenSettings: Bool = false, onChoose: ((AddonRelease) -> Void)? = nil) {
+    init(item: NowPlayingItem, canOpenSettings: Bool = false, comparing: PlayerSession? = nil,
+         startAt: TimeInterval? = nil, onChoose: ((AddonRelease) -> Void)? = nil) {
         self.item = item
+        self.comparing = comparing
+        self.startAt = startAt
         self.canOpenSettings = canOpenSettings
         self.onChoose = onChoose
     }
 
     /// The add-on gets its own column on the Mac and on a wide iPad; on a
-    /// phone it's in the row's menu ("From Torrentio").
+    /// phone it sits below the numbers.
     private var showsAddonColumn: Bool {
         #if os(macOS)
         true
@@ -75,12 +84,20 @@ struct ReleasePickerSheet: View {
     var body: some View {
         VStack(spacing: 0) {
             header
+            if let comparing, let variant = playing {
+                currentStream(variant, session: comparing)
+            }
             Group {
                 if loading {
                     ReleaseListSkeleton().transition(.opacity)
                 } else if let error {
                     StateMessage(systemImage: "exclamationmark.triangle", title: "Couldn't find releases", message: error,
                                  actionTitle: "Try Again") { Task { await load(refresh: true) } }
+                        .frame(maxHeight: .infinity)
+                } else if releases.isEmpty, playing != nil {
+                    StateMessage(systemImage: "magnifyingglass", title: "No other releases",
+                                 message: "Try other add-ons or search again.",
+                                 actionTitle: "Search Again") { Task { await load(refresh: true) } }
                         .frame(maxHeight: .infinity)
                 } else if releases.isEmpty {
                     StateMessage(systemImage: "magnifyingglass", title: "No releases",
@@ -90,6 +107,12 @@ struct ReleasePickerSheet: View {
                                  secondaryActionTitle: canOpenSettings ? "Search Again" : nil,
                                  secondaryAction: canOpenSettings ? { Task { await load(refresh: true) } } : nil)
                         .frame(maxHeight: .infinity)
+                        #if os(tvOS)
+                        .safeAreaInset(edge: .bottom) {
+                            TVRequestButtons(title: item.title, layer: 1)
+                                .padding(.bottom, Spacing.xxl)
+                        }
+                        #endif
                 } else {
                     VStack(spacing: 0) {
                         chips
@@ -99,6 +122,13 @@ struct ReleasePickerSheet: View {
             }
         }
         .animation(Motion.standard(reduceMotion), value: loading)
+        #if os(tvOS)
+        .padding(.horizontal, 44)
+        .padding(.top, Spacing.xl)
+        .onExitCommand {
+            if menuRelease != nil { menuRelease = nil } else { dismiss() }
+        }
+        #endif
         .background(Palette.background.ignoresSafeArea())
         .foregroundStyle(Palette.textPrimary)
         .tint(Palette.brand)
@@ -118,6 +148,80 @@ struct ReleasePickerSheet: View {
     }
 
     // MARK: Header
+
+    private var playing: MediaVariant? {
+        guard comparing?.item?.key == item.key else { return nil }
+        return comparing?.currentResource?.variant
+    }
+
+    private func currentStream(_ variant: MediaVariant, session: PlayerSession) -> some View {
+        let provider = playingProvider ?? app.sourceConfigurations.first { $0.id == variant.sourceID }?.name
+        return HStack(spacing: Spacing.m) {
+            VStack(alignment: .leading, spacing: 4) {
+                if session.error != nil {
+                    Label("Playback", systemImage: "exclamationmark.triangle")
+                        .font(.footnote.weight(.bold)).foregroundStyle(Palette.warning)
+                } else {
+                    Label("Playing", systemImage: "play.fill").font(.footnote.weight(.bold)).foregroundStyle(Palette.brandBright)
+                }
+                HStack(spacing: Spacing.s) {
+                    if let provider {
+                        Text(verbatim: provider)
+                    } else if variant.location == .downloaded {
+                        Text("Downloads")
+                    } else if variant.sourceID == app.addons.id {
+                        Text("Add-ons")
+                    } else {
+                        Text("Source")
+                    }
+                    if let label = ReleaseFacts.streamLabel(variant) { Text(verbatim: label) }
+                    #if os(tvOS)
+                    if let size = variant.sizeBytes, size > 0 {
+                        Text(ByteCountFormatter.string(fromByteCount: size, countStyle: .file))
+                            .foregroundStyle(Palette.textSecondary)
+                    }
+                    #endif
+                }
+                .lineLimit(2)
+                #if os(tvOS)
+                if variant.sourceID == app.addons.id, !variant.displayName.contains("://"), !variant.displayName.contains("?") {
+                    Text(verbatim: ReleaseFacts.breakable(variant.displayName))
+                        .font(.caption).lineLimit(1).truncationMode(.middle)
+                        .foregroundStyle(Palette.textSecondary)
+                }
+                #endif
+            }
+            Spacer(minLength: 0)
+            PlayheadReader(session: session) { _ in
+                VStack(alignment: .trailing, spacing: Spacing.s) {
+                    Text(Formatters.duration(session.releasePosition)).monospacedDigit().fixedSize()
+                    #if os(tvOS)
+                    if let duration = session.slowSnapshot.duration, duration > 0 {
+                        ProgressView(value: min(max(session.releasePosition / duration, 0), 1))
+                            .progressViewStyle(.linear)
+                            .frame(width: 220)
+                            .accessibilityLabel("Playback position")
+                    }
+                    #endif
+                }
+            }
+        }
+        .font(.subheadline.weight(.medium))
+        .padding(Spacing.m)
+        #if os(tvOS)
+        .padding(Spacing.s)
+        #endif
+        .background(Palette.chrome, in: RoundedRectangle(cornerRadius: 9))
+        .padding(.horizontal, Spacing.l)
+        .padding(.vertical, Spacing.s)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func setReleases(_ found: [AddonRelease]) {
+        guard let playing, playing.sourceID == app.addons.id else { releases = found; return }
+        playingProvider = found.first { $0.id == playing.id }?.addonName ?? playingProvider
+        releases = found.filter { $0.id != playing.id }
+    }
 
     private var titleText: String {
         item.key.episodeNumbers == nil ? item.title : "\(item.title) · " + (item.subtitle ?? "")
@@ -141,7 +245,7 @@ struct ReleasePickerSheet: View {
                 if let summary {
                     Text(summary)
                         .font(.footnote).foregroundStyle(Palette.textTertiary).lineLimit(1)
-                        .contentTransition(.numericText())
+                        .contentTransition(reduceMotion ? .opacity : .numericText())
                         // Add-ons answer one by one with no animation: this rolls "12 found" up.
                         .animation(Motion.progress, value: summary)
                 }
@@ -150,11 +254,18 @@ struct ReleasePickerSheet: View {
             if !releases.isEmpty { sortMenu }
             Button { dismiss() } label: {
                 Image(systemName: "xmark")
+                    #if os(tvOS)
+                    .font(.callout.weight(.bold))
+                    .foregroundStyle(Palette.textPrimary)
+                    .frame(width: 72, height: 72)
+                    .background(Palette.elevated, in: Circle())
+                    #else
                     .font(.system(size: 13, weight: .bold))
                     .foregroundStyle(Palette.textPrimary)
                     .frame(width: 30, height: 30)
                     .background(Palette.elevated, in: Circle())
                     .frame(minWidth: 44, minHeight: 44)
+                    #endif
                     .contentShape(Rectangle())
             }
             .buttonStyle(PressableStyle())
@@ -176,13 +287,17 @@ struct ReleasePickerSheet: View {
             }
         } label: {
             HStack(spacing: 5) {
-                Text(sort == .best ? "Best" : sort.shortTitle)
+                Text(ui: sort == .best ? "Best" : sort.shortTitle)
                 Image(systemName: "chevron.down").font(.caption2.weight(.heavy)).foregroundStyle(Palette.textSecondary)
             }
             .font(.subheadline.weight(.semibold))
             .foregroundStyle(Palette.textPrimary)
             .padding(.horizontal, 12)
+            #if os(tvOS)
+            .frame(minHeight: 72)
+            #else
             .frame(minHeight: 30)
+            #endif
             .background(Palette.elevated, in: RoundedRectangle(cornerRadius: Radius.chip, style: .continuous))
             .frame(minHeight: 44)
             .contentShape(Rectangle())
@@ -285,7 +400,7 @@ struct ReleasePickerSheet: View {
         // sticky bars on the Mac.
         return List {
             if let best {
-                eyebrow("Best for you")
+                eyebrow(playing == nil ? "Best for you" : "Best alternative")
                 row(best, isBest: true, mobile: mobile, small: small)
             }
             eyebrow(filter.isActive ? "All releases · \(shown.count) of \(rest.count)" : "All releases · \(rest.count)")
@@ -374,7 +489,7 @@ struct ReleasePickerSheet: View {
     }
 
     private func eyebrow(_ text: String) -> some View {
-        Text(text.uppercased())
+        Text(ui: text).textCase(.uppercase)
             .font(.caption2.weight(.heavy))
             .tracking(1.1)
             .foregroundStyle(Palette.textTertiary)
@@ -401,6 +516,13 @@ struct ReleasePickerSheet: View {
                 ReleaseRow(release: r, highlighted: isBest, marks: marks, tags: tags, showsAddon: showsAddonColumn)
             }
             .buttonStyle(ReleaseRowStyle())
+            #if os(tvOS)
+            .focused($focusedRelease, equals: r.id)
+            .overlay {
+                if focusedRelease == r.id { shape.strokeBorder(.white, lineWidth: 4) }
+            }
+            .animation(Motion.focus(reduceMotion), value: focusedRelease == r.id)
+            #endif
             .accessibilityHint("Plays this release")
             detailsButton(r, marks: marks)
         }
@@ -433,9 +555,15 @@ struct ReleasePickerSheet: View {
     private func detailsButton(_ r: AddonRelease, marks: ReleaseMarks) -> some View {
         BlueboxMenu("Release Details") { menuEntries(r, marks: marks) } label: {
             Image(systemName: "info.circle")
+                #if os(tvOS)
+                .font(.title3)
+                .foregroundStyle(Palette.textSecondary)
+                .frame(width: 88, height: 88)
+                #else
                 .font(.system(size: 16, weight: .regular))
                 .foregroundStyle(Palette.textSecondary)
                 .frame(width: 40, height: 44)
+                #endif
                 .contentShape(Rectangle())
         }
         .fixedSize()
@@ -444,7 +572,7 @@ struct ReleasePickerSheet: View {
 
     /// The details panel: the release name and its facts, then Play, Download, Copy Name.
     @BlueboxMenuBuilder private func menuEntries(_ r: AddonRelease, marks: ReleaseMarks) -> [BlueboxMenuEntry] {
-        [BlueboxMenuEntry.note(ReleaseFacts.breakable(r.fileName))]
+        [BlueboxMenuEntry.note(ReleaseFacts.breakable(ReleaseFacts.safeName(r)))]
         facts(r, marks: marks).map { BlueboxMenuEntry.note($0) }
         BlueboxMenuSection {
             BlueboxMenuButton("Play", systemImage: "play.fill") { choose(r) }
@@ -453,9 +581,13 @@ struct ReleasePickerSheet: View {
                     Task { await app.downloadPicked(r, for: downloadItem) }
                 }
             }
+            #if !os(tvOS)
             BlueboxMenuButton("Copy Name", systemImage: "doc.on.doc") { copy(r.fileName) }
+            #endif
         }
+        #if !os(tvOS)
         ExternalPlayerMenuSection(players: app.externalPlayers(for: r)) { chooseExternally(r, in: $0) }
+        #endif
     }
 
     /// The add-on, size and seeders, codecs, group and languages, and what the row's marks mean.
@@ -486,7 +618,7 @@ struct ReleasePickerSheet: View {
         #if DEBUG
         if ProcessInfo.processInfo.arguments.contains("-seed-screens") {
             try? await Task.sleep(for: .milliseconds(refresh ? 600 : 250))
-            releases = ReleaseFacts.reviewSamples
+            setReleases(ReleaseFacts.reviewSamples)
             choice = ShowChoice(group: "NTb", resolution: "1080p", bingeGroup: nil, addonID: nil)
             error = nil
             return
@@ -495,7 +627,7 @@ struct ReleasePickerSheet: View {
         do {
             async let found = app.releases(for: item.key, refresh: refresh)
             async let remembered = app.showChoice(for: item.key)
-            releases = try await found
+            setReleases(try await found)
             choice = await remembered
             error = nil
         } catch is CancellationError {
@@ -515,13 +647,13 @@ struct ReleasePickerSheet: View {
     private func choose(_ release: AddonRelease) {
         menuRelease = nil
         dismiss()
-        if let onChoose { onChoose(release) } else { Task { await app.play(item, release: release) } }
+        if let onChoose { onChoose(release) } else { Task { await app.play(item, release: release, startAt: startAt) } }
     }
 
     private func chooseExternally(_ release: AddonRelease, in player: ExternalPlayer) {
         menuRelease = nil
         dismiss()
-        Task { await app.play(item, release: release, in: player) }
+        Task { await app.play(item, release: release, in: player, startAt: startAt) }
     }
 }
 
@@ -674,6 +806,31 @@ enum ReleaseListSort: String, CaseIterable, Identifiable {
 
 /// Wording for release rows.
 enum ReleaseFacts {
+    static func safeName(_ release: AddonRelease) -> String {
+        let name = release.fileName
+        guard !name.isEmpty, !name.contains("://"), !name.contains("?") else {
+            return release.addonName ?? String(localized: "Release")
+        }
+        return name
+    }
+
+    /// Only known media facts belong on the player. Display names may be signed links.
+    static func streamLabel(_ variant: MediaVariant) -> String? {
+        let name = variant.displayName
+        let info = ReleaseNameParser.parse(name.contains("://") || name.contains("?") ? "" : name)
+        let resolution = (variant.resolution ?? info.resolution).map { quality($0) }
+        let format = info.source?.title ?? variant.container?.uppercased()
+        let parts = [resolution, format, info.group].compactMap { $0 }.filter { !$0.isEmpty }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    static func reason(_ release: AddonRelease, marks: ReleaseMarks) -> String {
+        if marks.sameGroup { return "Matches your last release group" }
+        if release.isDebrid && release.cache == .cached { return "Already cached by your service" }
+        if !release.isDebrid && (release.seeders ?? 0) > 0 { return "Active seeders reported" }
+        return "Top match for your release settings"
+    }
+
     /// "4K" for 2160p; other resolutions as given ("1080p"); "SD" when unknown.
     static func quality(_ resolution: String?) -> String {
         switch resolution {
@@ -783,10 +940,49 @@ private struct ReleaseRow: View {
     let showsAddon: Bool
 
     var body: some View {
+        #if os(tvOS)
+        HStack(spacing: Spacing.xl) {
+            Text(ReleaseFacts.quality(release.resolution))
+                .font(.headline.weight(.bold))
+                .foregroundStyle(highlighted ? Palette.brandBright : Palette.textPrimary)
+                .frame(width: 130)
+            VStack(alignment: .leading, spacing: Spacing.xs) {
+                HStack(spacing: Spacing.l) {
+                    if let provider = release.addonName { Text(verbatim: provider).fontWeight(.semibold) }
+                    if let specs { Text(verbatim: specs).foregroundStyle(Palette.textSecondary) }
+                }
+                .font(.footnote).lineLimit(1)
+                Text(verbatim: ReleaseFacts.breakable(ReleaseFacts.safeName(release)))
+                    .font(.caption).foregroundStyle(Palette.textSecondary).lineLimit(1).truncationMode(.middle)
+                if highlighted {
+                    Text(ui: ReleaseFacts.reason(release, marks: marks))
+                        .font(.caption.weight(.semibold)).foregroundStyle(Palette.brandBright).lineLimit(2)
+                }
+            }
+            Spacer(minLength: 0)
+            VStack(alignment: .trailing, spacing: Spacing.s) {
+                if let size = release.sizeText { Text(verbatim: size).font(.footnote.monospacedDigit()) }
+                health
+            }
+            .fixedSize()
+        }
+        .padding(Spacing.l)
+        .frame(minHeight: 112)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(accessibilityText + ", " + ReleaseFacts.safeName(release))
+        #else
         HStack(spacing: Spacing.m) {
             badge
             VStack(alignment: .leading, spacing: 3) {
                 firstLine
+                if !showsAddon, let addon = release.addonName {
+                    Text(verbatim: addon).font(.footnote).foregroundStyle(Palette.textSecondary).lineLimit(1)
+                }
+                if highlighted {
+                    Text(ui: ReleaseFacts.reason(release, marks: marks))
+                        .font(.caption.weight(.semibold)).foregroundStyle(Palette.brandBright)
+                }
                 if let specs {
                     Text(specs).font(.caption).foregroundStyle(Palette.textTertiary).lineLimit(1)
                 }
@@ -799,6 +995,7 @@ private struct ReleaseRow: View {
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityText)
+        #endif
     }
 
     private var badge: some View {
@@ -843,7 +1040,6 @@ private struct ReleaseRow: View {
             Spacer(minLength: Spacing.s)
             if showsAddon, let addon = release.addonName {
                 Text(addon).font(.footnote).foregroundStyle(Palette.textTertiary).lineLimit(1)
-                    .fixedSize()
             }
             health.fixedSize().frame(minWidth: 52, alignment: .trailing)
         }
@@ -891,7 +1087,7 @@ private struct ReleaseRow: View {
         if let link = ReleaseFacts.linkState(release) { parts.append(link.text.lowercased()) }
         else if let s = release.seeders { parts.append("\(s) seeders") }
         parts += tags.filter { $0 != .cached }.map(\.spokenTitle)
-        if highlighted { parts.append("best match") }
+        if highlighted { parts.append(ReleaseFacts.reason(release, marks: marks)) }
         return parts.joined(separator: ", ")
     }
 }
@@ -959,7 +1155,15 @@ struct StreamPreparingOverlay: View {
     let status: AddonPlaybackStatus
     let cancel: () -> Void
     @Environment(AppModel.self) private var app
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var choosingRelease: TitleDetailView.ReleaseRequest?
+    #if os(tvOS)
+    private let messageWidth: CGFloat = 980
+    private let progressWidth: CGFloat = 640
+    #else
+    private let messageWidth: CGFloat = 360
+    private let progressWidth: CGFloat = 240
+    #endif
 
     var body: some View {
         let item = app.preparingItem
@@ -981,7 +1185,7 @@ struct StreamPreparingOverlay: View {
             VStack(spacing: Spacing.l) {
                 if let item {
                     VStack(spacing: Spacing.xs) {
-                        Text(ui: item.title)
+                        Text(verbatim: item.title)
                             .font(.title2.weight(.heavy))
                             .lineLimit(2)
                         if let subtitle = item.subtitle, !subtitle.isEmpty {
@@ -999,27 +1203,28 @@ struct StreamPreparingOverlay: View {
                         ProgressView(value: progress)
                             .progressViewStyle(.linear)
                             .tint(Palette.brand)
-                            .frame(width: 240)
-                            .animation(Motion.progress, value: progress)
+                            .frame(width: progressWidth)
+                            .animation(reduceMotion ? nil : Motion.progress, value: progress)
                     } else {
                         ProgressView().tint(.white).controlSize(.large)
                     }
                 }
                 .frame(height: 36)
                 VStack(spacing: Spacing.xs) {
-                    Text(headline)
+                    Text(ui: headline)
                         .font(.headline)
                     if let stats {
                         Text(stats)
                             .font(.subheadline.monospacedDigit())
                             .foregroundStyle(Palette.textSecondary)
-                            .contentTransition(.numericText())
+                            .contentTransition(reduceMotion ? .opacity : .numericText())
                     }
                     Text(([stepLabel] + [release.map(ReleaseFacts.breakable)].compactMap { $0 }).joined(separator: " · "))
                         .font(.caption)
                         .foregroundStyle(Palette.textTertiary)
                         .lineLimit(2)
-                        .frame(maxWidth: 340)
+                        .truncationMode(.middle)
+                        .frame(maxWidth: messageWidth)
                     // The release before this one didn't start: say so, and why (DECISIONS.md, sources, question 4 A).
                     if let last = app.releaseAttempts.last {
                         Text(app.releaseAttempts.count == 1
@@ -1028,7 +1233,7 @@ struct StreamPreparingOverlay: View {
                             .font(.caption)
                             .foregroundStyle(Palette.textSecondary)
                             .lineLimit(2)
-                            .frame(maxWidth: 360)
+                            .frame(maxWidth: messageWidth)
                             .transition(.opacity)
                     }
                 }
@@ -1038,7 +1243,9 @@ struct StreamPreparingOverlay: View {
                         .buttonStyle(GlassButtonStyle())
                         .keyboardShortcut(.cancelAction)
                     if let item, canChooseRelease(item) {
-                        Button("Choose Another Release") { choosingRelease = TitleDetailView.ReleaseRequest(item: item) }
+                        Button("Choose Another Release") {
+                            choosingRelease = TitleDetailView.ReleaseRequest(item: item, startAt: app.preparingStartAt)
+                        }
                             .buttonStyle(GlassButtonStyle())
                     }
                 }
@@ -1049,13 +1256,16 @@ struct StreamPreparingOverlay: View {
             .accessibilityElement(children: .contain)
         }
         .transition(.opacity)
+        #if os(tvOS)
+        .onExitCommand { if choosingRelease == nil { cancel() } }
+        #endif
         .sheet(item: $choosingRelease) { request in
             ReleasePickerSheet(item: request.item) { release in
                 Task {
                     // Stop this one (and its stream) before starting the one picked.
                     app.cancelPreparing()
                     try? await Task.sleep(for: .milliseconds(300))
-                    await app.play(request.item, release: release)
+                    await app.play(request.item, release: release, startAt: request.startAt)
                 }
             }
             .remoteModal()
@@ -1120,8 +1330,8 @@ struct StreamPreparingOverlay: View {
     private var release: String? {
         switch status {
         case .searching: nil
-        case .trying(let name): name
-        case .torrent(_, let name): name
+        case .trying(let name), .torrent(_, let name):
+            name.contains("://") || name.contains("?") ? nil : name
         case .movedOn: nil
         }
     }

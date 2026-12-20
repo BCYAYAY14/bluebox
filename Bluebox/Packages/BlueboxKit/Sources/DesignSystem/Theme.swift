@@ -196,16 +196,29 @@ public enum Spacing {
 
     /// Horizontal page inset that scales with the container width.
     public static func pageInset(for width: CGFloat) -> CGFloat {
+        #if os(tvOS)
+        width > 1400 ? 60 : 32
+        #else
         switch width {
         case ..<500: 16
         case ..<900: 24
         case ..<1400: 40
         default: 56
         }
+        #endif
     }
 }
 
 public enum Radius {
+    #if os(tvOS)
+    public static let card: CGFloat = 16
+    public static let control: CGFloat = 18
+    public static let chip: CGFloat = 16
+    public static let tag: CGFloat = 8
+    public static let hero: CGFloat = 24
+    public static let sheet: CGFloat = 32
+    public static let thumbnail: CGFloat = 12
+    #else
     /// Posters and landscape cards.
     public static let card: CGFloat = 6
     /// Buttons, fields, chips' inner radius.
@@ -219,6 +232,7 @@ public enum Radius {
     public static let sheet: CGFloat = 16
     /// Thumbnails inside rows.
     public static let thumbnail: CGFloat = 4
+    #endif
 }
 
 /// The type scale. Every style is a text style, so it scales with Dynamic Type
@@ -226,10 +240,18 @@ public enum Radius {
 public enum Typography {
     /// The hero title over artwork.
     public static func display(compact: Bool) -> Font {
+        #if os(tvOS)
+        .system(size: compact ? 60 : 78, weight: .heavy)
+        #else
         (compact ? Font.largeTitle : .system(size: 52)).weight(.black).width(.condensed)
+        #endif
     }
     /// A title page's name when there's no logo art.
+    #if os(tvOS)
+    public static let titleHero = Font.system(size: 72, weight: .heavy)
+    #else
     public static let titleHero = Font.largeTitle.weight(.black).width(.condensed)
+    #endif
     /// Page titles under the top bar ("My List", "New & Hot").
     public static let pageTitle = Font.title.weight(.bold)
     /// Row headers on Home.

@@ -56,7 +56,9 @@ struct AccountSettingsPage: View {
                         AccountSignInView().accountRow("Sign In")
                         AccountServerRows(confirmDisconnect: $confirmDisconnect).padding(.top, Spacing.l)
                     }
+                    BackupRestoreCard().padding(.top, Spacing.l)
                     TraktRows().padding(.top, Spacing.l)
+                    LetterboxdRows().padding(.top, Spacing.l)
                     #if os(iOS)
                     SendToAppleTVRow()
                     #endif

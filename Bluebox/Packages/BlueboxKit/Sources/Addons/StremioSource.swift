@@ -96,6 +96,7 @@ public actor StremioSource: MediaSource {
     private let imdbID: @Sendable (MediaKey) async -> String?
     private let streamer: TorrentStreamer
     private let client: AddonClient
+    private let nuvio: NuvioRuntime
     private let health: AddonHealthMonitor
     private let choices: any ShowChoiceStore
     private let prober: any LinkProber
@@ -135,6 +136,7 @@ public actor StremioSource: MediaSource {
         self.debridKey = debridKey
         self.imdbID = imdbID
         self.client = client
+        self.nuvio = NuvioRuntime(client: client)
         self.choices = choices
         self.prober = prober
         self.health = AddonHealthMonitor()
@@ -143,6 +145,7 @@ public actor StremioSource: MediaSource {
 
     public func update(settings: AddonSettings, debridKey: String) async {
         let searchChanged = settings.resolvedAddons(debridKey: debridKey) != self.settings.resolvedAddons(debridKey: self.debridKey)
+            || settings.activeNuvioRepositories() != self.settings.activeNuvioRepositories()
             || settings.debrid != self.settings.debrid || debridKey != self.debridKey
         if searchChanged {
             cache = [:]
@@ -189,14 +192,19 @@ public actor StremioSource: MediaSource {
     public func catalog() async throws -> [MediaVariant] { [] }
 
     public func variants(for key: MediaKey) async throws -> [MediaVariant] {
-        guard settings.isEnabled, !settings.resolvedAddons(debridKey: debridKey).isEmpty else { return [] }
-        guard canStreamTorrents || hasDebrid else { return [] }
+        let hasStremio = !settings.resolvedAddons(debridKey: debridKey).isEmpty
+        let hasNuvio = !settings.activeNuvioRepositories().isEmpty
+        guard settings.isEnabled, hasStremio || hasNuvio else { return [] }
+        guard canStreamTorrents || hasDebrid || settings.hasCustomStreamAddons else { return [] }
         // The IMDb lookup is a catalogue request with no deadline of its own;
         // it mustn't hold the title page's Play. Past `imdbLookupLimit` the
         // release is offered anyway (the lookup goes on, and Play asks again).
-        let lookup = imdbID, titleKey = key.seriesKey ?? key
-        let found = await Deadline.value(within: Self.imdbLookupLimit) { () -> String?? in await lookup(titleKey) }
-        if case .some(.none) = found { return [] }  // answered: it has no IMDb ID
+        let titleKey = key.seriesKey ?? key
+        if !hasNuvio || titleKey.tmdbID == nil {
+            let lookup = imdbID
+            let found = await Deadline.value(within: Self.imdbLookupLimit) { () -> String?? in await lookup(titleKey) }
+            if case .some(.none) = found { return [] }  // answered: it has no IMDb ID
+        }
         // A movie's page is open: look its releases up now so Play needn't wait.
         // Episodes are skipped; a series page asks about many at once.
         // Not when the question is only whether it plays (Home's hero).
@@ -304,6 +312,24 @@ public actor StremioSource: MediaSource {
         return (base, manifest)
     }
 
+    /// Streams for a live channel or sports event from a specific add-on.
+    public func liveStreams(addon: ResolvedAddon, type: String, id: String) async throws -> [AddonRelease] {
+        let response = try await client.liveStreams(
+            base: addon.base, type: type, id: id, addonID: addon.id, addonName: addon.name,
+            timeout: TimeInterval(max(settings.addonTimeoutSeconds, 5))
+        )
+        return response.releases
+    }
+
+    /// One page of a live catalog from a specific add-on.
+    public func liveCatalogItems(_ catalog: ResolvedCatalog, genre: String? = nil, skip: Int = 0) async throws -> [AddonMetaItem] {
+        let extra = catalog.catalog.extra(genre: genre, skip: skip)
+        return try await client.catalog(
+            base: catalog.addon.base, type: catalog.catalog.type, id: catalog.catalog.catalogID,
+            extra: extra, timeout: TimeInterval(max(settings.addonTimeoutSeconds, 5))
+        )
+    }
+
     /// Each add-on's record since launch, by `InstalledAddon.id`.
     public func addonHealth() async -> [String: AddonHealth] {
         await health.all()
@@ -341,8 +367,9 @@ public actor StremioSource: MediaSource {
     /// `prefetch` for a Play tap, which needs the releases whatever "Find
     /// Releases Early" says; skipped when this source couldn't offer anything.
     public func prefetchForPlay(_ key: MediaKey) {
-        guard settings.isEnabled, !settings.resolvedAddons(debridKey: debridKey).isEmpty else { return }
-        guard canStreamTorrents || hasDebrid else { return }
+        let hasAny = !settings.resolvedAddons(debridKey: debridKey).isEmpty || !settings.activeNuvioRepositories().isEmpty
+        guard settings.isEnabled, hasAny else { return }
+        guard canStreamTorrents || hasDebrid || settings.hasCustomStreamAddons else { return }
         prefetch(key)
     }
 
@@ -460,8 +487,11 @@ public actor StremioSource: MediaSource {
     /// Wraps a release as a variant for `AppModel.play(_:variant:)` and downloads.
     public func variant(for release: AddonRelease, key: MediaKey) -> MediaVariant {
         known[release.id] = release
+        // Extensionless HTTP/debrid/proxy links leave container nil so AVPlayer
+        // handles HLS/MP4 with full custom HTTP headers instead of forcing VLC.
+        let container = release.container ?? (release.isDebrid ? nil : "mkv")
         return MediaVariant(id: release.id, sourceID: id, mediaKey: key, displayName: release.fileName,
-                            container: release.container ?? "mkv", resolution: release.resolution,
+                            container: container, resolution: release.resolution,
                             sizeBytes: release.sizeBytes, location: .remote,
                             isDownloadable: release.isDebrid || canStreamTorrents)
     }
@@ -510,7 +540,7 @@ public actor StremioSource: MediaSource {
     /// the add-ons' notice clips (an expired plan, not cached yet, a limit)
     /// rather than the video. Torrents and links that can't be checked pass.
     public func check(_ release: AddonRelease) async throws {
-        guard let url = release.url else { return }
+        guard let url = release.url, release.requestHeaders.isEmpty else { return }
         try await check(url, expectedBytes: release.sizeBytes)
     }
 
@@ -538,7 +568,15 @@ public actor StremioSource: MediaSource {
             status?(.trying(release: first.fileName))
             await streamer.stop()
             try await check(first)
-            return (PlaybackResource(variant: variant(for: first, key: key), url: url), first)
+            let externalSubs = first.subtitles.map { sub in
+                let ext = sub.url.pathExtension.lowercased()
+                let format = ["srt", "vtt", "ass", "ssa"].contains(ext) ? ext : "srt"
+                return ExternalSubtitle(id: "addon-\(sub.id)", url: sub.url, languageCode: sub.lang,
+                                        label: sub.lang.uppercased(), format: format)
+            }
+            return (PlaybackResource(variant: variant(for: first, key: key), url: url,
+                                     httpHeaders: first.requestHeaders, externalSubtitles: externalSubs,
+                                     preferVLC: first.notWebReady), first)
         }
         let torrents = group.filter { $0.magnet != nil }
         guard !torrents.isEmpty else { throw SourceError.notFound }
@@ -622,25 +660,67 @@ public actor StremioSource: MediaSource {
                           : SearchTiming(perAddon: perAddon)
     }
 
+    /// Fetches and validates a Nuvio plugin repository manifest from a pasted URL.
+    public func inspectNuvioRepository(link: String) async throws -> (url: URL, manifest: NuvioRepositoryManifest) {
+        let url = try NuvioRepositoryURL.manifestURL(from: link)
+        let manifest = try await client.nuvioManifest(url: url)
+        return (url, manifest)
+    }
+
     private func search(_ key: MediaKey) async throws -> [AddonRelease] {
         // Only this search's own entry: after a settings change cancels it, a newer
         // search for the same title may already be in its place.
         let started = generation
         defer { if started == generation { inflight[key] = nil } }
-        guard let imdb = await imdbID(key.seriesKey ?? key) else { throw SourceError.notFound }
+        let titleKey = key.seriesKey ?? key
         let numbers = key.episodeNumbers
-        let request = StreamRequest(imdbID: imdb, season: numbers?.season, episode: numbers?.episode)
         let addons = settings.resolvedAddons(debridKey: debridKey)
-        guard !addons.isEmpty else { throw AddonError.noAddons }
-        let outcome = try await AddonSearch.run(addons, request: request, client: client, health: health,
-                                                timing: timing()) { [weak self] late in
-            await self?.lateAnswer(late, key: key, generation: started)
+        let nuvioRepos = settings.activeNuvioRepositories()
+        guard !addons.isEmpty || !nuvioRepos.isEmpty else { throw AddonError.noAddons }
+
+        let timeout = TimeInterval(min(max(settings.addonTimeoutSeconds, 3), 30))
+        let mediaType = numbers != nil ? "tv" : "movie"
+        let tmdbID = titleKey.tmdbID
+
+        async let nuvioReleases: [AddonRelease] = {
+            guard let tmdbID, !nuvioRepos.isEmpty else { return [] }
+            return await self.nuvio.fetchStreams(
+                repositories: nuvioRepos,
+                tmdbID: tmdbID,
+                mediaType: mediaType,
+                season: numbers?.season,
+                episode: numbers?.episode,
+                timeout: timeout
+            )
+        }()
+
+        var stremioReleases: [AddonRelease] = []
+        var stremioError: Error?
+        if !addons.isEmpty {
+            if let imdb = await imdbID(titleKey) {
+                let request = StreamRequest(imdbID: imdb, season: numbers?.season, episode: numbers?.episode)
+                do {
+                    let outcome = try await AddonSearch.run(addons, request: request, client: client, health: health,
+                                                            timing: timing()) { [weak self] late in
+                        await self?.lateAnswer(late, key: key, generation: started)
+                    }
+                    stremioReleases = outcome.releases
+                } catch {
+                    stremioError = error
+                }
+            } else if nuvioRepos.isEmpty {
+                throw SourceError.notFound
+            }
         }
+
+        let scraped = await nuvioReleases
         guard started == generation else { throw CancellationError() }
-        await checkDebridCache(outcome.releases, generation: started)
+        let combined = ReleaseDeduplicator.merge([stremioReleases, scraped])
+        if combined.isEmpty, let stremioError { throw stremioError }
+        await checkDebridCache(combined, generation: started)
         guard started == generation else { throw CancellationError() }
-        store(outcome.releases, key: key)
-        return outcome.releases
+        store(combined, key: key)
+        return combined
     }
 
     /// A slower add-on answered after the search returned: fold it in.

@@ -34,6 +34,7 @@ extension AppTab {
         case .home: "home"
         case .shows: "shows"
         case .movies: "movies"
+        case .live: "live"
         case .newHot: "newHot"
         case .search: "search"
         case .library: "library"
@@ -50,6 +51,7 @@ extension AppTab {
         case "home": self = .home
         case "shows": self = .shows
         case "movies": self = .movies
+        case "live": self = .live
         case "newHot": self = .newHot
         case "search": self = .search
         case "library": self = .library

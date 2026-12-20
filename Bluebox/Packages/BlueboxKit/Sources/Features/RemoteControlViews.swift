@@ -2,6 +2,20 @@ import DesignSystem
 import Sync
 import SwiftUI
 
+/// Each keyboard opening has its own lifetime. A delayed edit belongs to
+/// the screen that requested it, even when another screen has the same label.
+struct RemoteKeyboard: Equatable {
+    let id = UUID()
+    let host: String
+    let field: String?
+
+    func action(_ text: String, sent: String?, host currentHost: String?, focus: String?) -> RemoteCommand.Action? {
+        guard host == currentHost, text != sent else { return nil }
+        if let field { return field == focus ? .text(text) : nil }
+        return .go(.search(text))
+    }
+}
+
 /// Joins the remote channel when this device should (RemoteControl.swift).
 /// On the Mac, hands the remote's app commands to `AppModel` and its
 /// highlight. On iPhone and iPad, draws "Playing on Studio" over the tabs and
@@ -14,9 +28,11 @@ struct RemoteControlHost: ViewModifier {
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var showsRemote = false
+    @AppStorage(RequestSite.key) private var requestSite = ""
     #endif
 
     private struct Want: Hashable {
+        let identity: RemoteControl.AccountIdentity?
         let wanted: Bool
         /// Not wanted only because Bluebox is in the background: the remote keeps its Mac for the way back.
         var away = false
@@ -28,11 +44,13 @@ struct RemoteControlHost: ViewModifier {
         #if os(macOS) || os(tvOS)
         // Joined whenever it may be controlled, so the remote can open things, not only steer the player.
         let allowed = app.featureSwitches.allowRemoteControl && app.account.isSignedIn
-        return Want(wanted: allowed, controllable: allowed, player: app.activePlayer.map(ObjectIdentifier.init))
+        return Want(identity: RemoteControl.AccountIdentity(app.account), wanted: allowed,
+                    controllable: allowed, player: app.activePlayer.map(ObjectIdentifier.init))
         #else
         // Stays joined while merely inactive (Control Center, a notification pulled down), so the remote doesn't blank and rejoin.
         let on = app.featureSwitches.useAsRemote && app.account.isSignedIn
-        return Want(wanted: on && scenePhase != .background, away: on && scenePhase == .background, controllable: false, player: nil)
+        return Want(identity: RemoteControl.AccountIdentity(app.account), wanted: on && scenePhase != .background,
+                    away: on && scenePhase == .background, controllable: false, player: nil)
         #endif
     }
 
@@ -46,23 +64,21 @@ struct RemoteControlHost: ViewModifier {
                     app.remoteFocus.platform = RemoteWindow(main: window)
                 }
             })
+            #endif
+            #if os(macOS) || os(tvOS)
             // The player and the loading screen cover the window: no ring or pointer over them.
             .onChange(of: app.activePlayer != nil || app.preparingItem != nil, initial: true) { _, covered in
                 app.remoteFocus.setCovered(covered)
             }
             #endif
             .task(id: want) {
-                #if os(macOS)
+                #if os(macOS) || os(tvOS)
                 app.remote.handler = app
                 let model = app
                 app.remoteFocus.onChange = { [weak model] in model?.remote.screenChanged() }
+                #if os(macOS)
                 if app.remoteFocus.platform == nil { app.remoteFocus.platform = RemoteWindow(main: nil) }
-                app.remote.update(wanted: want.wanted, controllable: want.controllable, account: app.account, player: app.activePlayer)
-                #elseif os(tvOS)
-                // Apple TV: controlled like the Mac (the Apple TV page, part 2, question 6):
-                // Play on, going to a page or title, and the player. Not its focus: tvOS
-                // lets no app move that, so menus are Apple's remote's (`AppModel.remoteMove`).
-                app.remote.handler = app
+                #endif
                 app.remote.update(wanted: want.wanted, controllable: want.controllable, account: app.account, player: app.activePlayer)
                 #else
                 app.remote.update(wanted: want.wanted, away: want.away, controllable: false, account: app.account, player: nil)
@@ -84,7 +100,10 @@ struct RemoteControlHost: ViewModifier {
                 // Its own layer: menus (the device pill's) draw here, not under it. A full
                 // screen, not a sheet: a sheet's swipe down would close it mid-swipe on the
                 // pad (highlight or pointer); the chevron at the top closes it instead.
-                RemoteControlScreen().environment(app).blueboxMenuHost()
+                RemoteControlScreen().blueboxMenuHost().modifier(RequestSitePrompt()).environment(app)
+            }
+            .onChange(of: RequestSite.url(requestSite) != nil && !app.currentProfile.isRestricted, initial: true) { _, enabled in
+                app.remote.acceptsRequests = enabled
             }
             .onChange(of: showsRemote) { _, open in app.remote.screenOpen = open }
             .onChange(of: app.remote.presentRequest) { showsRemote = true }
@@ -328,10 +347,22 @@ struct RemoteControlScreen: View {
             .padding(.horizontal, Spacing.l).padding(.top, Spacing.m)
 
             Group {
-                if let s = playing {
-                    PlayingRemote(state: s, showsTracks: $showsTracks)
-                } else if remote.controlled != nil {
-                    BrowseRemote()
+                if playing != nil || remote.controlled != nil {
+                    GeometryReader { geo in
+                        ScrollView {
+                            Group {
+                                if let s = playing {
+                                    PlayingRemote(state: s, showsTracks: $showsTracks)
+                                        .environment(\.remotePadHeight, max(150, min(340, geo.size.height - 370)))
+                                } else {
+                                    BrowseRemote()
+                                        .environment(\.remotePadHeight, max(150, min(340, geo.size.height - 395)))
+                                }
+                            }
+                            .frame(minHeight: geo.size.height)
+                        }
+                        .scrollBounceBehavior(.basedOnSize)
+                    }
                 } else if remote.reconnecting || remote.connection == .connecting || remote.connection == .off {
                     // Back from the background, or just joined: its Mac hasn't answered yet.
                     Spacer()
@@ -384,11 +415,8 @@ struct RemoteControlScreen: View {
 /// Getting around the Mac (questions 1 to 7): the highlight and its row
 /// above the pad, the pad, and the buttons.
 private struct BrowseRemote: View {
-    /// What the keyboard types into: the Mac's Search, or the field highlighted there.
-    enum Typing { case search, field }
-
     @Environment(AppModel.self) private var app
-    @State private var typing: Typing?
+    @State private var typing: RemoteKeyboard?
     @State private var query = ""
     /// What last went to the Mac, so Return (or the same words again) doesn't resend it.
     @State private var sent: String?
@@ -399,54 +427,79 @@ private struct BrowseRemote: View {
         let screen = remote.screen
         // A Mac from before the better remote: no pointer, scrolling or menus.
         let full = (remote.controlled?.version ?? 0) >= 4
-        let pointer = screen?.pointer == true
+        let television = remote.controlled?.kind == .appleTV
+        let pointer = !television && screen?.pointer == true
+        let details = screen?.focused?.kind == .poster
         VStack(spacing: 0) {
-            RemoteHighlightStrip(screen: screen, pointer: pointer)
-                .padding(.horizontal, Spacing.xl).padding(.top, Spacing.m)
+            if typing == nil {
+                RemoteHighlightStrip(screen: screen, pointer: pointer, television: television)
+                    .padding(.horizontal, Spacing.xl).padding(.top, Spacing.m)
+            }
 
             if let typing {
                 let mac = remote.controlled?.name ?? "Mac"
-                let prompt: LocalizedStringKey = typing == .search ? "Search on \(mac)" : "Type on \(mac)"
+                let prompt: LocalizedStringKey = typing.field == nil ? "Search on \(mac)" : "Type on \(mac)"
                 TextField(prompt, text: $query)
                     .textFieldStyle(.roundedBorder)
                     .focused($keyboardUp)
-                    .submitLabel(typing == .search ? .search : .done)
-                    .onSubmit { type(query, into: typing); self.typing = nil }
+                    .submitLabel(typing.field == nil ? .search : .done)
+                    .onSubmit { type(query, into: typing); stopTyping() }
+                    .onChange(of: screen?.focusedID) { _, _ in
+                        if typing.field != nil { stopTyping() }
+                    }
                     .padding(.horizontal, Spacing.xl).padding(.top, Spacing.m)
                     // Typed straight through to the Mac, a moment after you stop.
-                    .task(id: query) {
-                        guard typing == .field || !query.isEmpty else { return }
+                    .task(id: query) { [text = query] in
                         try? await Task.sleep(for: .milliseconds(250))
                         guard !Task.isCancelled else { return }
-                        type(query, into: typing)
+                        type(text, into: typing)
                     }
+                    .id(typing.id)
             }
 
             RemotePad(mode: pointer ? .pointer : .highlight,
-                      hint: pointer ? "Move like a trackpad · Tap to click" : "Swipe · Fast to jump · Hold for options",
-                      actions: padActions(full: full, pointer: pointer))
+                      hint: television ? "Swipe to move · Tap to select" :
+                          (pointer ? "Move like a trackpad · Tap to click" : "Swipe · Fast to jump · Hold for options"),
+                      actions: padActions(full: full, pointer: pointer, television: television))
                 .padding(.horizontal, Spacing.xl).padding(.top, Spacing.l)
                 .sensoryFeedback(.impact(weight: .heavy), trigger: screen?.bumps ?? 0)
 
             HStack {
-                RoundRemoteButton("Back", systemImage: "chevron.backward") { remote.send(.go(.back)) }
+                RoundRemoteButton("Back", systemImage: "chevron.backward") { navigate(.back) }
                 Spacer()
-                RoundRemoteButton("Home", systemImage: "house") { remote.send(.go(.home)) }
+                RoundRemoteButton("Home", systemImage: "house") { navigate(.home) }
                 Spacer()
                 RoundRemoteButton("Search", systemImage: "magnifyingglass") {
+                    guard let host = remote.controlled?.id else { return }
                     query = ""
                     sent = ""
-                    typing = .search
+                    typing = RemoteKeyboard(host: host, field: nil)
                     keyboardUp = true
                     remote.send(.go(.search("")))
                 }
                 Spacer()
-                RoundRemoteButton("Options", systemImage: "ellipsis") { remote.send(.menu) }
-                    .disabled(!full)
+                if television {
+                    RoundRemoteButton("More Info", systemImage: "info.circle") { remote.send(.menu) }
+                        .disabled(!full || !details)
+                } else {
+                    RoundRemoteButton("Options", systemImage: "ellipsis") { remote.send(.menu) }
+                        .disabled(!full)
+                }
             }
             .padding(.horizontal, Spacing.xl + Spacing.s).padding(.top, Spacing.l)
 
-            if full {
+            if television, (remote.controlled?.version ?? 0) >= 6, typing == nil {
+                HStack(spacing: Spacing.s) {
+                    RoundRemoteButton("Library", systemImage: "books.vertical") { remote.send(.focus("tab:library")) }
+                    Spacer()
+                    RoundRemoteButton("New & Hot", systemImage: "flame") { remote.send(.focus("tab:newHot")) }
+                    Spacer()
+                    RoundRemoteButton("Settings", systemImage: "gearshape") { remote.send(.focus("tab:settings")) }
+                }
+                .padding(.horizontal, Spacing.xl + Spacing.s).padding(.top, Spacing.m)
+            }
+
+            if full && !television {
                 Button { remote.send(.setPointer(!pointer)) } label: {
                     Label(pointer ? "Use the Highlight" : "Use a Pointer", systemImage: pointer ? "square.dashed" : "cursorarrow")
                         .font(.headline)
@@ -461,41 +514,62 @@ private struct BrowseRemote: View {
             }
             Spacer(minLength: Spacing.l)
         }
+        .onChange(of: remote.controlled?.id) { _, _ in stopTyping() }
+        .onChange(of: app.account.userID) { _, _ in stopTyping() }
+        .onChange(of: app.account.server) { _, _ in stopTyping() }
+    }
+
+    private func stopTyping() {
+        keyboardUp = false
+        typing = nil
+        query = ""
+        sent = nil
+    }
+
+    private func navigate(_ destination: RemoteDestination) {
+        stopTyping()
+        app.remote.send(.go(destination))
     }
 
     /// Sends what's typed, once: Search's words, or the field's whole text (a Mac on protocol 5).
-    private func type(_ text: String, into typing: Typing) {
-        guard text != sent else { return }
+    private func type(_ text: String, into keyboard: RemoteKeyboard) {
+        guard keyboard == typing, text == query,
+              let action = keyboard.action(text, sent: sent, host: app.remote.controlled?.id,
+                                           focus: app.remote.screen?.focusedID) else { return }
         sent = text
-        app.remote.send(typing == .search ? .go(.search(text)) : .text(text))
+        app.remote.send(action)
     }
 
-    private func padActions(full: Bool, pointer: Bool) -> RemotePad.Actions {
+    private func padActions(full: Bool, pointer: Bool, television: Bool) -> RemotePad.Actions {
         let remote = app.remote
         // A Mac that types what the phone sends (protocol 5), and a field highlighted there.
         let typed = (remote.controlled?.version ?? 0) >= 5
         let field = !pointer && remote.screen?.focused?.kind == .field ? remote.screen?.focused : nil
         return RemotePad.Actions(
             tap: {
-                remote.send(pointer ? .click : .select)
-                // A text field: the Mac's click puts the cursor in it, and the keyboard comes up here.
-                if typed, let field {
+                // On TV the field is already registered. Select would open a
+                // second keyboard on the television.
+                if typed, let field, let host = remote.controlled?.id, let id = remote.screen?.focusedID {
+                    if !television { remote.send(.select) }
                     query = field.value ?? ""
                     sent = query
-                    typing = .field
+                    typing = RemoteKeyboard(host: host, field: id)
                     keyboardUp = true
+                } else {
+                    stopTyping()
+                    remote.send(pointer ? .click : .select)
                 }
             },
             step: { remote.send(.move($0)) },
             jump: { d, n in remote.send(.jump(RemoteJump(d, count: n))) },
-            hold: { if full { remote.send(.menu) } },
+            hold: { if full, !television || remote.screen?.focused?.kind == .poster { remote.send(.menu) } },
             scroll: { delta, velocity in
-                guard full else { return }
+                guard full, !television else { return }
                 remote.send(.scroll(RemoteScroll(dx: delta.dx, dy: delta.dy, velocityX: velocity.map { Double($0.dx) },
                                                  velocityY: velocity.map { Double($0.dy) })))
             },
-            twoFingerTap: { if full { remote.send(.setPointer(!pointer)) } },
-            back: { remote.send(.go(.back)) },
+            twoFingerTap: { if full, !television { remote.send(.setPointer(!pointer)) } },
+            back: { navigate(.back) },
             pointer: { move, dt in remote.send(.pointer(RemotePointerMove(dx: move.dx, dy: move.dy, dt: dt))) },
             edgeHold: typed ? { remote.send(.repeatMove($0)) } : nil)
     }
@@ -507,6 +581,7 @@ private struct BrowseRemote: View {
 private struct RemoteHighlightStrip: View {
     let screen: RemoteScreen?
     let pointer: Bool
+    let television: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -555,6 +630,7 @@ private struct RemoteHighlightStrip: View {
                 .font(.headline)
                 .foregroundStyle(focused == nil && !pointer ? Palette.textSecondary : Palette.textPrimary)
                 .lineLimit(1)
+                .minimumScaleFactor(0.8)
             Text(verbatim: hint(focused))
                 .font(Typography.meta)
                 .foregroundStyle(Palette.textTertiary)
@@ -592,6 +668,12 @@ private struct RemoteHighlightStrip: View {
     private func hint(_ item: RemoteScreenItem?) -> String {
         if pointer { return String(localized: "Tap to click · Two fingers scroll") }
         guard let item else { return String(localized: "Then tap to press it") }
+        if television {
+            if item.kind == .field { return String(localized: "Tap to type here") }
+            return screen?.focusedID?.hasPrefix("resume:") == true
+                ? String(localized: "Tap to resume · Hold for details")
+                : item.kind == .poster ? String(localized: "More Info") : screen?.title ?? ""
+        }
         switch item.kind {
         case .poster: return String(localized: "Tap to open · Hold for options")
         case .toggle: return item.isOn == true ? String(localized: "On · Tap to turn off") : String(localized: "Off · Tap to turn on")
@@ -604,7 +686,19 @@ private struct RemoteHighlightStrip: View {
     @ViewBuilder private func tile(_ item: RemoteScreenItem, on: Bool) -> some View {
         let shape = RoundedRectangle(cornerRadius: on ? 8 : 6, style: .continuous)
         if item.kind == .poster {
+            // The full name sits under the strip. Only initials fit on a 52 pt tile.
             ArtworkView(url: item.image, fallbackTitle: item.label, kind: .poster, pixelWidth: 185, showsFallbackTitle: false)
+                .overlay {
+                    if item.image == nil {
+                        let initials = item.label.split(whereSeparator: \.isWhitespace).prefix(2).compactMap(\.first)
+                        Text(verbatim: String(initials).uppercased())
+                            .font(.headline.weight(.heavy))
+                            .foregroundStyle(on ? Palette.textPrimary : Palette.textSecondary)
+                            .lineLimit(1).minimumScaleFactor(0.6)
+                            .padding(.horizontal, Spacing.xs)
+                            .accessibilityHidden(true)
+                    }
+                }
                 .frame(width: on ? 60 : 52, height: on ? 90 : 78)
                 .clipShape(shape)
                 .overlay(shape.strokeBorder(on ? Palette.brand : Palette.edge, lineWidth: on ? 2.5 : 1))
@@ -663,6 +757,7 @@ private struct RoundRemoteButton: View {
                     .background(prominent ? AnyShapeStyle(Color.white) : AnyShapeStyle(Palette.elevated), in: Circle())
                     .overlay(Circle().strokeBorder(prominent ? Color.clear : Palette.edge))
                 Text(title).font(.caption2.weight(.medium)).foregroundStyle(Palette.textSecondary)
+                    .lineLimit(1).minimumScaleFactor(0.7)
             }
             .contentShape(Rectangle())
         }
@@ -740,7 +835,9 @@ private struct PlayingRemote: View {
                     Text(verbatim: s.title)
                         .font(.title2.weight(.heavy))
                         .foregroundStyle(Palette.textPrimary)
-                        .lineLimit(1)
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.82)
+                        .fixedSize(horizontal: false, vertical: true)
                     if let subtitle = s.subtitle {
                         Text(verbatim: subtitle).font(Typography.meta).foregroundStyle(Palette.textSecondary).lineLimit(1)
                     }
@@ -751,6 +848,7 @@ private struct PlayingRemote: View {
                     Button { app.remote.send(.acceptSkip) } label: {
                         Label { Text(ui: skip) } icon: { Image(systemName: "forward.end.fill") }
                             .font(.subheadline.weight(.bold))
+                            .lineLimit(1).minimumScaleFactor(0.75)
                             .foregroundStyle(.black)
                             .padding(.horizontal, Spacing.m).frame(height: 36)
                             .background(Color.white, in: Capsule())
@@ -767,7 +865,7 @@ private struct PlayingRemote: View {
             RemotePad(mode: .playing, hint: "Swipe to scrub · Circle the edge for fine steps\nTap to pause · Hold for Audio & Subtitles",
                       actions: RemotePad.Actions(
                         tap: { app.remote.send(.setPaused(!s.paused)) },
-                        hold: { if !(s.audioTracks.isEmpty && s.subtitleTracks.isEmpty && (s.chapters ?? []).isEmpty) { showsTracks = true } },
+                        hold: { if s.hasRemoteControls { showsTracks = true } },
                         scrub: { fraction, ended in scrub(by: fraction, ended: ended) },
                         ring: { radians, ended in fine(by: radians, ended: ended) }))
                 .overlay {
@@ -793,8 +891,8 @@ private struct PlayingRemote: View {
                     app.remote.skip(by: Double(fwdSecs))
                 }
                 Spacer()
-                RoundRemoteButton("Tracks", systemImage: "captions.bubble") { showsTracks = true }
-                    .disabled(s.audioTracks.isEmpty && s.subtitleTracks.isEmpty && (s.chapters ?? []).isEmpty)
+                RoundRemoteButton(s.tools == nil ? "Tracks" : "Player", systemImage: s.tools == nil ? "captions.bubble" : "slider.horizontal.3") { showsTracks = true }
+                    .disabled(!s.hasRemoteControls)
             }
             .padding(.horizontal, Spacing.xl + Spacing.s).padding(.top, Spacing.l)
 
@@ -937,6 +1035,7 @@ private struct PlayingRemote: View {
 /// the pointer on or off. In pointer mode one finger moves the pointer. While
 /// playing, a swipe across scrubs and circling round the edge fine-scrubs.
 struct RemotePad: View {
+    @Environment(\.remotePadHeight) private var availableHeight
     enum Mode { case highlight, pointer, playing }
 
     struct Actions {
@@ -978,6 +1077,15 @@ struct RemotePad: View {
                     .strokeBorder(Palette.brand.opacity(0.45), style: StrokeStyle(lineWidth: 1.5, dash: [5, 5]))
                     .padding(10)
             }
+            if mode == .highlight, finger == nil {
+                Text("Select")
+                    .font(.headline)
+                    .foregroundStyle(Palette.textPrimary)
+                    .padding(.horizontal, Spacing.l)
+                    .frame(minHeight: 44)
+                    .background(Palette.wash, in: Capsule())
+                    .allowsHitTesting(false)
+            }
             if mode == .pointer {
                 Label("Pointer", systemImage: "cursorarrow")
                     .font(.caption2.weight(.bold))
@@ -1016,7 +1124,7 @@ struct RemotePad: View {
                              })
             #endif
         }
-        .frame(minHeight: 200, maxHeight: 340)
+        .frame(height: availableHeight)
         .sensoryFeedback(.impact(weight: .medium), trigger: taps)
         .sensoryFeedback(.selection, trigger: steps)
         .sensoryFeedback(.impact(weight: .heavy), trigger: holds)
@@ -1144,7 +1252,7 @@ final class RemotePadTouchView: UIView {
         case .pointer:
             pendingPointer.dx += p.x - previous.x
             pendingPointer.dy += p.y - previous.y
-            if now - lastPointerSent > 1.0 / 20 { flushPointer(now) }
+            if now - lastPointerSent >= Self.scrollRate { flushPointer(now) }
         case .playing:
             if let a = ringAngle {
                 // Round the edge: how far the finger has turned about the pad's centre.
@@ -1154,7 +1262,9 @@ final class RemotePadTouchView: UIView {
                 ringTurned += d
                 ringAngle = b
                 if moved { actions.ring(ringTurned, false) }
-            } else if abs(travel.width) > 8 {
+            } else if scrubbing || abs(travel.width) > 8 {
+                moved = true
+                holdTimer?.invalidate()
                 scrubbing = true
                 actions.scrub(travel.width / max(bounds.width, 1), false)
             }
@@ -1214,6 +1324,7 @@ final class RemotePadTouchView: UIView {
             if scrubbing { actions.scrub(travel.width / max(bounds.width, 1), true); return }
             if !moved, !cancelled, now - start.time < 0.4, inside(start.point) { actions.tap(); feedback(.tap) }
         case .highlight:
+            guard !cancelled else { return }
             if start.point.x < Self.edgeBand, travel.width > 70, abs(travel.width) > abs(travel.height) * 1.5 {
                 actions.back(); feedback(.step); return
             }
@@ -1224,7 +1335,7 @@ final class RemotePadTouchView: UIView {
             // A flick: a few more steps, by how fast it was going.
             guard !cancelled, let first = trail.first, now - first.time > 0.01 else { return }
             let v = CGVector(dx: (end.x - first.point.x) / (now - first.time), dy: (end.y - first.point.y) / (now - first.time))
-            let horizontal = abs(v.dx) >= abs(v.dy)
+            let horizontal = axis ?? (abs(v.dx) >= abs(v.dy))
             let speed = horizontal ? abs(v.dx) : abs(v.dy)
             guard speed > 800 else { return }
             let d: RemoteDirection = horizontal ? (v.dx > 0 ? .right : .left) : (v.dy > 0 ? .down : .up)
@@ -1284,6 +1395,12 @@ final class RemotePadTouchView: UIView {
     private func beginTwoFingers(_ touches: Set<UITouch>) {
         holdTimer?.invalidate(); stopEdgeRepeat()
         guard !twoFingers else { return }
+        // A second finger can interrupt a live scrub. Finish it before
+        // switching modes so the player doesn't stay paused on the preview.
+        if mode == .playing, let start, let last {
+            if scrubbing { actions.scrub((last.point.x - start.point.x) / max(bounds.width, 1), true) }
+            else if ringAngle != nil, moved { actions.ring(ringTurned, true) }
+        }
         twoFingers = true
         let c = centroid(touches), now = touches.first?.timestamp ?? 0
         twoStart = (c, start?.time ?? now); twoLast = c; twoTrail = [(c, now)]; twoMoved = false
@@ -1293,6 +1410,7 @@ final class RemotePadTouchView: UIView {
 
     private func moveTwoFingers(_ touches: Set<UITouch>) {
         guard let twoStart, let twoLast else { return }
+        guard touches.filter({ $0.phase != .ended && $0.phase != .cancelled }).count >= 2 else { return }
         let c = centroid(touches), now = touches.first?.timestamp ?? 0
         if hypot(c.x - twoStart.point.x, c.y - twoStart.point.y) > 10 { twoMoved = true }
         // Natural scrolling: fingers up shows what's further down.
@@ -1320,7 +1438,8 @@ final class RemotePadTouchView: UIView {
             return
         }
         var v = CGVector.zero
-        if let first = twoTrail.first, let lastPoint = twoTrail.last, lastPoint.time - first.time > 0.01 {
+        if let first = twoTrail.first, let lastPoint = twoTrail.last, now - lastPoint.time < 0.1,
+           lastPoint.time - first.time > 0.01 {
             let dt = lastPoint.time - first.time
             v = CGVector(dx: -(lastPoint.point.x - first.point.x) / dt * Self.scrollScale,
                          dy: -(lastPoint.point.y - first.point.y) / dt * Self.scrollScale)
@@ -1353,6 +1472,16 @@ final class RemotePadTouchView: UIView {
 
 /// Audio & Subtitles (question 3): both lists in one sheet. A pick is ticked
 /// at once, with a ring until the Mac confirms; the sheet stays open.
+private extension EnvironmentValues {
+    @Entry var remotePadHeight: CGFloat = 300
+}
+
+private extension RemoteNowPlaying {
+    var hasRemoteControls: Bool {
+        tools != nil || !audioTracks.isEmpty || !subtitleTracks.isEmpty || !(chapters ?? []).isEmpty
+    }
+}
+
 private struct RemoteTracksSheet: View {
     let state: RemoteNowPlaying
     @Environment(AppModel.self) private var app
@@ -1363,6 +1492,9 @@ private struct RemoteTracksSheet: View {
         let awaiting = app.remote.awaiting
         NavigationStack {
             List {
+                if let tools = s.tools {
+                    RemotePlayerToolSections(tools: tools)
+                }
                 if !s.audioTracks.isEmpty {
                     Section("Audio") {
                         ForEach(s.audioTracks) { t in
@@ -1391,10 +1523,10 @@ private struct RemoteTracksSheet: View {
             }
             .scrollContentBackground(.hidden)
             .background(Palette.surface)
-            .navigationTitle("Audio & Subtitles")
+            .navigationTitle(s.tools == nil ? Text("Audio & Subtitles") : Text("Player"))
             .navigationBarTitleDisplayMode(.inline)
         }
-        .presentationDetents([.medium, .large])
+        .presentationDetents(s.tools == nil ? [.medium, .large] : [.large])
         .presentationBackground(Palette.surface)
         .preferredColorScheme(.dark)
     }

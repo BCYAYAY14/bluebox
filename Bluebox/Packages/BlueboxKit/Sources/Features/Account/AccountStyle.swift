@@ -345,6 +345,7 @@ struct RevealButton: View {
 
 /// The system paste button (no "Allow Paste?" prompt), small, as a field's trailing control.
 struct FieldPasteButton: View {
+    var trim = true
     let set: @MainActor (String) -> Void
 
     var body: some View {
@@ -353,7 +354,8 @@ struct FieldPasteButton: View {
         EmptyView()
         #else
         PasteButton(payloadType: String.self) { strings in
-            let text = strings.first?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let raw = strings.first ?? ""
+            let text = trim ? raw.trimmingCharacters(in: .whitespacesAndNewlines) : raw
             Task { @MainActor in set(text) }
         }
         .labelStyle(.iconOnly)

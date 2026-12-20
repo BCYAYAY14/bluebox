@@ -248,15 +248,17 @@ public struct SupabaseProjectReport: Equatable, Sendable {
     public var confirmEmailRequired: Bool
     /// Set up before account settings: the library syncs, keys and settings don't.
     public var settingsTableMissing: Bool
+    /// Set up before custom lists: progress and My List sync, custom lists don't.
+    public var listsTableMissing: Bool
     /// Set up before private Realtime channels: remote control and instant sync
     /// can't join until the realtime.messages policies are added.
     public var realtimePrivateMissing: Bool
 
     public init(emailEnabled: Bool = true, signupsDisabled: Bool = false, confirmEmailRequired: Bool = false,
-                settingsTableMissing: Bool = false, realtimePrivateMissing: Bool = false) {
+                settingsTableMissing: Bool = false, listsTableMissing: Bool = false, realtimePrivateMissing: Bool = false) {
         self.emailEnabled = emailEnabled; self.signupsDisabled = signupsDisabled
         self.confirmEmailRequired = confirmEmailRequired; self.settingsTableMissing = settingsTableMissing
-        self.realtimePrivateMissing = realtimePrivateMissing
+        self.listsTableMissing = listsTableMissing; self.realtimePrivateMissing = realtimePrivateMissing
     }
 
     /// Things the user should fix in the dashboard, or empty.
@@ -271,6 +273,9 @@ public struct SupabaseProjectReport: Equatable, Sendable {
         if settingsTableMissing {
             w.append("API keys, add-ons and settings don't sync yet: this server is missing a newer table. Set it up again with an access token (it adds only what's missing), or copy 20261029000000_account_settings.sql below and run it in the SQL Editor.")
         }
+        if listsTableMissing {
+            w.append("Custom lists don't sync yet: this server is missing a newer table. Set it up again with an access token (it adds only what's missing), or copy 20261029100000_lists.sql below and run it in the SQL Editor.")
+        }
         if realtimePrivateMissing {
             w.append("Remote control and instant sync are off: this server doesn't have Bluebox's private-channel rules yet. Set it up again with an access token, or copy 20261030000000_realtime_private.sql below and run it in the SQL Editor. Then turn off Realtime › Settings › Allow public access.")
         }
@@ -282,6 +287,9 @@ public struct SupabaseProjectReport: Equatable, Sendable {
         var s: [SupabaseSetupScript] = []
         if settingsTableMissing {
             s.append(.init(fileName: "20261029000000_account_settings.sql", sql: SupabaseSetupFiles.accountSettingsMigrationSQL))
+        }
+        if listsTableMissing {
+            s.append(.init(fileName: "20261029100000_lists.sql", sql: SupabaseSetupFiles.listsMigrationSQL))
         }
         if realtimePrivateMissing {
             s.append(.init(fileName: "20261030000000_realtime_private.sql", sql: SupabaseSetupFiles.realtimePrivateMigrationSQL))
@@ -316,6 +324,7 @@ public enum SupabaseProjectProbe {
         if try await tableMissing("watch_progress", config, http) { throw SupabaseSetupError.tablesMissing }
         if try await tableMissing("profiles", config, http) { throw SupabaseSetupError.tablesOutdated }
         report.settingsTableMissing = try await tableMissing("account_settings", config, http)
+        report.listsTableMissing = try await tableMissing("lists", config, http)
         report.realtimePrivateMissing = try await functionMissing("bluebox_realtime_private", config, http)
         return report
     }

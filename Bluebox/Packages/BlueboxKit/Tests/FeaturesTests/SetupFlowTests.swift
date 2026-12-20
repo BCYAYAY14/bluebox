@@ -16,6 +16,16 @@ private func defaults() -> UserDefaults {
 private let me = Profile(id: Profile.defaultID, name: "Me", updatedAt: .now)
 
 @Suite struct SetupFlowTests {
+    @MainActor @Test func dismissedSetupStaysHiddenAfterRelaunch() throws {
+        let name = "setup-dismissal-\(UUID().uuidString)"
+        let first = try #require(UserDefaults(suiteName: name))
+        defer { first.removePersistentDomain(forName: name) }
+        first.set(true, forKey: SetupFlow.cardClosedKey)
+        let next = try #require(UserDefaults(suiteName: name))
+        #expect(!SetupFlow.isFreshInstall(defaults: next, profiles: 1, hasLibrary: false))
+        #expect(!SetupChecklistCard.isShown(closed: next.bool(forKey: SetupFlow.cardClosedKey)))
+    }
+
     @Test func aFreshInstallSeesTheWelcomeFlow() {
         #expect(SetupFlow.isFreshInstall(defaults: defaults(), profiles: 1, hasLibrary: false))
     }

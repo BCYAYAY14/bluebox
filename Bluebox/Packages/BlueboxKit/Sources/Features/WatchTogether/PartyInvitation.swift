@@ -34,6 +34,8 @@ public final class PartyInvitation {
 
     @ObservationIgnored weak var app: AppModel?
     @ObservationIgnored private var access: PartyAccess?
+    @ObservationIgnored private var stopped = false
+    @ObservationIgnored private var startTask: Task<Void, Never>?
     /// The title whose art and copy were last looked up.
     @ObservationIgnored var lookedUp: String?
 
@@ -43,21 +45,32 @@ public final class PartyInvitation {
 
     /// Signs in and starts looking at the room.
     func start() async {
-        guard let app, peek == nil else { return }
-        problem = nil
-        do {
-            let access = try await app.partyAccess(for: invite)
-            self.access = access
-            let p = TogetherPeek(id: app.prefs.deviceID,
-                                 transport: TogetherRealtimeRoom(config: access.config, code: invite.code, token: access.token))
-            peek = p
-            await p.start()
-        } catch {
-            problem = UserFacingError.message(for: error)
+        guard let app, peek == nil, !stopped else { return }
+        if let existing = startTask { await existing.value; return }
+        let task = Task { [weak self] in
+            guard let self else { return }
+            self.problem = nil
+            do {
+                let access = try await app.partyAccess(for: self.invite)
+                self.access = access
+                guard !self.stopped else { return }
+                let transport = TogetherRealtimeRoom(config: access.config, code: self.invite.code,
+                                                     maxFailures: 2, token: access.token)
+                let p = TogetherPeek(id: app.prefs.deviceID, transport: transport)
+                self.peek = p
+                await p.start()
+            } catch {
+                guard !self.stopped else { return }
+                self.problem = UserFacingError.message(for: error)
+            }
         }
+        startTask = task
+        await task.value
+        if startTask == task { startTask = nil }
     }
 
     func stop() async {
+        stopped = true
         let p = peek
         peek = nil
         await p?.stop()
@@ -66,6 +79,7 @@ public final class PartyInvitation {
     /// Try Again: a fresh sign-in and a fresh look.
     func retry() async {
         await stop()
+        stopped = false
         access = nil; lookedUp = nil; copy = nil
         await start()
     }
@@ -87,6 +101,8 @@ public final class PartyInvitation {
     /// Joins, reusing this sign-in; the room takes over from the look.
     func join(as name: String?, color: Int?) async {
         guard let app else { return }
+        stopped = true
+        if access == nil, let pending = startTask { await pending.value }
         let access = access
         await stop()
         await app.joinParty(invite, as: name, color: color, access: access)

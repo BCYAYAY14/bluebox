@@ -1006,6 +1006,7 @@ public final class DownloadManager: NSObject, @unchecked Sendable {
     func expectResumeData(_ id: String) { lock.withLock { _ = awaitingResumeData.insert(id) } }
 
     private func fail(_ id: String, _ message: String, forSpace: Bool = false) {
+        DiagnosticTrail.shared.record(.downloads, .download, forSpace ? .storage : .failed)
         let wasRunning = lock.withLock { () -> Bool in
             let running = externalRunning.contains(id) || tasks[id] != nil || starting.contains(id)
             // A late failure doesn't turn a download you paused into a failed one.
@@ -1333,7 +1334,12 @@ public final class DownloadManager: NSObject, @unchecked Sendable {
                 files.append(.init(fileName: name, languageCode: s.languageCode, label: s.label, format: s.format))
             } catch { continue }
         }
-        lock.withLock { records[id]?.subtitleFiles = files }
+        // A search may have saved another language while the source's own
+        // subtitles were in flight. Only replace the files we just wrote.
+        lock.withLock {
+            records[id]?.subtitleFiles.removeAll { old in files.contains { $0.fileName == old.fileName } }
+            records[id]?.subtitleFiles.append(contentsOf: files)
+        }
         save()
     }
 

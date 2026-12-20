@@ -47,14 +47,14 @@ struct AccountSignInView: View {
                           onSubmit: { if creating { confirmFocused = true } else { submit() } },
                           isFocused: $passwordFocused) {
                 RevealButton(revealed: $reveal)
-                FieldPasteButton { password = $0 }
+                FieldPasteButton(trim: false) { password = $0 }
             }
             .accessibilityIdentifier("passwordField")
 
             if creating {
                 FloatingField(label: "Confirm password", text: $confirm, secure: !reveal, error: confirmError,
                               contentType: .password, submitLabel: .go, onSubmit: submit, isFocused: $confirmFocused) {
-                    FieldPasteButton { confirm = $0 }
+                    FieldPasteButton(trim: false) { confirm = $0 }
                 }
                 .accessibilityIdentifier("confirmPasswordField")
             }

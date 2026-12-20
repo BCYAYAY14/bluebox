@@ -66,6 +66,8 @@ public enum PreferenceKey {
     /// IDs come from this device's paths.
     public static let matchOverrides = "bluebox.matchOverrides"
     public static let addons = "bluebox.addons"
+    /// `[PinnedExternalList]` (Features): MDBList and Trakt custom lists pinned to Home.
+    public static let externalLists = "bluebox.externalLists"
     public static let pausedTorrentDownloads = "bluebox.pausedTorrentDownloads"
     /// `DownloadSettings` (Downloads): concurrency, Wi‑Fi only, delete after watching…
     public static let downloadSettings = "bluebox.downloadSettings"
@@ -122,6 +124,10 @@ public enum PreferenceKey {
     // MARK: Settings › Picture
     /// `PictureDefaults` JSON: brightness, contrast and saturation applied when a video starts.
     public static let pictureDefaults = "bluebox.picture.defaults"
+
+    // MARK: Settings › Appearance
+    /// String (`PosterBadgeMode`): "off", "native" or "rpdb".
+    public static let posterBadgeMode = "bluebox.appearance.posterBadgeMode"
 
     // MARK: Settings › Advanced
     /// Bool: play the launch ident when the app opens.

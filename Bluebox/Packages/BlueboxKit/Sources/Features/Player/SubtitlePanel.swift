@@ -272,8 +272,14 @@ struct SubtitleTimingPage: View {
                 #if !os(tvOS)
                 if showsAudioSync && (session.canRetimeSubtitleLines || !session.subtitleCues.isEmpty) { syncToAudio }
                 #endif
-                // Only Bluebox's own lines can be shown here (VLC draws the video's in the picture).
+                #if os(tvOS)
+                if session.canRetimeSubtitleLines {
+                    TVLineMatch(session: session)
+                        .id(session.subtitleSelection)
+                }
+                #else
                 if session.canRetimeSubtitleLines { nowShowing }
+                #endif
                 ValueDial(title: "Subtitle delay", value: session.subtitleOffset.seconds, range: Self.delayRange(session.subtitleOffset.seconds),
                           defaultValue: 0, fine: 0.1, coarse: 1, format: Self.delayText, meaning: Self.meaning, keys: ("{", "}"), coarseKeys: ("⌥{", "⌥}"),
                           stepLabel: { String(format: $0 > 0 ? "+%g s" : "−%g s", abs($0)) },
@@ -281,7 +287,9 @@ struct SubtitleTimingPage: View {
                     session.nudgeSubtitles(by: new - session.subtitleOffset.seconds)
                 }
                 if session.canRetimeSubtitleLines {
+                    #if !os(tvOS)
                     matchLine
+                    #endif
                     drift
                 } else {
                     Text("Match a Line and drift fixes need the lines themselves, so they work with subtitle files.")
@@ -455,6 +463,106 @@ private struct NearbyLinePicker: View {
         if next != cues { cues = next }
     }
 }
+
+/// Include both sides of the playhead: captions may be early or late.
+enum TVLineChoices {
+    static func nearest(_ cues: [SubtitleCue], position: TimeInterval, offset: SubtitleOffset) -> [SubtitleCue] {
+        let split = cues.firstIndex { offset.playerTime(forCueTime: $0.start) > position } ?? cues.count
+        let start = max(0, min(split - 3, cues.count - 5))
+        return Array(cues.dropFirst(start).prefix(5))
+    }
+}
+
+#if os(tvOS)
+private struct TVLineMatch: View {
+    let session: PlayerSession
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var cues: [SubtitleCue] = []
+    @State private var previous: SubtitleOffset?
+    @State private var matched: SubtitleOffset?
+    @FocusState private var focused: Int?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Spacing.s) {
+            HStack {
+                Text("Match a Line").font(.headline)
+                Spacer(minLength: 0)
+                Text(verbatim: session.subtitleOffset.label).monospacedDigit().font(.callout.bold())
+                    .foregroundStyle(Palette.brandBright)
+                    .accessibilityLabel("Subtitle delay")
+                    .accessibilityValue(session.subtitleOffset.label)
+            }
+            Text("Select the line as you hear it.").font(.footnote).foregroundStyle(Palette.textSecondary)
+            if cues.isEmpty {
+                Text("No lines near this point.").font(.footnote)
+            }
+            ForEach(cues.indices, id: \.self) { index in
+                line(cues[index], index: index)
+            }
+            HStack(spacing: Spacing.l) {
+                Button("Refresh Lines") { refresh() }
+                    .buttonStyle(SecondaryButtonStyle(fullWidth: true))
+                Button("Undo") {
+                    guard let previous, matched == session.subtitleOffset else { return }
+                    session.applySubtitleOffset(previous)
+                    self.previous = nil
+                    matched = nil
+                }
+                .buttonStyle(SecondaryButtonStyle(fullWidth: true))
+                .disabled(previous == nil || matched != session.subtitleOffset)
+            }
+            .font(.footnote.weight(.semibold))
+        }
+        .onAppear {
+            refresh()
+            // Start near the last heard line, then never chase the clock.
+            focused = cues.lastIndex {
+                session.subtitleOffset.playerTime(forCueTime: $0.start) <= session.position
+            } ?? cues.indices.first
+        }
+        .onChange(of: session.item?.key) { _, _ in
+            previous = nil
+            matched = nil
+            refresh()
+        }
+        .onChange(of: session.subtitleOffset) { _, value in
+            if matched != value { previous = nil; matched = nil }
+        }
+    }
+
+    private func line(_ cue: SubtitleCue, index: Int) -> some View {
+        let active = focused == index
+        return Button {
+            previous = session.subtitleOffset
+            var next = session.subtitleOffset
+            next.align(cueStart: cue.start, to: session.position)
+            session.applySubtitleOffset(next)
+            matched = next
+        } label: {
+            HStack(spacing: Spacing.m) {
+                Text(Formatters.duration(cue.start)).font(.caption).monospacedDigit()
+                Text(verbatim: cue.text).font(.callout).lineLimit(2)
+                Spacer(minLength: 0)
+            }
+            .padding(Spacing.s)
+            .frame(minHeight: PanelMetrics.control)
+            .foregroundStyle(active ? Color.black : .white)
+            .background(.white.opacity(active ? 1 : 0.09), in: RoundedRectangle(cornerRadius: 12))
+        }
+        .buttonStyle(.plain)
+        .focusEffectDisabled()
+        .focused($focused, equals: index)
+        .animation(Motion.focus(reduceMotion), value: active)
+        .accessibilityIdentifier("tvPlayer.line.\(index)")
+    }
+
+    // Hold this list steady while the picture plays. Refresh is explicit
+    // so the remote can never select a newly arriving line by accident.
+    private func refresh() {
+        cues = TVLineChoices.nearest(session.nearbyCues, position: session.position, offset: session.subtitleOffset)
+    }
+}
+#endif
 
 enum SubtitleSyncFrameRates {
     static let all: [(String, Double)] = [("23.976", 24000.0 / 1001), ("24", 24), ("25", 25), ("29.97", 30000.0 / 1001), ("30", 30)]

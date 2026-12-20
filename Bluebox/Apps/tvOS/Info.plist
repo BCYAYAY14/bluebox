@@ -53,9 +53,10 @@
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_bluebox-keys._tcp</string>
+		<string>_bluebox-pad._tcp</string>
 	</array>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Bluebox connects to media servers on your local network that you add in Settings, and sends your keys between your iPhone and Apple TV.</string>
+	<string>Bluebox connects to your media servers and lets your iPhone send keys and remote commands to Apple TV on your local network.</string>
 	<key>SupabasePublishableKey</key>
 	<string>$(SUPABASE_PUBLISHABLE_KEY)</string>
 	<key>SupabaseURL</key>

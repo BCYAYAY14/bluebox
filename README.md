@@ -86,7 +86,10 @@ On the TV there are no files to open, so folders and .torrent files stay on the 
 - **Plays what you bring:** Stremio add-ons, torrents (streamed while they download), debrid services (Real-Debrid, AllDebrid, Debrid-Link and more), Jellyfin, Emby and Plex with progress synced both ways, WebDAV folders, direct links and your own files.
 - **A proper player:** subtitles in your style (and searched online), audio and subtitle tracks, chapters, skip intro and credits, an equaliser, picture in picture, AirPlay, speed control, and detailed stats for nerds with Copy Diagnostics for bug reports. Or open videos in VLC, IINA, mpv, Infuse and others.
 - **Watch Party:** watch in step with friends, with a lobby, chat and reactions. Each person plays their own copy, and friends join with a link or a code.
-- **Your iPhone as a remote** for the whole Mac app: browse with a touch pad or a pointer, open a title, play, skip and pick tracks. On Apple TV it starts things and drives the player.
+- **Your iPhone as a remote** lets you browse on Mac or Apple TV, open titles, skip and pick tracks. On Apple TV you can also type into supported fields, preview subtitles and compare releases. Update both devices for the new controls.
+- **Live TV and sports** from compatible add-ons, with feed switching and a shortcut back to live playback.
+- **Optional Nuvio plugins** stay disabled until you enable them on each device. Only use repositories you trust. Plugins run third-party JavaScript that can contact websites with title identifiers.
+- **Troubleshooting** is under Settings → Advanced → App Log. On iPhone, iPad or Mac, choose Export Logs to share recent events, timings and error codes with a bug report.
 - **Downloads** for watching offline, with Smart Downloads that keep the next episodes ready and clear the watched ones.
 - **Profiles,** each with its own lists, progress and statistics, and Kids profiles with maturity limits and a PIN.
 - **Optional sync** of lists, progress and settings between your devices, through your own free Supabase project, plus Trakt.

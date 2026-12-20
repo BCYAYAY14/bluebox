@@ -23,6 +23,7 @@ struct TMDBListItem: Decodable {
     var voteCount: Int? = nil
     let posterPath: String?
     let backdropPath: String?
+    var originalLanguage: String? = nil
 }
 
 struct TMDBGenreList: Decodable { let genres: [TMDBGenre] }
@@ -90,6 +91,7 @@ struct TMDBCollectionRef: Decodable {
     let name: String?
     let posterPath: String?
     let backdropPath: String?
+    var originalLanguage: String? = nil
 }
 
 struct TMDBCollection: Decodable {
@@ -181,7 +183,7 @@ enum TMDBMapping {
             kind: kind, name: name, overview: item.overview ?? "",
             releaseDate: date(item.releaseDate ?? item.firstAirDate), genreIDs: item.genreIds ?? [],
             voteAverage: item.voteAverage, voteCount: item.voteCount, poster: art(.poster, item.posterPath),
-            backdrop: art(.backdrop, item.backdropPath)
+            backdrop: art(.backdrop, item.backdropPath), originalLanguage: item.originalLanguage
         )
     }
 

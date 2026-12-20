@@ -89,6 +89,16 @@ extension TMDBService: MetadataExtras {
                               backdrop: TMDBMapping.art(.backdrop, c.backdropPath),
                               parts: (c.parts ?? []).compactMap { TMDBMapping.title($0, fallbackKind: .movie) })
     }
+
+    public func recommendations(for key: MediaKey, page: Int = 1) async throws -> Page<Title> {
+        guard let id = key.tmdbID else { throw MetadataError.notFound }
+        let (path, kind): (String, TitleKind) = key.isMovie
+            ? ("movie/\(id)/recommendations", .movie)
+            : ("tv/\(id)/recommendations", .series)
+        let p = try await get(TMDBPage<TMDBListItem>.self, path, query: ["page": "\(page)"])
+        return Page(items: p.results.compactMap { TMDBMapping.title($0, fallbackKind: kind) },
+                    page: p.page, totalPages: min(p.totalPages ?? p.page, 500))
+    }
 }
 
 // MARK: Wire formats

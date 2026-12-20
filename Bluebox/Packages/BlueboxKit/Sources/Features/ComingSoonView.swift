@@ -16,6 +16,13 @@ public struct ComingSoonView: View {
     @State private var loadError: Error?
     /// Show only titles on My List, followed or reminded.
     @State private var yoursOnly = false
+    /// Switch between the vertical feed and the release calendar.
+    @State private var displayMode: DisplayMode = .feed
+
+    private enum DisplayMode: String, CaseIterable {
+        case feed = "Feed"
+        case calendar = "Calendar"
+    }
 
     /// - Parameter embedded: true inside another scroll view (New & Hot), so
     ///   this draws only its rows.
@@ -54,16 +61,17 @@ public struct ComingSoonView: View {
                                   still: item.episode.still ?? item.series.backdrop, isNew: true, inset: inset)
                 }
             }
-            HStack {
-                header("Coming Soon")
-                Spacer()
-                // One toggle, not a second row of chips. Without TMDB there are
-                // no general releases, so everything listed is yours anyway.
-                if hasGeneralReleases {
-                    CategoryChip("Yours", selected: yoursOnly) { withAnimation(Motion.snappy(reduceMotion)) { yoursOnly.toggle() } }
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .center, spacing: Spacing.chipGap) {
+                    header("Coming Soon")
+                    Spacer(minLength: Spacing.s)
+                    filterChips
                         .padding(.trailing, inset)
-                        .accessibilityHint(yoursOnly ? "Shows everything coming soon" : "Shows only your shows and reminders")
-                        .accessibilityIdentifier("comingSoon.yours")
+                }
+                VStack(alignment: .leading, spacing: Spacing.s) {
+                    header("Coming Soon")
+                    filterChips
+                        .padding(.horizontal, inset)
                 }
             }
             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
@@ -81,6 +89,9 @@ public struct ComingSoonView: View {
                     .frame(maxWidth: .infinity)
             } else if shown.isEmpty {
                 emptyState
+            } else if displayMode == .calendar {
+                ReleaseCalendarView(items: shown, inset: inset)
+                    .transition(.opacity)
             } else {
                 ForEach(shown) { item in
                     ComingSoonRow(title: item.title, date: item.date, line: line(for: item),
@@ -90,6 +101,30 @@ public struct ComingSoonView: View {
         }
         // The skeleton fades into the rows instead of cutting to them.
         .animation(Motion.standard(reduceMotion), value: phase == .loading)
+        .animation(Motion.standard(reduceMotion), value: displayMode)
+    }
+
+    private var filterChips: some View {
+        HStack(spacing: Spacing.chipGap) {
+            CategoryChip("Feed", selected: displayMode == .feed) {
+                withAnimation(Motion.snappy(reduceMotion)) { displayMode = .feed }
+            }
+            .accessibilityIdentifier("comingSoon.feed")
+
+            CategoryChip("Calendar", selected: displayMode == .calendar) {
+                withAnimation(Motion.snappy(reduceMotion)) { displayMode = .calendar }
+            }
+            .accessibilityIdentifier("comingSoon.calendar")
+
+            // Without TMDB there are no general releases, so everything listed is yours anyway.
+            if hasGeneralReleases {
+                CategoryChip("Yours", selected: yoursOnly) {
+                    withAnimation(Motion.snappy(reduceMotion)) { yoursOnly.toggle() }
+                }
+                .accessibilityHint(yoursOnly ? "Shows everything coming soon" : "Shows only your shows and reminders")
+                .accessibilityIdentifier("comingSoon.yours")
+            }
+        }
     }
 
     /// Upcoming films in general come from TMDB; Cinemeta only knows the
@@ -118,7 +153,7 @@ public struct ComingSoonView: View {
     }
 
     private func header(_ text: String) -> some View {
-        Text(text).font(Typography.rowTitle).foregroundStyle(Palette.textPrimary)
+        Text(ui: text).font(Typography.rowTitle).foregroundStyle(Palette.textPrimary)
             .padding(.horizontal, inset)
             .accessibilityAddTraits(.isHeader)
     }

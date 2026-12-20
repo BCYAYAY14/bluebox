@@ -12,8 +12,10 @@ public struct NowPlayingItem: Hashable, Sendable {
     /// "S1·E3 · Episode name", or the year for movies.
     public let subtitle: String?
     public let artworkURL: URL?
-    public init(key: MediaKey, title: String, subtitle: String? = nil, artworkURL: URL? = nil) {
-        self.key = key; self.title = title; self.subtitle = subtitle; self.artworkURL = artworkURL
+    /// Live TV or sports stream: hides VOD scrubber and skips watch progress persistence.
+    public let isLive: Bool
+    public init(key: MediaKey, title: String, subtitle: String? = nil, artworkURL: URL? = nil, isLive: Bool = false) {
+        self.key = key; self.title = title; self.subtitle = subtitle; self.artworkURL = artworkURL; self.isLive = isLive
     }
 }
 
@@ -119,6 +121,10 @@ public final class PlayerSession {
     /// item it plays next (Up Next, Next Episode, the Episodes list).
     public private(set) var rememberedAudio: TrackChoice?
     public private(set) var rememberedSubtitle: TrackChoice?
+    /// Only changes after a viewer's pick. Restores and automatic searches
+    /// must never open the prompt for a show preference.
+    public private(set) var episodeSubtitlePick: TrackChoice?
+    public func clearEpisodeSubtitlePick() { episodeSubtitlePick = nil }
     /// What this profile chose for an item's show before (`ShowTrackMemory`),
     /// asked as each item starts: it wins over the choices carried from the last
     /// item and over the preferred languages, so a new player keeps the show's.
@@ -135,6 +141,7 @@ public final class PlayerSession {
     @ObservationIgnored public private(set) var subtitlePicks = 0
     /// Set while the remembered choices wait for the new item's tracks.
     @ObservationIgnored private var restoreTracksPending = false
+    @ObservationIgnored private var savedSeriesSubtitles = false
     /// The play/pause state just asked for, shown until the engine agrees.
     public private(set) var optimisticPlaying: Bool?
     @ObservationIgnored private var optimisticTask: Task<Void, Never>?
@@ -258,6 +265,8 @@ public final class PlayerSession {
     /// the player closes (or another item starts) sees it and stands down,
     /// rather than loading and playing with nothing on screen.
     @ObservationIgnored private var generation = 0
+    @ObservationIgnored private var traceID = DiagnosticTrail.operation()
+    @ObservationIgnored private var stateSince = ContinuousClock.now
 
     public init(
         engine: any PlaybackEngine, progress: any ProgressRepository, policy: ProgressPolicy = .standard,
@@ -288,7 +297,16 @@ public final class PlayerSession {
         isClosing = false  // asked to play again: this start is wanted
         defer { if generation == mine { isStarting = false } }
         engine.pause()
+        let changedItem = self.item?.key != item.key
         self.item = item
+        episodeSubtitlePick = nil
+        savedSeriesSubtitles = false
+        if changedItem, showTrackChoices != nil {
+            rememberedSubtitle = nil
+            rememberedAudio = nil
+        }
+        failedPosition = nil
+        pendingStart = nil
         self.resource = resource
         onItemOpening?(item)
         events.reset()
@@ -314,6 +332,9 @@ public final class PlayerSession {
         }
 
         if let replacement = engineSwitcher?(resource, engine) { replaceEngine(with: replacement) }
+        traceID = DiagnosticTrail.operation()
+        stateSince = .now
+        DiagnosticTrail.shared.record(.playback, .open, .started, operation: traceID)
         events.record("Engine", detail: engine.diagnostics().engine, position: 0, at: now())
 
         let saved = resume && explicitStart == nil ? (try? await progress.progress(for: item.key)) ?? nil : nil
@@ -322,6 +343,9 @@ public final class PlayerSession {
         do {
             try await engine.load(resource, startAt: startAt)
         } catch {
+            if generation == mine {
+                DiagnosticTrail.shared.record(.playback, .open, Self.diagnosis(error), operation: traceID, since: stateSince)
+            }
             // The engine published .failed while `isStarting` hid it from
             // `engineChanged`: recover here, or a fallback that fails to open
             // would end "Try the Next Release" after one go.
@@ -336,12 +360,14 @@ public final class PlayerSession {
             return
         }
         lastSavedPosition = startAt ?? 0
+        pendingStart = snapshot.position > 0 ? nil : startAt
         pushSubtitleDelay()
         engine.setVolume(volume, muted: isMuted)
         engine.setAudioDelay(audioDelay)
         if let kept = showTrackChoices?(item.key) {
             if let audio = kept.audio { rememberedAudio = audio }
             if let subtitle = kept.subtitle { rememberedSubtitle = subtitle }
+            savedSeriesSubtitles = item.key.seriesKey != nil && kept.subtitleDecision == .saved
         }
         applyPreferredSubtitle()
         restoreTracksPending = rememberedAudio != nil || rememberedSubtitle != nil
@@ -433,6 +459,7 @@ public final class PlayerSession {
         events.record("Seeked", detail: "\(PlaybackEventLog.clock(displayPosition)) → \(PlaybackEventLog.clock(target))",
                       position: target, at: now())
         seekTarget = target
+        pendingStart = nil
         subtitleClock.reset()
         if let url = currentResource?.url, let duration = snapshot.duration, duration > 0 {
             onSeekHint?(url, target / duration, true)
@@ -445,6 +472,14 @@ public final class PlayerSession {
 
     /// The position to show: where a seek is going, or where playback is.
     public var displayPosition: TimeInterval { seekTarget ?? position }
+
+    // Engines can reset their clock to zero while opening a bad file.
+    // A second release or Retry still starts where the viewer left off.
+    private var failedPosition: TimeInterval?
+    // Some engines return from load before applying the initial seek. An
+    // explicit seek back to zero must still win over that starting time.
+    private var pendingStart: TimeInterval?
+    public var releasePosition: TimeInterval { failedPosition ?? pendingStart ?? displayPosition }
 
     /// True while the user drags the timeline. Playback pauses underneath and
     /// resumes on release if it was playing.
@@ -727,6 +762,8 @@ public final class PlayerSession {
                 if let t = all.first(where: { $0.id == id }) { chosen = TrackChoice(t, index: all.firstIndex(of: t)) }
             }
             if let chosen { rememberedSubtitle = chosen }
+            episodeSubtitlePick = item?.key.seriesKey != nil ? chosen?.seriesRule : nil
+            savedSeriesSubtitles = false
             subtitlePicks += 1
             restoreTracksPending = false
             if let key = item?.key, let chosen { onTrackChosen?(key, nil, chosen) }
@@ -806,7 +843,7 @@ public final class PlayerSession {
     ///   - kept: the title's kept file being put back (`onSubtitleFileChosen`
     ///     isn't told, and it doesn't count as a pick made now).
     ///   - select: false adds it to the list only.
-    public func importSubtitle(_ url: URL, kept: Bool = false, select: Bool = true) {
+    public func importSubtitle(_ url: URL, kept: Bool = false, select: Bool = true, picked: TrackChoice? = nil) {
         let ext = url.pathExtension.lowercased()
         // The picker offers every file, so one that isn't subtitles is turned away
         // here, before it joins the track list and switches off what's showing.
@@ -827,8 +864,10 @@ public final class PlayerSession {
         guard select else { return }
         // A file picked now wins over the choice carried from the last episode.
         restoreTracksPending = false
+        savedSeriesSubtitles = false
         if !kept {
             subtitlePicks += 1
+            episodeSubtitlePick = item?.key.seriesKey != nil ? picked?.seriesRule : nil
             if let key = item?.key { onSubtitleFileChosen?(key, url) }
         }
         // A file for this video only: what's remembered for the next ones stays as it was.
@@ -1106,15 +1145,22 @@ public final class PlayerSession {
         if let audio = rememberedAudio, !s.audioTracks.isEmpty, let t = audio.best(in: s.audioTracks), t.id != s.selectedAudioID {
             engine.selectAudio(t.id)
         }
-        if let sub = rememberedSubtitle {
-            if sub.isOff {
-                if subtitleSelection != .off { selectSubtitle(.off, remember: false) }
-            } else if let t = sub.best(in: s.embeddedSubtitles + externalSubtitles) {
-                let selection: SubtitleSelection = t.isExternal ? .external(t.id) : .embedded(t.id)
-                if selection != subtitleSelection { selectSubtitle(selection, remember: false) }
-            }
-        }
+        restoreSubtitle()
         if known, s.status == .playing || s.status == .paused { restoreTracksPending = false }
+    }
+
+    private func restoreSubtitle() {
+        guard let sub = rememberedSubtitle else { return }
+        if sub.isOff {
+            if subtitleSelection != .off { selectSubtitle(.off, remember: false) }
+            return
+        }
+        let all = snapshot.embeddedSubtitles + externalSubtitles
+        // A forced-only or commentary track isn't a substitute for full dialogue.
+        let candidates = savedSeriesSubtitles ? all.filter { TrackChoice($0).seriesRule != nil } : all
+        guard let t = sub.best(in: candidates) else { return }
+        let selection: SubtitleSelection = t.isExternal ? .external(t.id) : .embedded(t.id)
+        if selection != subtitleSelection { selectSubtitle(selection, remember: false) }
     }
 
     /// The second line is an embedded track (its text comes from the engine), not a file.
@@ -1311,7 +1357,23 @@ public final class PlayerSession {
         let old = snapshot
         store(s)
         // Only on a change: calling into `events` counts as changing it, every tick.
-        if item != nil, old.status != s.status { events.statusChanged(from: old.status, to: s.status, position: s.position, at: now()) }
+        if item != nil, old.status != s.status {
+            events.statusChanged(from: old.status, to: s.status, position: s.position, at: now())
+            let step: DiagnosticTrail.Step? = switch s.status {
+            case .playing: .playing
+            case .paused: .paused
+            case .buffering: .waiting
+            case .ended: .ended
+            default: nil
+            }
+            if let step {
+                DiagnosticTrail.shared.record(.playback, step, step == .waiting ? .started : .ok,
+                                              operation: traceID, since: stateSince, count: events.stalls)
+                stateSince = .now
+            } else if case .failed(let error) = s.status {
+                DiagnosticTrail.shared.record(.playback, .playing, Self.diagnosis(error), operation: traceID, since: stateSince)
+            }
+        }
         if let o = optimisticPlaying, s.status.isActive == o || s.status == .ended || s.status.isFailure
             || (!o && s.status == .paused) { setOptimistic(nil) }
         updateSubtitleText()
@@ -1319,9 +1381,15 @@ public final class PlayerSession {
         if secondPickPending, !isStarting { resolveSecondLine() }
         if rulePickPending, !isStarting { resolveRulePick() }
         if restoreTracksPending, !isStarting, s.audioTracks != old.audioTracks || s.embeddedSubtitles != old.embeddedSubtitles
-            || s.status != old.status { restoreRememberedTracks() }
+            || s.status != old.status {
+            restoreRememberedTracks()
+        } else if savedSeriesSubtitles, !isStarting, s.embeddedSubtitles != old.embeddedSubtitles {
+            // Some players report SDH only after the first ordinary track.
+            restoreSubtitle()
+        }
         guard item != nil, !isStarting else { return }
 
+        if pendingStart != nil, s.position > 0 { pendingStart = nil }
         let statusChanged = old.status != s.status
         if statusChanged, s.status == .paused || s.status == .ended {
             scheduleSave()
@@ -1339,10 +1407,12 @@ public final class PlayerSession {
         }
         if statusChanged, s.status == .playing {
             // Once playback is healthy again, allow future mid-stream recoveries.
+            failedPosition = nil
             recoveryAttempts = 0
         }
         if statusChanged, case .failed(let err) = s.status {
-            recover(from: err, resumeAt: max(0, old.position > 0 ? old.position : position))
+            let point = seekTarget ?? pendingStart ?? (old.position > 0 ? old.position : position)
+            recover(from: err, resumeAt: max(0, point))
         }
         if let a = loopStart, let b = loopEnd, s.position >= b, !looping, !isScrubbing {
             looping = true
@@ -1354,16 +1424,31 @@ public final class PlayerSession {
     /// reopens at `resumeAt` with what it finds, up to `maxRecoveries` in a
     /// row. Used for failures mid-stream (`engineChanged`) and while opening
     /// (`start`), so a fallback that fails to open goes on to the next one.
+    private static func diagnosis(_ error: Error) -> DiagnosticTrail.Result {
+        switch error {
+        case PlaybackError.decodeFailed: .decode
+        case PlaybackError.unsupportedFormat: .unsupported
+        case PlaybackError.unreachable: .unavailable
+        case PlaybackError.source(let cause): .classify(cause)
+        default: .classify(error)
+        }
+    }
+
     private func recover(from err: PlaybackError, resumeAt: TimeInterval) {
+        failedPosition = resumeAt
         guard let item, let failed = resource, let recover = onRecoverStream,
               recoveryAttempts < maxRecoveries, recoveryTask == nil else { return }
         recoveryAttempts += 1
+        let started = ContinuousClock.now
+        DiagnosticTrail.shared.record(.playback, .recover, .started, operation: traceID, count: recoveryAttempts)
         isRecovering = true
         recoveryID &+= 1
         let id = recoveryID, gen = generation
         recoveryTask = Task { [weak self] in
             let fresh = await recover(item, failed, err)
             guard let self, self.recoveryID == id else { return }
+            DiagnosticTrail.shared.record(.playback, .recover, fresh == nil ? .unavailable : .ok,
+                                          operation: self.traceID, since: started, count: self.recoveryAttempts)
             // Cleared before the reopen, so a failure while it opens can recover again.
             self.recoveryTask = nil
             if let fresh, self.generation == gen {
@@ -1407,7 +1492,7 @@ public final class PlayerSession {
     }
 
     private func writeProgress() async {
-        guard let item, !isStarting, snapshot.status != .loading, snapshot.status != .idle else { return }
+        guard let item, !item.isLive, !isStarting, snapshot.status != .loading, snapshot.status != .idle else { return }
         if case .failed = snapshot.status { return }
         let position = snapshot.position
         // Don't record "watched 0s" for something the user opened and closed.
@@ -1417,6 +1502,6 @@ public final class PlayerSession {
         do {
             try await progress.save(record)
             onProgressSaved?(snapshot.status == .playing)
-        } catch { Log.playback.error("Progress save failed: \(String(describing: error), privacy: .public)") }
+        } catch { DiagnosticTrail.shared.record(.playback, .save, .storage, operation: traceID) }
     }
 }

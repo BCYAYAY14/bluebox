@@ -14,6 +14,15 @@ public struct TrackChoice: Equatable, Sendable, Codable {
 
     public static let off = TrackChoice(isOff: true)
 
+    /// File positions and specialty tracks don't carry across episodes.
+    public var seriesRule: TrackChoice? {
+        guard !isOff, let languageCode, (2...3).contains(languageCode.count),
+              languageCode.allSatisfy({ $0.isASCII && $0.isLetter }),
+              !["und", "mul", "zxx"].contains(languageCode),
+              details.isSubset(of: ["SDH"]) else { return nil }
+        return TrackChoice(languageCode: languageCode, details: details)
+    }
+
     public init(languageCode: String? = nil, isOff: Bool = false, details: Set<String> = [], index: Int? = nil) {
         self.languageCode = languageCode.map(Self.normalized); self.isOff = isOff; self.details = details; self.index = index
     }

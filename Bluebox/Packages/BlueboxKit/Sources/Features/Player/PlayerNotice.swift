@@ -19,6 +19,12 @@ struct PlayerNotice: Equatable {
     var kind: String
     var id = UUID()
 
+    var duration: Duration {
+        if actionTitle == "Undo" { return .seconds(8) }
+        if actionTitle != nil { return .seconds(5) }
+        return style == .warning ? .seconds(3) : .seconds(1.6)
+    }
+
     static func == (a: Self, b: Self) -> Bool {
         a.id == b.id && a.message == b.message && a.level == b.level && a.symbol == b.symbol
             && a.actionTitle == b.actionTitle && a.style == b.style
@@ -26,26 +32,40 @@ struct PlayerNotice: Equatable {
 }
 
 struct PlayerNoticeView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let notice: PlayerNotice
     let action: (() -> Void)?
+
+    private var maximumWidth: CGFloat {
+        #if os(tvOS)
+        850
+        #else
+        420
+        #endif
+    }
 
     var body: some View {
         HStack(spacing: 10) {
             if let symbol = notice.symbol {
                 Image(systemName: symbol)
+                    #if os(tvOS)
+                    .font(.callout.weight(.semibold))
+                    .frame(width: 48)
+                    #else
                     .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(notice.style == .warning ? Palette.warning : Palette.brandBright)
-                    .contentTransition(.symbolEffect(.replace))
                     .frame(width: 20)
+                    #endif
+                    .foregroundStyle(notice.style == .warning ? Palette.warning : Palette.brandBright)
+                    .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
                     .accessibilityHidden(true)
             }
             VStack(alignment: .leading, spacing: 6) {
-                Text(notice.message)
+                Text(ui: notice.message)
                     .font(.callout.weight(.semibold))
                     .foregroundStyle(Palette.textPrimary)
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
-                    .contentTransition(.numericText())
+                    .contentTransition(reduceMotion ? .identity : .numericText())
                 if let level = notice.level {
                     LevelBar(value: level).frame(width: 140)
                 }
@@ -57,22 +77,30 @@ struct PlayerNoticeView: View {
                         .font(.callout.weight(.bold))
                         .foregroundStyle(Palette.brandBright)
                         .padding(.horizontal, 6)
+                        #if os(tvOS)
+                        .frame(minWidth: 110, minHeight: 72)
+                        #else
                         .frame(minHeight: 32)
                         .hitTarget(height: 32)
+                        #endif
                 }
-                .buttonStyle(PressableStyle())
+                .buttonStyle(PanelPressStyle())
                 .accessibilityIdentifier("toastAction")
             }
         }
         .padding(.leading, notice.symbol == nil ? 16 : 12)
         .padding(.trailing, notice.actionTitle == nil ? 16 : 8)
         .padding(.vertical, notice.level == nil ? 10 : 9)
+        #if os(tvOS)
+        .frame(minHeight: 80)
+        .padding(.horizontal, Spacing.l)
+        #else
         .frame(minHeight: 40)
+        #endif
         .playerNoticeSurface()
-        .frame(maxWidth: 420)
+        .frame(maxWidth: maximumWidth)
         .allowsHitTesting(notice.actionTitle != nil)
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isStaticText)
+        .accessibilityElement(children: notice.actionTitle != nil && action != nil ? .contain : .combine)
     }
 }
 

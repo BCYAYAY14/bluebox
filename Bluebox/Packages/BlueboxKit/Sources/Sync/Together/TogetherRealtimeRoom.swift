@@ -18,11 +18,12 @@ public actor TogetherRealtimeRoom: TogetherTransport {
     /// Two missed heartbeat replies: the socket is dead even if it didn't close.
     static let silenceLimit: TimeInterval = 60
     /// Renew the token on the joined channel this often (they last an hour).
-    static let tokenRenewInterval: Duration = .seconds(30 * 60)
+    static let tokenRenewInterval: Duration = .seconds(15 * 60)
 
     let config: SupabaseConfig
     let code: TogetherJoinCode
     let session: URLSession
+    let maxFailures: Int
     let token: @Sendable () async throws -> String
 
     private var loop: Task<Void, Never>?
@@ -35,8 +36,8 @@ public actor TogetherRealtimeRoom: TogetherTransport {
 
     /// `token`: the signed-in user's access token, or a guest's (`SupabaseAuth.signInAnonymously`).
     public init(config: SupabaseConfig, code: TogetherJoinCode, session: URLSession = URLSession(configuration: .ephemeral),
-                token: @escaping @Sendable () async throws -> String) {
-        self.config = config; self.code = code; self.session = session; self.token = token
+                maxFailures: Int = 6, token: @escaping @Sendable () async throws -> String) {
+        self.config = config; self.code = code; self.session = session; self.maxFailures = maxFailures; self.token = token
     }
 
     public func start(onMessage: @escaping @Sendable (TogetherMessage) -> Void,
@@ -46,7 +47,9 @@ public actor TogetherRealtimeRoom: TogetherTransport {
         loop = Task { await self.run() }
     }
 
-    public func stop() {
+    public func stop() async {
+        // Give final unacknowledged frames (.settings / .leave) a brief moment to flush.
+        if joined { try? await Task.sleep(for: .milliseconds(150)) }
         loop?.cancel(); loop = nil
         socket?.cancel(with: .goingAway, reason: nil); socket = nil
         joined = false
@@ -82,7 +85,7 @@ public actor TogetherRealtimeRoom: TogetherTransport {
             joined = false; socket = nil
             if Task.isCancelled { break }
             failures = Date().timeIntervalSince(started) > 120 ? 1 : failures + 1
-            if failures > 6 { onConnection?(.failed("The room couldn't be reached.")); return }
+            if failures > maxFailures { onConnection?(.failed("The room couldn't be reached.")); return }
             try? await Task.sleep(for: .seconds(min(30, 1 << min(failures, 5))))
         }
     }
@@ -123,7 +126,13 @@ public actor TogetherRealtimeRoom: TogetherTransport {
             while !Task.isCancelled {
                 try? await Task.sleep(for: Self.tokenRenewInterval)
                 guard let self, !Task.isCancelled else { return }
-                await self.renewToken(socket, topic: topic)
+                let ok = await self.renewToken(socket, topic: topic)
+                if !ok, !Task.isCancelled {
+                    // Transient error: retry shortly instead of waiting a full interval.
+                    try? await Task.sleep(for: .seconds(30))
+                    guard !Task.isCancelled else { return }
+                    _ = await self.renewToken(socket, topic: topic)
+                }
             }
         }
         defer { renew.cancel() }
@@ -156,9 +165,10 @@ public actor TogetherRealtimeRoom: TogetherTransport {
         do { try await send(socket, RealtimeListener.heartbeatMessage(ref: nextRef())) } catch { socket.cancel(with: .goingAway, reason: nil) }
     }
 
-    private func renewToken(_ socket: URLSessionWebSocketTask, topic: String) async {
-        guard let fresh = try? await token() else { return }
-        try? await send(socket, Self.accessTokenMessage(topic: topic, token: fresh, ref: nextRef()))
+    @discardableResult
+    private func renewToken(_ socket: URLSessionWebSocketTask, topic: String) async -> Bool {
+        guard let fresh = try? await token() else { return false }
+        return (try? await send(socket, Self.accessTokenMessage(topic: topic, token: fresh, ref: nextRef()))) != nil
     }
 
     private func nextRef() -> String { ref += 1; return String(ref) }

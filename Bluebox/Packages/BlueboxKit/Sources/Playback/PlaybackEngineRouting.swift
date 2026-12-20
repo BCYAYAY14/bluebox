@@ -24,8 +24,10 @@ public enum PlaybackEngineRouting {
     /// `codecHint` (usually the release's filename/display name) routes codecs
     /// AVFoundation can't decode straight to VLC without an open-and-fail round-trip.
     public static func choose(container: String?, url: URL?, codecHint: String? = nil,
+                              preferVLC: Bool = false,
                               av: Set<String>, vlc: Set<String>) -> PlaybackEngineKind {
         if let scheme = url?.scheme?.lowercased(), avOnlySchemes.contains(scheme) { return .avFoundation }
+        if preferVLC { return .vlc }
         if let codecHint, prefersVLC(forCodecHint: codecHint) { return .vlc }
         let c = normalized(container) ?? normalized(url?.pathExtension)
         guard let c else { return .avFoundation }  // unknown: AVFoundation decides, as before

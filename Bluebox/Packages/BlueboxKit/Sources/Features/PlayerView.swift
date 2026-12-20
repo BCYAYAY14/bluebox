@@ -29,6 +29,7 @@ struct PlayerView: View {
     @State private var scrubFraction: Double?
     @State private var jumping = false
     @State private var toast: PlayerNotice?
+    @State private var waitingNotice: PlayerNotice?
     #if !os(tvOS)  // tvOS has neither Speech nor WhisperKit
     /// Sync to the Audio, here rather than in its page so it outlives the card.
     @State private var audioSync = SubtitleAudioSync()
@@ -47,6 +48,8 @@ struct PlayerView: View {
     /// Apple TV: the tabs under the bar, opened by swiping down.
     @State private var tvTabsShown = false
     @FocusState private var tvTab: TVPlayerTab?
+    @State private var tvPanelOrigin: TVPlayerTab?
+    @State private var tvLastHold: Date = .distantPast
     #endif
     /// The page a card opens on (debug launch arguments).
     @State private var toolsStartPage: ToolsPage?
@@ -134,11 +137,14 @@ struct PlayerView: View {
     @State private var adjustingLevel = false
     /// 4K, the HDR kind, Atmos or 5.1 (`StreamBadges`), read once each stream plays.
     @State private var streamBadges: [String] = []
+    @State private var streamRange: PlaybackDiagnostics.DynamicRange?
     /// The badges show beside the title for a few seconds each time the controls do.
     @State private var badgesShown = false
     @State private var showElapsedTime = false
     @FocusState private var focused: Bool
+    @State private var showingLiveFeeds = false
 
+    private var isLiveStream: Bool { session.item?.isLive == true || app.activeLivePlayback != nil }
     private var hasNext: Bool { episodes.next != nil }
     private var hasPrevious: Bool { episodes.previous != nil }
 
@@ -172,6 +178,18 @@ struct PlayerView: View {
 
     var body: some View {
         partyLayout
+        .disabled(searchingSubtitles)
+        .allowsHitTesting(!searchingSubtitles)
+        .accessibilityHidden(searchingSubtitles)
+        .overlay {
+            if searchingSubtitles, let key = session.item?.key {
+                SubtitleSearchSheet(session: session, key: key, release: session.currentResource?.variant.displayName,
+                                    title: session.item?.title, close: closeSubtitleSearch)
+                    .transition(Motion.nudge(from: .trailing, reduceMotion))
+            }
+        }
+        .modifier(SubtitleHDRDisplay(session: session, range: streamRange, enabled: app.subtitleStyle.softerHDRWhite))
+        .modifier(SeriesSubtitlePrompt(session: session))
         .animation(Motion.snappy(reduceMotion), value: styleOpen)
         .animation(Motion.snappy(reduceMotion), value: app.party?.chatOpen)
         .background { partyKeys }
@@ -185,17 +203,17 @@ struct PlayerView: View {
         .onChange(of: skip.offer, initial: true) { _, offer in
             app.remoteSkip = offer.map { o in (SkipSegmentPlanner.title(for: o), { @MainActor in perform(skip.accept()) }) }
         }
-        .onDisappear { app.remoteSkip = nil }
+        .onAppear { app.remote.playerBridge.attachPanel(session) { showRemotePanel($0) } }
+        .onDisappear {
+            app.remote.playerBridge.detachPanel(session)
+            app.remoteSkip = nil
+        }
         .sheet(isPresented: $jumping) { JumpToTimeSheet(duration: session.slowSnapshot.duration ?? 0, position: session.displayPosition) { t in Task { await session.seek(to: t) } } }
         // On its own view: one sheet per view (see the tools sheet above).
         .background {
             Color.clear.sheet(item: $releaseRequest) { request in
-                ReleasePickerSheet(item: request.item) { release in
-                    // A fresh player for the new release (the failed one is let go properly).
-                    Task {
-                        await app.closePlayer()
-                        await app.play(request.item, release: release)
-                    }
+                ReleasePickerSheet(item: request.item, comparing: session) { release in
+                    Task { await app.switchRelease(release, item: request.item, session: session) }
                 }
             }
         }
@@ -203,9 +221,11 @@ struct PlayerView: View {
         .background(WindowReader { window.attach($0) })
         .onAppear {
             window.onEscapeInWindow = {
+                if searchingSubtitles { closeSubtitleSearch(); return }
                 if panel != nil { closePanel() } else if styleOpen { closeStyle() } else { Task { await app.closePlayer() } }
             }
             window.onEscapeWithCard = {
+                if searchingSubtitles { closeSubtitleSearch(); return true }
                 if panel != nil { closePanel(); return true }
                 if styleOpen { closeStyle(); return true }
                 return false
@@ -214,6 +234,7 @@ struct PlayerView: View {
             window.onWindowClose = { Task { await app.closePlayer(animated: false) } }
             window.isClosing = { app.isClosingPlayer }
             window.onReturnInWindow = {
+                guard !searchingSubtitles else { return }
                 // Only while the pill shows: a skip nobody can see jumps the film for no visible reason.
                 if skip.pillShown(controlsShown: controlsShown) {
                     perform(skip.accept())
@@ -237,6 +258,45 @@ struct PlayerView: View {
     }
 
     private var canSearchSubtitles: Bool { app.canSearchSubtitlesOnline(for: session.item?.key) }
+
+    private func closeSubtitleSearch() {
+        withAnimation(Motion.popover(reduceMotion)) { searchingSubtitles = false }
+        #if os(tvOS)
+        if !showsCard, !session.isClosing {
+            tvTabsShown = true
+            tvTab = .tracks
+        } else {
+            focused = true
+        }
+        #else
+        focused = true
+        #endif
+        poke()
+    }
+
+    /// A phone request must never take focus from a local choice, or turn
+    /// "Close" into closing the movie when a panel is already gone.
+    private func showRemotePanel(_ requested: RemotePlayerPanel) {
+        guard !locked, !previewing, !styleOpen, !showsCard, !jumping, !searchingSubtitles,
+              !importingSubtitle, releaseRequest == nil, app.alert == nil, app.party?.chatOpen != true,
+              !session.isClosing, !session.isLoadingNext, session.upNext == nil else { return }
+        let target: PlayerPanelKind
+        switch requested {
+        case .close:
+            if panel != nil { closePanel() }
+            return
+        case .tracks: target = .tracks
+        case .speed: target = .speed
+        case .tools: target = .tools
+        }
+        guard target != panel else { return }
+        #if os(tvOS)
+        tvTabsShown = true
+        tvPanelOrigin = target == .tracks ? .tracks : target == .speed ? .speed : .tools
+        #endif
+        tracksStartPage = nil
+        toggle(target)
+    }
 
     // MARK: Watch Party
 
@@ -382,7 +442,7 @@ struct PlayerView: View {
         )
     }
 
-    private var stageCore: some View {
+    private var stageLayers: some View {
         ZStack {
             Color.black.ignoresSafeArea()
             GeometryReader { geo in
@@ -397,7 +457,7 @@ struct PlayerView: View {
                     }
                     // While the lines are drawn into the picture (PiP, AirPlay) the overlay stands aside.
                     let inPicture = session.drawsSubtitlesInPicture || session.slowSnapshot.isExternalPlaybackActive
-                    LiveSubtitleLines(session: session, hidden: inPicture) { primary, secondary in
+                    LiveSubtitleLines(session: session, hidden: inPicture || searchingSubtitles) { primary, secondary in
                     SubtitleOverlay(primary: primary, secondary: secondary,
                                     style: Bindable(app).subtitleStyle,
                                     videoRect: layout.visibleRect.isEmpty ? CGRect(origin: .zero, size: geo.size) : layout.visibleRect,
@@ -452,7 +512,7 @@ struct PlayerView: View {
                     .accessibilityHidden(true)
             }
             ZStack {
-                if controlsShown {
+                if controlsShown, !searchingSubtitles {
                     // Faded while subtitles are dragged or pinched, so the guides
                     // and the line's real place show (hover would keep them up).
                     controls.transition(.opacity)
@@ -568,8 +628,7 @@ struct PlayerView: View {
             }
             if let toast {
                 PlayerNoticeView(notice: toast, action: toastAction.map { action in {
-                    withAnimation(Motion.disappear) { self.toast = nil }
-                    toastAction = nil
+                    finishNotice(toast)
                     action()
                 } })
                 .id(toast.kind)
@@ -579,6 +638,10 @@ struct PlayerView: View {
                 .zIndex(5)
             }
         }
+    }
+
+    private var interactiveStage: some View {
+        stageLayers
         .animation(Motion.standard(reduceMotion), value: app.networkSwitchedToCellularDuringPlayback)
         .animation(Motion.snappy(reduceMotion), value: boostedFrom != nil)
         .animation(Motion.standard(reduceMotion), value: statsShown)
@@ -621,7 +684,7 @@ struct PlayerView: View {
                 playPause: { session.togglePlayPause() },
                 open: { toggle($0) })))
         #endif
-        .modifier(PlayerFocus(focused: $focused, stepsAside: tvHoldsControls))
+        .modifier(PlayerFocus(focused: $focused, stepsAside: tvHoldsControls || showsCard || styleOpen))
         .onAppear { focused = true }
         #if os(tvOS)
         // The Siri Remote (the Apple TV player: one look for every file). A
@@ -630,10 +693,20 @@ struct PlayerView: View {
             tabsShown: tvTabsShown,
             playPause: { session.togglePlayPause(); poke() },
             move: { tvMove($0) }, exit: { tvExit() }, select: { tvSelect() }))
+        .background { heldSeek }
         // A closed card hands focus back to its tab while the tabs are open.
-        .onChange(of: panel) { _, open in if open == nil, !tvTabsShown { focused = true } }
+        .onChange(of: panel) { _, open in
+            if open == nil {
+                if tvTabsShown, !styleOpen, !showsCard {
+                    tvTab = tvPanelOrigin.flatMap { tvTabs.contains($0) ? $0 : nil } ?? tvTabs.first
+                } else if !searchingSubtitles, !styleOpen, !showsCard { focused = true }
+                tvPanelOrigin = nil
+            }
+        }
+        .onChange(of: releaseRequest?.id) { _, id in
+            if id == nil, tvTabsShown, !showsCard, tvTabs.contains(.releases) { tvTab = .releases }
+        }
         .onChange(of: controlsVisible) { _, visible in if !visible { tvControlsHid() } }
-        .onChange(of: tvTab) { _, tab in tvTabFocused(tab) }
         .onChange(of: focused) { _, isFocused in tvPlayerFocused(isFocused) }
         #else
         .onChange(of: panel) { _, open in if open == nil { focused = true } }
@@ -672,6 +745,10 @@ struct PlayerView: View {
         #if !os(tvOS)  // the Siri Remote's arrows arrive as keys too; its commands handle them (tvMove)
         .modifier(PlayerKeys(actions: keyActions))
         #endif
+    }
+
+    private var stageCore: some View {
+        interactiveStage
         .task(id: session.slowSnapshot.status == .playing || session.slowSnapshot.status == .paused) { await autoHide() }
         // Pausing shows the controls (they fade again after a while, so a paused frame reads as it played).
         .onChange(of: session.slowSnapshot.status == .paused) { _, paused in if paused { poke() } }
@@ -717,7 +794,7 @@ struct PlayerView: View {
         }
         // Stream badges and the next-release notice (`StreamDetailWatchers`).
         .modifier(StreamDetailWatchers(session: session, attempts: app.releaseAttempts, switches: app.releaseSwitches,
-                                       controlsVisible: controlsVisible, badges: $streamBadges, shown: $badgesShown) { reason in
+                                       controlsVisible: controlsVisible, badges: $streamBadges, range: $streamRange, shown: $badgesShown) { reason in
             flash("Trying another release. \(reason).", symbol: "arrow.triangle.2.circlepath", kind: "nextRelease")
         })
         // How long it's been loading, for the loading words.
@@ -787,6 +864,10 @@ struct PlayerView: View {
             flash("Couldn't open that episode", symbol: "exclamationmark.triangle.fill", style: .warning)
         }
         .onChange(of: session.item?.key) {
+            searchingSubtitles = false
+            waitingNotice = nil
+            toast = nil
+            toastAction = nil
             rightArrowDown = nil; endBoost()
             skip.reset()
             thumbnails = nil
@@ -826,16 +907,12 @@ struct PlayerView: View {
         .fileImporter(isPresented: $importingSubtitle, allowedContentTypes: [.item]) { result in
             if case .success(let url) = result {
                 _ = url.startAccessingSecurityScopedResource()
-                session.importSubtitle(url)
+                let file = SubtitleFileName(url.lastPathComponent)
+                let choice = TrackChoice(languageCode: file.languageCode, details: file.isSDH ? ["SDH"] : [])
+                session.importSubtitle(url, picked: file.isForced ? nil : choice)
             }
         }
         #endif
-        .sheet(isPresented: $searchingSubtitles) {
-            if let key = session.item?.key {
-                SubtitleSearchSheet(key: key, release: session.currentResource?.variant.displayName,
-                                    title: session.item?.title) { url in session.importSubtitle(url) }
-            }
-        }
         #if os(iOS)
         // iPhone: the status bar and home indicator stay hidden the whole time
         // the player is up, not just while the controls are. Showing them with
@@ -1210,8 +1287,10 @@ struct PlayerView: View {
         )
     }
 
-    private func skipBy(forward: Bool) {
-        Task { await session.skip(by: forward ? Double(app.settings.skipForwardSeconds) : -Double(app.settings.skipBackSeconds)) }
+    private func skipBy(forward: Bool, repeatIndex: Int = 0) {
+        let seconds = forward ? app.settings.skipForwardSeconds : -app.settings.skipBackSeconds
+        let step = TVTransport.step(seconds: seconds, repeatIndex: repeatIndex)
+        Task { await session.skip(by: step) }
         if forward { skipForward += 1 } else { skipBack += 1 }
         poke()
     }
@@ -1376,17 +1455,36 @@ struct PlayerView: View {
         let kind = kind ?? symbol ?? message
         let shown = PlayerNotice(message: message, symbol: symbol, level: level, style: style,
                                  actionTitle: perform == nil ? nil : title, kind: kind)
-        if let current = toast, current.kind == kind {
+        if NoticePriority.shouldWait(visibleAction: toast?.actionTitle, urgent: style == .warning, hasAction: perform != nil) {
+            waitingNotice = shown
+            return
+        }
+        waitingNotice = nil
+        presentNotice(shown, perform: perform)
+    }
+
+    private func presentNotice(_ shown: PlayerNotice, perform: (() -> Void)? = nil) {
+        if let current = toast, current.kind == shown.kind {
             withAnimation(Motion.snappy(reduceMotion)) { toast = shown }
         } else {
             withAnimation(Motion.popover(reduceMotion)) { toast = shown }
         }
         toastAction = perform
-        AccessibilityNotification.Announcement(message).post()
-        let stay: Double = perform != nil ? 5 : style == .warning ? 3 : 1.6
+        AccessibilityNotification.Announcement(shown.message).post()
         Task {
-            try? await Task.sleep(for: .seconds(stay))
-            if toast?.id == shown.id { withAnimation(Motion.disappear) { toast = nil }; toastAction = nil }
+            try? await Task.sleep(for: shown.duration)
+            finishNotice(shown)
+        }
+    }
+
+    private func finishNotice(_ shown: PlayerNotice) {
+        guard toast?.id == shown.id else { return }
+        toastAction = nil
+        if let waitingNotice {
+            self.waitingNotice = nil
+            presentNotice(waitingNotice)
+        } else {
+            withAnimation(Motion.disappear) { toast = nil }
         }
     }
 
@@ -1481,10 +1579,23 @@ struct PlayerView: View {
     }
 
     #if os(tvOS)
+    /// Only the unobscured film should respond to held arrows.
+    private var heldSeek: some View {
+        let enabled = focused && !tvTabsShown && !showsCard && !styleOpen &&
+            panel == nil && releaseRequest == nil && !jumping && !searchingSubtitles &&
+            scenePhase == .active && !session.isClosing && !session.isLoadingNext
+        return TVHeldSeek(enabled: enabled) { forward, tick in
+            tvLastHold = Date()
+            skipBy(forward: forward, repeatIndex: tick)
+        }
+    }
+
     /// Apple TV: the tabs this item has.
     private var tvTabs: [TVPlayerTab] {
         TVPlayerTab.allCases.filter { tab in
             switch tab {
+            case .timing: session.canAdjustSubtitleTiming
+            case .releases: session.item.map { canChooseRelease(for: $0.key) } ?? false
             case .episodes: episodes.isSeries
             case .chapters: !session.slowSnapshot.chapters.isEmpty
             default: true
@@ -1499,10 +1610,15 @@ struct PlayerView: View {
                            startPoint: .top, endPoint: .bottom)
                 .ignoresSafeArea()
                 .allowsHitTesting(false)
-            TVPlayerBar(session: session, tabs: tvTabs, showsTabs: tvTabsShown, openPanel: panel,
-                        focusedTab: $tvTab, anchors: $anchors) { tab in
-                // Its card is already open (focus opened it); Select opens it if it was closed.
-                if panel != tab.panel { toggle(tab.panel) }
+            TVPlayerBar(session: session, tabs: tvTabs, showsTabs: tvTabsShown, panelOpen: panel != nil || styleOpen,
+                        focusedTab: $tvTab) { tab in
+                if let kind = tab.panel {
+                    tvPanelOrigin = tab
+                    tracksStartPage = tab == .timing ? .timing : nil
+                    toggle(kind)
+                } else if let item = session.item {
+                    releaseRequest = TitleDetailView.ReleaseRequest(item: item)
+                }
             }
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.stageSpace)) } action: {
                     bottomBarHeight = $0.height
@@ -1514,10 +1630,11 @@ struct PlayerView: View {
 
     /// Left and right skip back and forward; down opens the tabs; up shows the bar.
     private func tvMove(_ direction: MoveCommandDirection) {
-        guard !tvTabsShown, panel == nil, !showsCard else { return }
+        guard !tvTabsShown, panel == nil, !showsCard, !styleOpen, !searchingSubtitles else { return }
         switch direction {
-        case .left: skipBy(forward: false)
-        case .right: skipBy(forward: true)
+        case .left, .right:
+            // Some remotes send repeated moves as well as the held press.
+            if Date().timeIntervalSince(tvLastHold) > 0.4 { skipBy(forward: direction == .right) }
         case .down:
             poke()
             withAnimation(Motion.standard(reduceMotion)) { tvTabsShown = true }
@@ -1529,7 +1646,7 @@ struct PlayerView: View {
     /// A click plays or pauses, as on the TV's own player; with Skip Intro
     /// showing, it skips (as Return does on the Mac).
     private func tvSelect() {
-        guard !tvTabsShown, panel == nil, !showsCard else { return }
+        guard !tvTabsShown, panel == nil, !showsCard, !styleOpen, !searchingSubtitles else { return }
         if !locked, !previewing, session.upNext == nil, skip.pillShown(controlsShown: controlsShown) {
             perform(skip.accept())
         } else {
@@ -1541,9 +1658,10 @@ struct PlayerView: View {
     /// Menu steps back: from inside a card to its tab, from the tabs to the
     /// bar (closing the card with them), from the bar to the film, then out.
     private func tvExit() {
-        if tvTabsShown, tvTab == nil, let open = panel {
-            // Focus is in the card.
-            tvTab = tvTabs.first { $0.panel == open }
+        if styleOpen {
+            closeStyle()
+        } else if panel != nil {
+            closePanel()
         } else if tvTabsShown {
             withAnimation(Motion.standard(reduceMotion)) {
                 tvTabsShown = false
@@ -1565,18 +1683,16 @@ struct PlayerView: View {
     /// The bar faded: the tabs go with it.
     private func tvControlsHid() {
         tvTabsShown = false
+        tvPanelOrigin = nil
         tvTab = nil
         focused = true
     }
 
-    /// As on the TV's own player, a focused tab shows its card: across the tabs, the card follows.
-    private func tvTabFocused(_ tab: TVPlayerTab?) {
-        if let tab, panel != tab.panel { toggle(tab.panel) }
-    }
-
     /// Focus that falls back to the player while the tabs are open goes to a tab.
     private func tvPlayerFocused(_ isFocused: Bool) {
-        if isFocused, tvTabsShown { tvTab = tvTabs.first { $0.panel == panel } ?? tvTabs.first }
+        if isFocused, tvTabsShown, panel == nil, !styleOpen, !showsCard, !searchingSubtitles {
+            tvTab = tvTab ?? tvTabs.first
+        }
     }
     #endif
 
@@ -1824,25 +1940,95 @@ struct PlayerView: View {
     }
 
     /// The chapter name over the timeline, the timeline, then the control row.
+    /// Live TV & sports streams replace the VOD scrubber with a compact Live bar.
     private func bottomBar(short: Bool) -> some View {
-        VStack(alignment: .leading, spacing: short ? 0 : 2) {
-            chapterLabel()
-            // The timeline and the time left follow the playhead in a view of
-            // their own: the rest of the bar (and the player) stays as it is.
-            if glidesTimeline {
-                glidingTimeline
+        Group {
+            if isLiveStream {
+                liveBottomBar
             } else {
-                PlayheadReader(session: session) { position in timelineRow(position: position) }
-            }
-            controlRow
-            if let err = session.subtitleError {
-                Label(err, systemImage: "captions.bubble").font(.caption).foregroundStyle(Palette.textSecondary)
+                VStack(alignment: .leading, spacing: short ? 0 : 2) {
+                    chapterLabel()
+                    // The timeline and the time left follow the playhead in a view of
+                    // their own: the rest of the bar (and the player) stays as it is.
+                    if glidesTimeline {
+                        glidingTimeline
+                    } else {
+                        PlayheadReader(session: session) { position in timelineRow(position: position) }
+                    }
+                    controlRow
+                    if let err = session.subtitleError {
+                        Label(err, systemImage: "captions.bubble").font(.caption).foregroundStyle(Palette.textSecondary)
+                    }
+                }
             }
         }
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.stageSpace)) } action: {
             bottomBarHeight = $0.height
             barTop = $0.minY
         }
+    }
+
+    /// Live player bar: red LIVE pill (tap to snap back to live edge), no VOD scrubber,
+    /// quick Feeds button for switching mirrors without leaving playback.
+    private var liveBottomBar: some View {
+        HStack(spacing: Spacing.m) {
+            let playing = session.appearsPlaying
+            PlayerBarButton(symbol: playing ? "pause.fill" : "play.fill", label: playing ? "Pause" : "Play", shortcut: "Space", glyph: 18) {
+                session.togglePlayPause(); poke()
+            }
+            .accessibilityIdentifier("playPause")
+
+            Button {
+                if let live = app.activeLivePlayback {
+                    Task { await app.switchLiveFeed(to: live.selectedIndex) }
+                }
+                poke()
+            } label: {
+                LiveBadgePill(solid: true)
+            }
+            .buttonStyle(PressableStyle())
+            .help("Jump to live edge")
+            .accessibilityLabel("Live, tap to reconnect to live edge")
+
+            #if os(macOS)
+            volumeControl
+            #endif
+
+            Spacer(minLength: Spacing.s)
+
+            if let live = app.activeLivePlayback, !live.feeds.isEmpty {
+                Button {
+                    withAnimation(Motion.snappy(reduceMotion)) { showingLiveFeeds.toggle() }
+                    poke()
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: "antenna.radiowaves.left.and.right")
+                            .font(.caption.weight(.bold))
+                        Text(live.feeds.count > 1 ? "Feeds (\(live.feeds.count))" : "Feeds")
+                            .font(.footnote.weight(.semibold))
+                    }
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 7)
+                    .background(showingLiveFeeds ? Palette.brand : Color.white.opacity(0.14), in: Capsule())
+                }
+                .buttonStyle(PressableStyle())
+                .popover(isPresented: $showingLiveFeeds, arrowEdge: .bottom) {
+                    LiveFeedsPopover(state: live) { index in
+                        showingLiveFeeds = false
+                        Task { await app.switchLiveFeed(to: index) }
+                    }
+                }
+            }
+
+            if pipAvailable {
+                barItem(.pip)
+            }
+            #if os(macOS)
+            barItem(.fullScreen)
+            #endif
+        }
+        .frame(minHeight: PlayerBarMetrics.target)
     }
 
     /// The scrubber and the time left, at `position`.
@@ -2115,7 +2301,14 @@ struct PlayerView: View {
     private func panelCard(_ kind: PlayerPanelKind) -> some View {
         let compact = stageSize.height < 500
         let width = kind.width(compact: compact)
-        let place = PanelPlacement.frame(anchor: anchors[kind], width: width, stage: stageSize,
+        #if os(tvOS)
+        // Keep all panels in the same place while the remote moves between
+        // pages. The card can use the full height above the safe area.
+        let anchor = CGRect(x: stageSize.width - width / 2 - 60, y: stageSize.height - 52, width: 0, height: 0)
+        #else
+        let anchor = anchors[kind]
+        #endif
+        let place = PanelPlacement.frame(anchor: anchor, width: width, stage: stageSize,
                                          // Mac: above the whole bar. Phones: the card may cover the timeline.
                                          barTop: platform == .mac ? barTop : nil,
                                          // Clear of the title row, which stays readable.
@@ -2142,10 +2335,11 @@ struct PlayerView: View {
         }
         .frame(width: min(width, stageSize.width - 24))
         .playerCardSurface()
-        .transition(Motion.pop(reduceMotion, scale: 0.94, anchor: .bottom))
         #if os(tvOS)
+        .transition(Motion.nudge(from: .trailing, reduceMotion, distance: 24))
         .focusSection()
         #else  // Menu on the Siri Remote goes through tvExit, which hands focus back to the tab
+        .transition(Motion.pop(reduceMotion, scale: 0.94, anchor: .bottom))
         .onKeyPress(.escape) { closePanel(); return .handled }
         #endif
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
@@ -2159,7 +2353,14 @@ struct PlayerView: View {
         case .tracks:
             TracksPanel(session: session, width: innerWidth, canSearch: canSearchSubtitles, initialPage: tracksStartPage,
                         onAddFile: { closePanel(); importingSubtitle = true },
-                        onSearch: { closePanel(); searchingSubtitles = true },
+                        onSearch: {
+                            closePanel()
+                            #if os(tvOS)
+                            tvTabsShown = false
+                            tvTab = nil
+                            #endif
+                            withAnimation(Motion.popover(reduceMotion)) { searchingSubtitles = true }
+                        },
                         onStyle: openStyle)
                 #if !os(tvOS)
                 .environment(audioSync)
@@ -2231,7 +2432,11 @@ struct PlayerView: View {
 
     private func closeStyle() {
         styleOpen = false
+        #if os(tvOS)
+        if tvTabsShown { tvTab = .tracks } else { focused = true }
+        #else
         focused = true
+        #endif
         poke()
     }
 
@@ -2283,12 +2488,17 @@ struct PlayerView: View {
     // MARK: Overlays
 
     private func upNextCard(_ upNext: PlayerSession.UpNext) -> some View {
-        VStack(alignment: .leading, spacing: Spacing.s) {
+        #if os(tvOS)
+        let width: CGFloat = 780, thumbnail: CGFloat = 224, gap: CGFloat = 24
+        #else
+        let width: CGFloat = 380, thumbnail: CGFloat = 128, gap: CGFloat = Spacing.s
+        #endif
+        return VStack(alignment: .leading, spacing: gap) {
             HStack(alignment: .top, spacing: Spacing.m) {
                 ZStack {
                     ArtworkView(url: upNext.item.artworkURL, fallbackTitle: upNext.item.title, kind: .still,
                                 pixelWidth: 320, showsFallbackTitle: false)
-                        .frame(width: 128, height: 72)
+                        .frame(width: thumbnail, height: thumbnail * 9 / 16)
                         .spoilerBlurred(app.featureSwitches.spoilerGuard)  // the next episode isn't watched yet
                     // The countdown, as a ring around a play mark.
                     ProgressRing(fraction: Double(upNext.secondsRemaining) / Double(max(app.settings.upNextCountdown, 1)),
@@ -2296,29 +2506,38 @@ struct PlayerView: View {
                         .frame(width: 34, height: 34)
                         .background(.black.opacity(0.45), in: Circle())
                         .overlay(Image(systemName: "play.fill").font(.system(size: 12, weight: .bold)))
-                        .animation(.linear(duration: 1), value: upNext.secondsRemaining)
+                        .animation(reduceMotion ? nil : Motion.progress, value: upNext.secondsRemaining)
                 }
-                .frame(width: 128, height: 72)
-                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                .frame(width: thumbnail, height: thumbnail * 9 / 16)
+                .clipShape(RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
                 .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Up Next").font(.caption.weight(.heavy)).tracking(1.5).foregroundStyle(Palette.brandBright)
                     Text(upNext.item.subtitle ?? upNext.item.title).font(.headline).lineLimit(2)
                 }
             }
-            HStack(spacing: Spacing.s) {
+            HStack(spacing: gap) {
                 Button { Task { await session.playUpNext() } } label: {
                     Label("Next Episode in \(upNext.secondsRemaining)", systemImage: "play.fill")
-                        .contentTransition(.numericText(countsDown: true))
+                        .contentTransition(reduceMotion ? .opacity : .numericText(countsDown: true))
                         .monospacedDigit()
                 }
+                #if os(tvOS)
+                .buttonStyle(PrimaryButtonStyle())
+                #else
                 .buttonStyle(PlayButtonStyle())
-                Button("Cancel") { session.cancelUpNext() }.buttonStyle(GlassButtonStyle())
+                #endif
+                Button("Cancel") { session.cancelUpNext() }
+                    #if os(tvOS)
+                    .buttonStyle(SecondaryButtonStyle())
+                    #else
+                    .buttonStyle(GlassButtonStyle())
+                    #endif
             }
-            .animation(Motion.progress, value: upNext.secondsRemaining)
+            .animation(reduceMotion ? nil : Motion.progress, value: upNext.secondsRemaining)
         }
-        .padding(Spacing.l)
-        .frame(maxWidth: 380, alignment: .leading)
+        .padding(max(Spacing.l, gap))
+        .frame(maxWidth: width, alignment: .leading)
         .background(Palette.surface.opacity(0.92), in: RoundedRectangle(cornerRadius: Radius.sheet, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: Radius.sheet, style: .continuous).strokeBorder(Palette.edge))
         .environment(\.colorScheme, .dark)
@@ -2329,7 +2548,39 @@ struct PlayerView: View {
 
     /// What went wrong in plain words, and the ways forward: the same release
     /// again, another release (with add-ons), the download (if there is one).
-    private func errorOverlay(_ error: PlaybackError) -> some View {
+    @ViewBuilder private func errorOverlay(_ error: PlaybackError) -> some View {
+        if let resume = app.returnAction(for: session) {
+            let another = session.item.map { canChooseRelease(for: $0.key) } ?? false
+            let tried = app.releaseAttempts
+            let failure = AppAlert(
+                title: tried.isEmpty ? PlayerErrorText.title(for: session.item) : "None of the releases played",
+                message: tried.isEmpty ? PlayerErrorText.message(for: error, offline: app.settings.isOffline, canTryAnother: another) :
+                    ReleaseAttempt.list(tried),
+                actions: switchFailureOptions(another: another))
+            AppAlertDialog(alert: failure.afterSwitchFailure(resume: resume, tryAgain: retryPlayback), dismiss: {})
+        } else {
+            ordinaryError(error)
+        }
+    }
+
+    private func switchFailureOptions(another: Bool) -> [AppAlert.Action] {
+        var options: [AppAlert.Action] = []
+        if another, let item = session.item {
+            options.append(.init("Try Another Release") { releaseRequest = TitleDetailView.ReleaseRequest(item: item) })
+        }
+        if let download = playableDownload {
+            options.append(.init("Play Download") {
+                Task {
+                    await app.closePlayer()
+                    await app.playDownloadChecked(download)
+                }
+            })
+        }
+        options.append(.init("Close", role: .cancel) { Task { await app.closePlayer() } })
+        return options
+    }
+
+    private func ordinaryError(_ error: PlaybackError) -> some View {
         let item = session.item
         let canTryAnother = item.map { canChooseRelease(for: $0.key) } ?? false
         var actions: [PlayerMessageCard.Action] = []
@@ -2387,8 +2638,8 @@ struct PlayerView: View {
     private func retryPlayback() {
         // Recovery is opening another release: restarting the dead one would undo it.
         guard !session.isRecovering, let item = session.item, let resource = session.currentResource else { return }
-        let position = session.position
-        Task { await session.start(item, resource: resource, resume: true, startAt: position > 1 ? position : nil) }
+        let position = session.releasePosition
+        Task { await session.start(item, resource: resource, resume: true, startAt: position) }
     }
 
     /// Add-ons can offer other releases of catalog titles (not files or links).
@@ -2729,157 +2980,6 @@ extension View {
     }
 }
 
-/// Search Online: every site that's on (OpenSubtitles, Subdl, Podnapisi,
-/// the Jellyfin server) at once, one list with the best match for this
-/// release first and the site under each; the chosen one is added.
-struct SubtitleSearchSheet: View {
-    @Environment(AppModel.self) private var app
-    @Environment(\.dismiss) private var dismiss
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    let key: MediaKey
-    /// The release playing (file or release name), to rank matches.
-    var release: String?
-    var title: String?
-    let onPick: (URL) -> Void
-    @State private var results: [OnlineSubtitle]?
-    @State private var failures: [String] = []
-    @State private var error: String?
-    @State private var downloading: String?
-    @State private var filterText = ""
-    @State private var selectedLanguage: String?
-
-    private var availableLanguages: [String] {
-        guard let results else { return [] }
-        let langs = Set(results.compactMap { $0.language?.lowercased() }.filter { !$0.isEmpty })
-        return langs.sorted()
-    }
-
-    private var filteredResults: [OnlineSubtitle] {
-        guard let results else { return [] }
-        let q = filterText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        return results.filter { r in
-            if let lang = selectedLanguage, r.language?.lowercased() != lang { return false }
-            if !q.isEmpty, !r.release.lowercased().contains(q) { return false }
-            return true
-        }
-    }
-
-    var body: some View {
-        NavigationStack {
-            VStack(spacing: 0) {
-                if let results, !results.isEmpty {
-                    VStack(spacing: Spacing.s) {
-                        HStack(spacing: Spacing.s) {
-                            Image(systemName: "magnifyingglass").foregroundStyle(Palette.textSecondary)
-                            TextField("Filter by release name…", text: $filterText)
-                                .textFieldStyle(.plain)
-                            if !filterText.isEmpty {
-                                Button { filterText = "" } label: {
-                                    Image(systemName: "xmark.circle.fill").foregroundStyle(Palette.textSecondary)
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                        .padding(.horizontal, Spacing.m).padding(.vertical, Spacing.s)
-                        .background(Palette.elevated, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
-                        if availableLanguages.count > 1 {
-                            ScrollView(.horizontal, showsIndicators: false) {
-                                HStack(spacing: Spacing.xs) {
-                                    CategoryChip("All", selected: selectedLanguage == nil) { selectedLanguage = nil }
-                                    ForEach(availableLanguages, id: \.self) { code in
-                                        let name = Locale.current.localizedString(forLanguageCode: code) ?? code.uppercased()
-                                        CategoryChip(name, selected: selectedLanguage == code) {
-                                            selectedLanguage = selectedLanguage == code ? nil : code
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    .padding(.horizontal, Spacing.m).padding(.vertical, Spacing.s)
-                }
-                Group {
-                    if let results, results.isEmpty {
-                        ContentUnavailableView("No subtitles found", systemImage: "captions.bubble",
-                                               description: Text("Try another preferred language in Settings › Languages, or turn on more sites in Settings › Subtitles."))
-                    } else if results != nil, filteredResults.isEmpty {
-                        ContentUnavailableView("No matching subtitles", systemImage: "line.3.horizontal.decrease.circle",
-                                               description: Text("Clear the filter to see all results."))
-                    } else if results != nil {
-                        List(filteredResults) { r in
-                            Button { Task { await pick(r) } } label: {
-                                HStack {
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(r.release).lineLimit(2)
-                                        Text(details(r)).font(.caption).foregroundStyle(Palette.textSecondary)
-                                    }
-                                    Spacer()
-                                    if downloading == r.id { ProgressView().controlSize(.small) }
-                                }
-                            }
-                            .disabled(downloading != nil)
-                        }
-                    } else if error == nil {
-                        ProgressView("Searching…")
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    }
-                }
-                // Searching fades into the results, and a language chip into its matches.
-                .animation(Motion.standard(reduceMotion), value: results?.count)
-                .animation(Motion.standard(reduceMotion), value: selectedLanguage)
-            }
-            .safeAreaInset(edge: .bottom) {
-                VStack(spacing: 4) {
-                    if let error { Text(error).font(.footnote).foregroundStyle(Palette.warning) }
-                    if !failures.isEmpty {
-                        Text("\(failures.joined(separator: ", ")) didn't answer.").font(.footnote).foregroundStyle(Palette.textSecondary)
-                    }
-                    Text("Sites: \(app.enabledSubtitleSites.map(\.title).joined(separator: ", ")). Choose in Settings › Subtitles.")
-                        .font(.caption).foregroundStyle(Palette.textTertiary)
-                }
-                .padding()
-            }
-            .navigationTitle("Subtitles")
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
-        }
-        #if os(macOS)
-        .frame(minWidth: 460, minHeight: 420)
-        #endif
-        .preferredColorScheme(.dark)
-        .task {
-            let found = await app.searchAllSubtitles(for: key, release: release, title: title)
-            results = found.results
-            failures = found.failures
-            if found.results.isEmpty, !found.failures.isEmpty, found.failures.count == app.enabledSubtitleSites.filter(app.canAsk).count {
-                error = "No site could be reached. Check your connection and keys in Settings › Subtitles."
-            }
-        }
-    }
-
-    /// "OpenSubtitles · English · ✓ Exact · SDH"
-    private func details(_ r: OnlineSubtitle) -> String {
-        var parts = [r.site.title]
-        parts.append(r.language.flatMap { Locale.current.localizedString(forLanguageCode: $0) } ?? r.language ?? "Unknown")
-        if r.site == .jellyfin { parts.append("Server") }
-        else if let release, SubtitleSearchMerge.matchScore(r.release, release) >= SubtitleSearchMerge.exactThreshold { parts.append("✓ Exact") }
-        if r.downloadCount > 0 { parts.append("\(r.downloadCount) downloads") }
-        if r.hearingImpaired { parts.append("SDH") }
-        if r.machineTranslated { parts.append("Machine translated") }
-        return parts.joined(separator: " · ")
-    }
-
-    private func pick(_ r: OnlineSubtitle) async {
-        downloading = r.id; error = nil
-        defer { downloading = nil }
-        do {
-            onPick(try await app.downloadSubtitle(r))
-            dismiss()
-        } catch {
-            self.error = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
-        }
-    }
-}
-
 /// Seek to a typed time (h:mm:ss, mm:ss or seconds). The placeholder is where
 /// you are now, so its shape always fits the video, and the footer says why Go
 /// is greyed out rather than leaving it to be guessed.
@@ -3052,6 +3152,7 @@ private struct StreamDetailWatchers: ViewModifier {
     let switches: Int
     let controlsVisible: Bool
     @Binding var badges: [String]
+    @Binding var range: PlaybackDiagnostics.DynamicRange?
     @Binding var shown: Bool
     let onNextRelease: (String) -> Void
 
@@ -3060,18 +3161,22 @@ private struct StreamDetailWatchers: ViewModifier {
             // Once the video plays (the engines fill their track details in
             // with the first frames), and again for each new stream.
             // AVPlayer fills some in later, so they're read again a few seconds on.
-            .task(id: "\(session.currentResource?.url.absoluteString ?? "")|\(session.slowSnapshot.status == .playing)") {
+            .task(id: "\(session.currentResource?.url.absoluteString ?? "")|\(ObjectIdentifier(session.engine))|\(session.slowSnapshot.status == .playing)") {
                 guard session.slowSnapshot.status == .playing else { return }
                 for wait in [1, 4] {
                     try? await Task.sleep(for: .seconds(wait))
                     guard !Task.isCancelled else { return }
                     let name = session.currentResource.map { ($0.variant.displayName as NSString).lastPathComponent }
-                    let read = StreamBadges.make(session.engine.diagnostics(), releaseName: name)
+                    let diagnostics = session.engine.diagnostics()
+                    // Badges can fall back to the file name. Subtitles never do.
+                    range = diagnostics.dynamicRange
+                    let read = StreamBadges.make(diagnostics, releaseName: name)
                     if read != badges { badges = read }
                 }
             }
             // The last stream's badges don't stay up over the next one.
-            .onChange(of: session.currentResource?.url) { badges = [] }
+            .onChange(of: session.currentResource?.url) { badges = []; range = nil }
+            .onChange(of: ObjectIdentifier(session.engine)) { badges = []; range = nil }
             // The badges come with the controls and leave after a few seconds, so
             // they're seen as a video starts without crowding the top bar.
             .task(id: "\(controlsVisible)|\(badges)") {

@@ -94,27 +94,45 @@ enum KeyHandoffMessage: Codable, Equatable, Sendable {
     /// iPhone → TV: its half, which must match the commitment.
     case reveal(publicKey: Data, nonce: Data)
     /// iPhone → TV: the bundle, sealed (ChaCha20-Poly1305), once you've compared the numbers.
+    /// Kept 100% backwards-compatible for legacy `KeyBundle` transfers.
     case sealed(Data)
+    /// iPhone → TV: begins a versioned, zlib-compressed, chunked transfer (supports >64 KB up to 10 MB).
+    case chunkedStart(KeyHandoffChunkHeader)
+    /// iPhone → TV: one individually-sealed chunk of a chunked transfer.
+    case chunk(KeyHandoffChunkFrame)
+    /// iPhone → TV: marks the end of all chunks in a chunked transfer.
+    case chunkedEnd
     /// TV → iPhone: it arrived and opened.
     case received
 }
 
 enum KeyHandoffError: LocalizedError, Equatable {
-    case closed, tooLarge, unexpected, commitmentMismatch, cantOpen
+    case closed, tooLarge, unexpected, commitmentMismatch, cantOpen, localNetworkDenied, timedOut
 
     var errorDescription: String? {
         switch self {
         case .closed: String(localized: "The connection closed. Try again.")
         case .tooLarge, .unexpected: String(localized: "The other device answered something Bluebox didn't expect.")
         case .commitmentMismatch, .cantOpen: String(localized: "The keys couldn't be checked, so they weren't used. Try again.")
+        case .localNetworkDenied: String(localized: "Allow Local Network access for Bluebox in Settings to send keys to your Apple TV.")
+        case .timedOut: String(localized: "The connection timed out. Make sure both devices are on the same Wi-Fi network and try again.")
         }
+    }
+
+    static func isPolicyDenied(_ error: NWError) -> Bool {
+        if case .dns(let code) = error, code == DNSServiceErrorType(kDNSServiceErr_PolicyDenied) { return true }
+        if case .posix(let code) = error, code == .EPERM { return true }
+        return false
     }
 }
 
 /// Length-prefixed JSON messages over a TCP connection.
 final class KeyHandoffConnection: @unchecked Sendable {
     static let serviceType = "_bluebox-keys._tcp"
-    private static let maxLength = 64 * 1024
+    /// Per-frame ceiling (128 KB). Legacy `KeyBundle` frames stay under 64 KB;
+    /// chunked transfers send 32 KB compressed chunks (~44 KB Base64 JSON per frame)
+    /// and reassemble payloads up to `KeyHandoffChunking.maxUncompressedBytes` (10 MB).
+    static let maxLength = 128 * 1024
 
     let connection: NWConnection
     private let queue = DispatchQueue(label: "app.bluebox.keyhandoff")
@@ -126,18 +144,42 @@ final class KeyHandoffConnection: @unchecked Sendable {
     }
 
     /// Starts the connection and waits until it's ready.
-    func start() async throws {
+    func start(timeout: Duration = .seconds(20)) async throws {
         let once = ResumeOnce()
-        try await withCheckedThrowingContinuation { (c: CheckedContinuation<Void, Error>) in
-            connection.stateUpdateHandler = { state in
-                switch state {
-                case .ready: if once.claim() { c.resume() }
-                case .failed(let e), .waiting(let e): if once.claim() { c.resume(throwing: e) }
-                case .cancelled: if once.claim() { c.resume(throwing: KeyHandoffError.closed) }
-                default: break
+        let timeoutTask = Task { [weak self] in
+            try? await Task.sleep(for: timeout)
+            guard !Task.isCancelled else { return }
+            self?.connection.cancel()
+        }
+        defer { timeoutTask.cancel() }
+        do {
+            try await withTaskCancellationHandler {
+                try await withCheckedThrowingContinuation { (c: CheckedContinuation<Void, Error>) in
+                    connection.stateUpdateHandler = { state in
+                        switch state {
+                        case .ready:
+                            if once.claim() { c.resume() }
+                        case .failed(let e):
+                            let mapped: Error = KeyHandoffError.isPolicyDenied(e) ? KeyHandoffError.localNetworkDenied : e
+                            if once.claim() { c.resume(throwing: mapped) }
+                        case .waiting(let e):
+                            // Transient .waiting happens while Bonjour resolves or iOS asks for
+                            // Local Network permission; fail immediately only if access was denied.
+                            if KeyHandoffError.isPolicyDenied(e) {
+                                if once.claim() { c.resume(throwing: KeyHandoffError.localNetworkDenied) }
+                            }
+                        case .cancelled:
+                            if once.claim() { c.resume(throwing: KeyHandoffError.closed) }
+                        default: break
+                        }
+                    }
+                    connection.start(queue: queue)
                 }
+            } onCancel: {
+                connection.cancel()
             }
-            connection.start(queue: queue)
+        } catch KeyHandoffError.closed where !Task.isCancelled && !timeoutTask.isCancelled {
+            throw KeyHandoffError.timedOut
         }
     }
 
@@ -162,13 +204,24 @@ final class KeyHandoffConnection: @unchecked Sendable {
     func cancel() { connection.cancel() }
 
     private func read(_ count: Int) async throws -> Data {
-        try await withCheckedThrowingContinuation { (c: CheckedContinuation<Data, Error>) in
-            connection.receive(minimumIncompleteLength: count, maximumLength: count) { data, _, complete, error in
-                if let error { c.resume(throwing: error) }
-                else if let data, data.count == count { c.resume(returning: data) }
-                else { c.resume(throwing: complete ? KeyHandoffError.closed : KeyHandoffError.unexpected) }
+        var buffer = Data()
+        buffer.reserveCapacity(count)
+        while buffer.count < count {
+            let remaining = count - buffer.count
+            let chunk: Data = try await withTaskCancellationHandler {
+                try await withCheckedThrowingContinuation { (c: CheckedContinuation<Data, Error>) in
+                    connection.receive(minimumIncompleteLength: 1, maximumLength: remaining) { data, _, complete, error in
+                        if let error { c.resume(throwing: error) }
+                        else if let data, !data.isEmpty { c.resume(returning: data) }
+                        else { c.resume(throwing: complete ? KeyHandoffError.closed : KeyHandoffError.unexpected) }
+                    }
+                }
+            } onCancel: {
+                connection.cancel()
             }
+            buffer.append(chunk)
         }
+        return buffer
     }
 }
 
@@ -193,6 +246,8 @@ final class KeyHandoffReceiver {
         case comparing(code: String, from: String)
         /// The keys arrived: Use These Keys or Not Now.
         case received(KeyBundle, from: String)
+        /// A full backup snapshot arrived over chunked transfer: Merge, Replace, or Not Now.
+        case receivedSnapshot(BackupSnapshot, from: String)
         case failed(String)
     }
 
@@ -239,7 +294,13 @@ final class KeyHandoffReceiver {
         // One iPhone at a time; a second is turned away until this one is done.
         guard current == nil else { connection.connection.start(queue: .main); connection.cancel(); return }
         current = connection
-        Task {
+        Task { [weak self] in
+            let timeout = Task {
+                try? await Task.sleep(for: .seconds(60))
+                guard !Task.isCancelled, self?.current === connection else { return }
+                connection.cancel()
+            }
+            defer { timeout.cancel() }
             do {
                 try await connection.start()
                 guard case .hello(let name, let commitment) = try await connection.receive() else { throw KeyHandoffError.unexpected }
@@ -249,24 +310,60 @@ final class KeyHandoffReceiver {
                 guard case .reveal(let theirs, let nonce) = try await connection.receive() else { throw KeyHandoffError.unexpected }
                 guard KeyHandoffCrypto.commitment(publicKey: theirs, nonce: nonce) == commitment else { throw KeyHandoffError.commitmentMismatch }
                 let shared = try mine.sharedSecretFromKeyAgreement(with: .init(rawRepresentation: theirs))
+                guard let self, self.current === connection else { return }
                 phase = .comparing(code: KeyHandoffCrypto.comparisonCode(shared, phone: theirs, tv: myPublic), from: name)
-                guard case .sealed(let sealed) = try await connection.receive() else { throw KeyHandoffError.unexpected }
                 let key = KeyHandoffCrypto.sealingKey(shared, phone: theirs, tv: myPublic)
-                guard let opened = try? ChaChaPoly.open(ChaChaPoly.SealedBox(combined: sealed), using: key),
-                      let bundle = try? JSONDecoder().decode(KeyBundle.self, from: opened) else { throw KeyHandoffError.cantOpen }
-                try? await connection.send(.received)
-                connection.cancel()
-                guard current === connection else { return }
-                current = nil
-                phase = .received(bundle, from: name)
+                let nextMessage = try await connection.receive()
+                switch nextMessage {
+                case .sealed(let sealed):
+                    guard let opened = try? ChaChaPoly.open(ChaChaPoly.SealedBox(combined: sealed), using: key),
+                          let bundle = try? JSONDecoder().decode(KeyBundle.self, from: opened) else { throw KeyHandoffError.cantOpen }
+                    try? await connection.send(.received)
+                    connection.cancel()
+                    guard current === connection else { return }
+                    current = nil
+                    phase = .received(bundle, from: name)
+                case .chunkedStart(let header):
+                    var reassembler = try KeyHandoffChunking.Reassembler(header: header, key: key)
+                    for _ in 0..<header.totalChunks {
+                        guard case .chunk(let frame) = try await connection.receive() else {
+                            throw KeyHandoffError.unexpected
+                        }
+                        try reassembler.append(frame)
+                    }
+                    guard case .chunkedEnd = try await connection.receive() else {
+                        throw KeyHandoffError.unexpected
+                    }
+                    let payload = try reassembler.finalize()
+                    switch header.kind {
+                    case .keyBundle:
+                        guard let bundle = try? JSONDecoder().decode(KeyBundle.self, from: payload) else {
+                            throw KeyHandoffError.cantOpen
+                        }
+                        try? await connection.send(.received)
+                        connection.cancel()
+                        guard current === connection else { return }
+                        current = nil
+                        phase = .received(bundle, from: name)
+                    case .backupSnapshot:
+                        let snapshot = try BackupSnapshot.decode(from: payload)
+                        try? await connection.send(.received)
+                        connection.cancel()
+                        guard current === connection else { return }
+                        current = nil
+                        phase = .receivedSnapshot(snapshot, from: name)
+                    }
+                default:
+                    throw KeyHandoffError.unexpected
+                }
             } catch {
                 connection.cancel()
-                guard current === connection else { return }
-                current = nil
+                guard let self, self.current === connection else { return }
+                self.current = nil
                 // An iPhone that gave up (Cancel, or the numbers didn't match) just goes back to waiting.
-                if case .comparing = phase { phase = .waiting } else if error as? KeyHandoffError != .closed {
-                    phase = .failed((error as? LocalizedError)?.errorDescription ?? error.localizedDescription)
-                } else { phase = .waiting }
+                if case .comparing = self.phase { self.phase = .waiting } else if error as? KeyHandoffError != .closed {
+                    self.phase = .failed((error as? LocalizedError)?.errorDescription ?? error.localizedDescription)
+                } else { self.phase = .waiting }
             }
         }
     }
@@ -290,7 +387,7 @@ final class KeyHandoffSender {
     struct FoundTV: Identifiable, Hashable {
         let name: String
         let endpoint: NWEndpoint
-        var id: String { name }
+        var id: NWEndpoint { endpoint }
     }
 
     enum Phase: Equatable {
@@ -312,6 +409,23 @@ final class KeyHandoffSender {
     func startBrowsing() {
         guard browser == nil else { return }
         let browser = NWBrowser(for: .bonjour(type: KeyHandoffConnection.serviceType, domain: nil), using: .tcp)
+        browser.stateUpdateHandler = { [weak self] state in
+            Task { @MainActor in
+                guard let self, self.browser === browser else { return }
+                switch state {
+                case .failed(let e):
+                    let message = KeyHandoffError.isPolicyDenied(e)
+                        ? KeyHandoffError.localNetworkDenied.localizedDescription
+                        : e.localizedDescription
+                    if case .browsing = self.phase { self.phase = .failed(message) }
+                case .waiting(let e) where KeyHandoffError.isPolicyDenied(e):
+                    if case .browsing = self.phase {
+                        self.phase = .failed(KeyHandoffError.localNetworkDenied.localizedDescription)
+                    }
+                default: break
+                }
+            }
+        }
         browser.browseResultsChangedHandler = { [weak self] results, _ in
             let found = results.compactMap { result -> FoundTV? in
                 guard case .service(let name, _, _, _) = result.endpoint else { return nil }
@@ -354,12 +468,20 @@ final class KeyHandoffSender {
     }
 
     /// The numbers match: seal the bundle and send it.
+    /// Uses the legacy single-frame `.sealed` message when it fits within 64 KB so older
+    /// Apple TVs remain 100% compatible, and falls back to chunked transfer for larger bundles.
     func send(_ bundle: KeyBundle) async {
         guard let connection, let sealingKey, case .comparing(_, let tv) = phase else { return }
         phase = .sending
         do {
-            let sealed = try ChaChaPoly.seal(try JSONEncoder().encode(bundle), using: sealingKey).combined
-            try await connection.send(.sealed(sealed))
+            let encoded = try JSONEncoder().encode(bundle)
+            let sealed = try ChaChaPoly.seal(encoded, using: sealingKey).combined
+            // Base64 expands by ~4/3; 44 KB raw stays well under the 64 KB legacy wire frame cap.
+            if sealed.count <= 44 * 1024 {
+                try await connection.send(.sealed(sealed))
+            } else {
+                try await sendChunked(payload: encoded, kind: .keyBundle, using: sealingKey, on: connection)
+            }
             guard case .received = try await connection.receive() else { throw KeyHandoffError.unexpected }
             connection.cancel()
             self.connection = nil
@@ -368,6 +490,37 @@ final class KeyHandoffSender {
         } catch {
             fail(error, on: connection)
         }
+    }
+
+    /// Sends a full `BackupSnapshot` (including large libraries >64 KB) using zlib compression and chunking.
+    func sendSnapshot(_ snapshot: BackupSnapshot) async {
+        guard let connection, let sealingKey, case .comparing(_, let tv) = phase else { return }
+        phase = .sending
+        do {
+            let encoded = try snapshot.encodedData()
+            try await sendChunked(payload: encoded, kind: .backupSnapshot, using: sealingKey, on: connection)
+            guard case .received = try await connection.receive() else { throw KeyHandoffError.unexpected }
+            connection.cancel()
+            self.connection = nil
+            self.sealingKey = nil
+            phase = .sent(tv: tv)
+        } catch {
+            fail(error, on: connection)
+        }
+    }
+
+    private func sendChunked(
+        payload: Data,
+        kind: KeyHandoffPayloadKind,
+        using key: SymmetricKey,
+        on connection: KeyHandoffConnection
+    ) async throws {
+        let (header, chunks) = try KeyHandoffChunking.encode(payload: payload, kind: kind, using: key)
+        try await connection.send(.chunkedStart(header))
+        for chunk in chunks {
+            try await connection.send(.chunk(chunk))
+        }
+        try await connection.send(.chunkedEnd)
     }
 
     /// Back to the list (the numbers didn't match, or you changed your mind).

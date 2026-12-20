@@ -56,6 +56,7 @@ public final class RemoteFocus {
         /// How its view draws its ring, told only when that changes (`syncLooks`). nil in tests.
         var look: RemoteFocusLook? = nil
         var select: @MainActor () -> Void
+        var text: Binding<String>? = nil
     }
 
     /// A sheet or overlay over the window.
@@ -194,6 +195,24 @@ public final class RemoteFocus {
 
     func isFocused(_ instance: UUID) -> Bool { visible && !covered && focused == instance && targets[instance]?.layer == topLayer }
 
+    /// The Siri Remote and the phone share one position. A late loss of
+    /// focus from the old card mustn't clear a move to a different card.
+    func tvFocusChanged(_ instance: UUID, active: Bool) {
+        guard !covered, targets[instance]?.layer == topLayer else { return }
+        if active {
+            guard focused != instance else { return }
+            hide()
+            focused = instance
+            hiddenByMac = true
+        } else {
+            guard focused == instance else { return }
+            hide()
+            focused = nil
+            hiddenByMac = false
+        }
+        onChange?()
+    }
+
     /// The item whose view draws the ring now.
     @ObservationIgnored private var lit: UUID?
 
@@ -214,6 +233,7 @@ public final class RemoteFocus {
     func setCovered(_ on: Bool) {
         guard on != covered else { return }
         covered = on
+        if on { stopRepeating() }
         refocus?.cancel(); follow?.cancel(); coast?.cancel(); relocate?.cancel()
         invalidate()
         if on {
@@ -247,7 +267,7 @@ public final class RemoteFocus {
 
     /// The remote's Back: close an open menu, else the top sheet or overlay. False when none is up.
     func dismissTopModal() -> Bool {
-        if let menu = BlueboxMenuRemote.current { menu.dismiss(); return true }
+        if let menu = BlueboxMenuRemote.current { menu.dismiss(returnFocus: true); return true }
         guard let top = modals.values.max(by: { $0.layer < $1.layer }) else { return false }
         top.dismiss()
         return true
@@ -307,7 +327,8 @@ public final class RemoteFocus {
         }
         for (id, t) in marked {
             out.append(Candidate(ref: .target(id), id: t.id, frame: t.frame,
-                                 item: RemoteScreenItem(label: t.label, kind: t.kind, image: t.image), section: t.section))
+                                 item: RemoteScreenItem(label: t.label, kind: t.kind, image: t.image,
+                                                        value: t.text?.wrappedValue), section: t.section))
         }
         // An overlay in the main window (the season list) covers the page: only its own controls are in reach.
         let overlay: CGRect? = active == .main && topLayer > 0
@@ -450,6 +471,13 @@ public final class RemoteFocus {
     /// pointer, the one with the cursor): its whole text, replaced.
     func type(_ text: String, driver: String) {
         stopRepeating()
+        if let (_, target) = current, let binding = target.text {
+            guard !covered, target.kind == .field, frame(of: target) != nil else { return }
+            binding.wrappedValue = String(text.prefix(512))
+            show(driver: driver)
+            invalidate()
+            return
+        }
         guard let platform else { return }
         let point: CGPoint?
         if pointerMode { point = nil } else {
@@ -503,6 +531,7 @@ public final class RemoteFocus {
 
     /// An item of the open menu, picked on the phone.
     func pickMenuItem(_ index: Int, driver: String) {
+        stopRepeating()
         BlueboxMenuRemote.current?.pick(index)
         show(driver: driver)
     }
@@ -631,6 +660,20 @@ public final class RemoteFocus {
     }
 
     private static func step(from here: Candidate, toward direction: RemoteDirection, in all: [Candidate]) -> Candidate? {
+        #if os(tvOS)
+        // During a launch or a vertical scroll, a neighbouring shelf can
+        // cross the card's old frame. Stay in the same row on a sideways swipe.
+        if direction == .left || direction == .right {
+            let resume = here.id.hasPrefix("resume:")
+            let row = all.filter { item in
+                guard item.id.hasPrefix("resume:") == resume, item.section == here.section else { return false }
+                if !resume, item.frame.minY >= here.frame.maxY || item.frame.maxY <= here.frame.minY { return false }
+                let delta = item.frame.midX - here.frame.midX
+                return direction == .left ? delta < -4 : delta > 4
+            }
+            return row.min { abs($0.frame.midX - here.frame.midX) < abs($1.frame.midX - here.frame.midX) }
+        }
+        #endif
         let others = all.enumerated().filter { !same($0.element.ref, here.ref) }.map { ($0.offset, $0.element.frame) }
         return nearest(from: here.frame, in: others, toward: direction).map { all[$0] }
     }
@@ -748,6 +791,7 @@ public final class RemoteFocus {
     }
 
     private func menuChanged() {
+        if BlueboxMenuRemote.current == nil { stopRepeating() }
         if BlueboxMenuRemote.current != nil, visible { show(driver: driver) }
         onChange?()
     }
@@ -907,6 +951,25 @@ extension View {
         modifier(RemoteFocusable(id: id, label: label, cornerRadius: cornerRadius, layer: layer, kind: kind, image: image, select: select))
     }
 
+    // Only opt in fields whose contents may be sent to the paired phone.
+    @ViewBuilder func tvRemoteField(_ id: String, label: String, text: Binding<String>, layer: Int = 0) -> some View {
+        #if os(tvOS)
+        modifier(RemoteFocusable(id: id, label: label, cornerRadius: Radius.control, layer: layer,
+                                 kind: .field, image: nil, select: {}, text: text))
+        #else
+        self
+        #endif
+    }
+
+    @ViewBuilder func tvRemoteAction(_ id: String, label: String, layer: Int = 0,
+                                     action: @escaping @MainActor () -> Void) -> some View {
+        #if os(tvOS)
+        remoteFocusable(id, label: label, layer: layer, select: action)
+        #else
+        self
+        #endif
+    }
+
     /// Names the row the remote's items here sit in ("Continue Watching"), for the phone.
     func remoteSection(_ title: String) -> some View { environment(\.remoteSection, title) }
 
@@ -928,7 +991,7 @@ private struct RemoteModal: ViewModifier {
     @State private var instance = UUID()
 
     func body(content: Content) -> some View {
-        #if os(macOS)
+        #if os(macOS) || os(tvOS)
         let close = dismiss ?? { [dismissSheet] in dismissSheet() }
         content
             .onAppear { app.remoteFocus.addModal(instance, .init(layer: layer, dismiss: close)) }
@@ -944,6 +1007,9 @@ private struct RemoteModal: ViewModifier {
 /// keeps the box, not a closure captured when it was last registered.
 @MainActor private final class TargetBox {
     var select: @MainActor () -> Void = {}
+    #if os(tvOS)
+    var bounds = CGRect.zero
+    #endif
     #if os(macOS)
     /// Behind the item, its size (`ScrollIntoView`): where the item is, whenever the remote asks.
     weak var view: NSView?
@@ -989,6 +1055,7 @@ private struct RemoteFocusable: ViewModifier {
     let kind: RemoteScreenItem.Kind
     let image: URL?
     let select: @MainActor () -> Void
+    var text: Binding<String>? = nil
 
     @Environment(AppModel.self) private var app
     @Environment(\.remoteSection) private var section
@@ -998,6 +1065,10 @@ private struct RemoteFocusable: ViewModifier {
     @State private var instance = UUID()
     @State private var box = TargetBox()
     @State private var look = RemoteFocusLook()
+    #if os(tvOS)
+    @FocusState private var tvFocused: Bool
+    @Environment(\.isEnabled) private var enabled
+    #endif
 
     func body(content: Content) -> some View {
         #if os(macOS)
@@ -1050,13 +1121,41 @@ private struct RemoteFocusable: ViewModifier {
             .onChange(of: kind) { register() }
             .onChange(of: image) { register() }
             .onDisappear { focus.unregister(instance) }
+        #elseif os(tvOS)
+        let focus = app.remoteFocus
+        let reachable = app.featureSwitches.allowRemoteControl && isTabVisible && isTopPage && enabled
+        let _ = (box.select = select)
+        content
+            .focused($tvFocused)
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { box.bounds = $0 }
+            .onChange(of: reachable, initial: true) { _, _ in register() }
+            .onChange(of: id) { register() }
+            .onChange(of: label) { register() }
+            .onChange(of: image) { register() }
+            .onChange(of: look.on) { _, on in
+                if reachable, on { tvFocused = true }
+            }
+            .onChange(of: tvFocused) { _, active in
+                if reachable { focus.tvFocusChanged(instance, active: active) }
+            }
+            .onDisappear { focus.unregister(instance) }
         #else
         content
         #endif
     }
 
     private func register() {
-        #if os(macOS)
+        #if os(tvOS)
+        let focus = app.remoteFocus
+        guard enabled, isTabVisible, isTopPage, app.featureSwitches.allowRemoteControl else {
+            focus.unregister(instance)
+            return
+        }
+        focus.register(instance, .init(id: id, label: label, frame: .zero, layer: layer, kind: kind, image: image,
+                                       section: section, locate: { [box] in box.bounds }, look: look,
+                                       select: { [box] in box.select() }, text: text))
+        if tvFocused { focus.tvFocusChanged(instance, active: true) }
+        #elseif os(macOS)
         // A page pushed over this one, or another tab, hides it from the remote.
         // So does remote control being off (Privacy & Features).
         guard isTabVisible, isTopPage, app.featureSwitches.allowRemoteControl else { app.remoteFocus.unregister(instance); return }

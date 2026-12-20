@@ -209,7 +209,7 @@ extension AppModel {
         }
         input.downloaded = await titles(for: order).compactMap { $0 }
 
-        if let watching = try? await store.continueWatching(limit: 30) {
+        if let watching = try? await watchingProgress(limit: 30) {
             var shown = Set<MediaKey>()
             let keys = watching.map { $0.key.seriesKey ?? $0.key }.filter { shown.insert($0).inserted }
             input.watching = await titles(for: keys).compactMap { $0 }

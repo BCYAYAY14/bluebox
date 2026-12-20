@@ -429,6 +429,7 @@ struct FilterChip: View {
     var body: some View {
         Button(action: action) { FilterChipLabel(title: title, systemImage: systemImage, selected: selected, opensMenu: opensMenu, hovering: hovering) }
             .buttonStyle(PressableStyle())
+            .tvRemoteAction("filter:\(title)", label: title) { action() }
             .onHover { hovering = $0 }
             .animation(Motion.hover, value: hovering)
             .animation(Motion.snappy(reduceMotion), value: selected)
@@ -448,13 +449,18 @@ struct FilterChipLabel: View {
         HStack(spacing: 4) {
             if let systemImage { Image(systemName: systemImage).font(.caption2.weight(.bold)) }
             Text(ui: title).lineLimit(1)
-            if opensMenu { Image(systemName: "chevron.down").font(.system(size: 8, weight: .heavy)) }
+            if opensMenu { Image(systemName: "chevron.down").font(.caption2.weight(.heavy)) }
         }
         // CategoryChip's look (Library, New & Hot), so a chosen chip reads the same everywhere.
         .font(.subheadline.weight(selected ? .semibold : .medium))
         .foregroundStyle(Palette.textPrimary)
+        #if os(tvOS)
+        .padding(.horizontal, 28)
+        .frame(minHeight: 68)
+        #else
         .padding(.horizontal, 14)
         .frame(minHeight: 34)
+        #endif
         .background(selected ? Palette.brand.opacity(0.28) : (hovering ? Palette.glassFill : .clear), in: RoundedRectangle(cornerRadius: Radius.chip, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: Radius.chip, style: .continuous).strokeBorder(selected ? Palette.brandBright.opacity(0.9) : .white.opacity(0.45), lineWidth: 1))
         .contentShape(RoundedRectangle(cornerRadius: Radius.chip, style: .continuous))
@@ -470,7 +476,7 @@ struct ChipRow<Content: View>: View {
 
     var body: some View {
         ScrollView(.horizontal) {
-            HStack(spacing: 6) { content }
+            HStack(spacing: Spacing.chipGap) { content }
                 .padding(.horizontal, inset)
         }
         .scrollIndicators(.hidden)

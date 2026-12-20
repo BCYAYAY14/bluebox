@@ -88,6 +88,8 @@ struct TopNavBar: View {
     var scrolled = false
     let sources: [SidebarSource]
     let downloads: Int
+    /// Shown only when at least one live TV / sports add-on is enabled.
+    var hasLive = false
     let canGoBack: Bool
     let back: () -> Void
     /// "Real-Debrid" etc. once a debrid library is set up; nil hides its entry.
@@ -177,6 +179,9 @@ struct TopNavBar: View {
             .keyboardShortcut("2", modifiers: .command)
         NavText("Movies", selected: tab == .movies, underline: underline) { select(.movies) }
             .keyboardShortcut("3", modifiers: .command)
+        if hasLive {
+            NavText("Live", selected: tab == .live, underline: underline) { select(.live) }
+        }
         NavText("New & Hot", selected: tab == .newHot, underline: underline) { select(.newHot) }
             .keyboardShortcut("4", modifiers: .command)
         NavText("My List", selected: tab == .myList || tab == .watching, underline: underline) { select(.myList) }
@@ -217,6 +222,9 @@ struct TopNavBar: View {
                 BlueboxMenuButton("Home", systemImage: "house", checked: tab == .home, shortcut: shortcut(1)) { select(.home) }
                 BlueboxMenuButton("TV Shows", systemImage: "tv", checked: tab == .shows, shortcut: shortcut(2)) { select(.shows) }
                 BlueboxMenuButton("Movies", systemImage: "film", checked: tab == .movies, shortcut: shortcut(3)) { select(.movies) }
+                if hasLive {
+                    BlueboxMenuButton("Live", systemImage: "dot.radiowaves.left.and.right", checked: tab == .live) { select(.live) }
+                }
                 BlueboxMenuButton("New & Hot", systemImage: "flame", checked: tab == .newHot, shortcut: shortcut(4)) { select(.newHot) }
                 BlueboxMenuButton("My List", systemImage: "plus.rectangle.on.rectangle", checked: tab == .myList || tab == .library,
                                   shortcut: shortcut(5)) { select(.myList) }
@@ -267,6 +275,7 @@ struct TopNavBar: View {
         case .home: "Home"
         case .shows: "TV Shows"
         case .movies: "Movies"
+        case .live: "Live"
         case .newHot: "New & Hot"
         case .search: "Search"
         case .myList, .library: "My List"
@@ -458,14 +467,15 @@ struct CompactHomeHeader: View {
                     .accessibilityLabel("Show Everything")
                     .transition(Motion.pop(reduceMotion, scale: 0.5))
                 }
-                ForEach([HomeCategory.series, .movies], id: \.self) { c in
+                let visibleCategories: [HomeCategory] = app.hasLiveAddons ? [.series, .movies, .live] : [.series, .movies]
+                ForEach(visibleCategories, id: \.self) { c in
                     if category == .all || category == c {
                         CategoryChip(c.title, selected: category == c) { setCategory(category == c ? .all : c) }
                             .fixedSize()
                             .transition(.opacity)
                     }
                 }
-                if genres.hasGenres != false { categoriesMenu }
+                if category != .live, genres.hasGenres != false { categoriesMenu }
             }
             .padding(.horizontal, Spacing.l)
             .frame(height: 44)

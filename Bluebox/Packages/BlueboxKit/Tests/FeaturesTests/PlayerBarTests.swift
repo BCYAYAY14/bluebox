@@ -1,9 +1,51 @@
 import CoreGraphics
+import Domain
 @testable import Features
 import Foundation
 import Playback
+import Subtitles
 import Testing
 import TorrentStreaming
+
+@Suite struct TVTransportTests {
+    @Test func directionAndUserIntervalsSurviveAcceleration() {
+        #expect(TVTransport.step(seconds: -10, repeatIndex: 0) == -10)
+        #expect(TVTransport.step(seconds: -10, repeatIndex: 3) == -20)
+        #expect(TVTransport.step(seconds: 15, repeatIndex: 7) == 60)
+        #expect(TVTransport.step(seconds: 15, repeatIndex: 70) == 60)
+    }
+
+    @Test func clockReflectsSpeedAndExcludesUnknownEndings() {
+        let now = Date(timeIntervalSince1970: 0)
+        #expect(TVTransport.finish(position: 100, duration: 500, rate: 2, now: now) == now.addingTimeInterval(200))
+        #expect(TVTransport.finish(position: 100, duration: nil, rate: 1, now: now) == nil)
+        #expect(TVTransport.finish(position: 500, duration: 500, rate: 1, now: now) == nil)
+        #expect(TVTransport.finish(position: 100, duration: 500, rate: 0, now: now) == nil)
+    }
+
+    @Test func lineMatchingIncludesEarlyAndLateCaptions() {
+        let cues = (0..<10).map { SubtitleCue(start: Double($0), end: Double($0 + 1), text: String($0)) }
+        let offset = SubtitleOffset(seconds: 2)
+        #expect(TVLineChoices.nearest(cues, position: 7, offset: offset).map(\.start) == [3, 4, 5, 6, 7])
+        #expect(TVLineChoices.nearest([], position: 0, offset: offset).isEmpty)
+        #expect(TVLineChoices.nearest(cues, position: 90, offset: offset).last == cues.last)
+    }
+
+    @Test func streamLabelUsesMediaFactsWithoutTheLink() {
+        let v = MediaVariant(id: "1", sourceID: SourceID("s"), mediaKey: nil,
+                             displayName: "https://example.invalid/movie.mkv?token=hidden-private",
+                             container: "mkv", resolution: "2160p", location: .remote)
+        #expect(ReleaseFacts.streamLabel(v) == "4K · MKV")
+    }
+
+    #if DEBUG
+    @Test func recommendationNamesTheMatchingFact() {
+        let release = ReleaseFacts.reviewSamples[0]
+        #expect(ReleaseFacts.reason(release, marks: ReleaseMarks()) == "Already cached by your service")
+        #expect(ReleaseFacts.reason(release, marks: ReleaseMarks(sameGroup: true)) == "Matches your last release group")
+    }
+    #endif
+}
 
 @Suite struct PlaybackSpeedTests {
     @Test func stepsInFiveHundredths() {

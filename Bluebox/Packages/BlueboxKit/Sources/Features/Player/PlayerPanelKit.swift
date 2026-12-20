@@ -6,7 +6,13 @@ import SwiftUI
 /// Mac shortcuts. Touch targets are 44 pt on iOS and compact (28 pt) on the Mac.
 @MainActor
 enum PanelMetrics {
-    #if os(iOS) || os(tvOS)
+    #if os(tvOS)
+    static var dense = false
+    static let control: CGFloat = 72
+    static let chipFont = Font.footnote.weight(.semibold)
+    static let valueFont = Font.title2.weight(.bold)
+    static let showsShortcuts = false
+    #elseif os(iOS)
     /// A phone on its side: the cards are short, so their type is a step
     /// smaller; targets stay 44 pt. Set by the player from its stage height.
     static var dense = false
@@ -24,7 +30,9 @@ enum PanelMetrics {
     #endif
     static let cardRadius: CGFloat = 14
     /// A chip in a row of options (PanelChip): drawn this high, with these corners.
-    #if os(iOS) || os(tvOS)
+    #if os(tvOS)
+    static let chipHeight: CGFloat = 68
+    #elseif os(iOS)
     static let chipHeight: CGFloat = 34
     #else
     static let chipHeight: CGFloat = 26
@@ -302,11 +310,12 @@ struct KeyCap: View {
 
 /// Dim and (on iOS) shrink slightly while pressed.
 struct PanelPressStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .opacity(configuration.isPressed ? 0.6 : 1)
             #if os(iOS)
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
             #endif
             .animation(Motion.press, value: configuration.isPressed)
             .tvFocus(.row)

@@ -51,7 +51,9 @@ struct AccountOverview: View {
         AccountKeySyncRows()
         AccountAddDeviceRows()
         AccountServerRows(confirmDisconnect: $confirmDisconnect)
+        BackupRestoreCard()
         TraktRows()
+        LetterboxdRows()
     }
 
     private func statusDetail(_ account: AccountModel) -> String? {

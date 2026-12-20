@@ -152,8 +152,7 @@ struct TitleGrid: View {
             ForEach(results.items) { t in
                 TitleCardLink(t, onOpen: { onOpen(t) }) {
                     VStack(alignment: .leading, spacing: Spacing.xs) {
-                        PosterCard(title: t.name, url: app.imageURL(t.poster, width: cardWidth), width: cardWidth,
-                                   isDownloaded: isDownloaded(t.key))
+                        PosterCard(title: t, app: app, width: cardWidth, isDownloaded: isDownloaded(t.key))
                         Text(t.name).font(.caption.weight(.semibold)).lineLimit(1)
                         Text(Self.meta(t)).font(.caption2).foregroundStyle(Palette.textSecondary)
                     }
@@ -226,14 +225,17 @@ struct SearchView: View {
     static let genreTileWidth: CGFloat = 300
     /// Between Top Searches and Browse by Genre, and a section's title and its
     /// tiles: wider on the TV, where focused tiles lift into the gaps.
-    static let sectionGap: CGFloat = Spacing.rowGap, headerGap: CGFloat = Spacing.l, tileGap: CGFloat = Spacing.xl
+    static let sectionGap: CGFloat = Spacing.rowGap, headerGap: CGFloat = Spacing.xl, tileGap: CGFloat = Spacing.xxl
+    static let resultsGap: CGFloat = 40
     #else
+    static let resultsGap: CGFloat = Spacing.l
     static let genreTileWidth: CGFloat = 150
     static let sectionGap: CGFloat = Spacing.xl, headerGap: CGFloat = Spacing.s, tileGap: CGFloat = Spacing.s
     #endif
     @Environment(AppModel.self) private var app
     @Environment(\.isDownloaded) private var isDownloaded
     @Environment(\.usesTopNav) private var usesTopNav
+    @Environment(\.pushRoute) private var pushRoute
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// The debounced, trimmed query.
     @State private var query = ""
@@ -269,7 +271,13 @@ struct SearchView: View {
         GeometryReader { geo in
             let inset = Spacing.pageInset(for: geo.size.width)
             ScrollView {
-                VStack(alignment: .leading, spacing: Spacing.l) {
+                VStack(alignment: .leading, spacing: Self.resultsGap) {
+                    #if os(tvOS)
+                    SearchQueryField(query: $query, results: results, onSubmit: remember, maxWidth: .infinity)
+                        .padding(.horizontal, inset)
+                        .focusSection()
+                    if !query.isEmpty { filterChips(inset: inset).focusSection() }
+                    #else
                     if usesTopNav || !query.isEmpty {
                         VStack(alignment: .leading, spacing: Spacing.xs) {
                             if usesTopNav {
@@ -281,6 +289,7 @@ struct SearchView: View {
                             if !query.isEmpty { filterChips(inset: inset) }
                         }
                     }
+                    #endif
                     if query.isEmpty {
                         #if os(tvOS)
                         browse(width: geo.size.width)
@@ -649,11 +658,21 @@ struct SearchView: View {
         guard !query.isEmpty, filter.includesTitles else { return [] }
         let known = availability ?? SearchAvailability()
         let parsed = SearchQuery(query)
-        return Array(library.filter { parsed.matches($0) && filter.matches($0, availability: known) }.prefix(12))
+        return Array(library.lazy.filter { title in
+            #if os(tvOS)
+            if case .title(let top) = self.sections.top, top.key == title.key, self.resultsPhase == .results { return false }
+            #endif
+            return parsed.matches(title) && self.filter.matches(title, availability: known)
+        }.prefix(12))
     }
 
     private func librarySection(_ titles: [Title], inset: CGFloat) -> some View {
-        VStack(alignment: .leading, spacing: Spacing.s) {
+        #if os(tvOS)
+        let cardWidth: CGFloat = 384
+        #else
+        let cardWidth: CGFloat = 104
+        #endif
+        return VStack(alignment: .leading, spacing: Self.headerGap) {
             Text("In Your Library").font(Typography.rowTitle).accessibilityAddTraits(.isHeader)
                 .padding(.horizontal, inset)
             ScrollView(.horizontal) {
@@ -661,12 +680,18 @@ struct SearchView: View {
                     ForEach(titles) { t in
                         TitleCardLink(t, onOpen: { remember(query) }) {
                             VStack(alignment: .leading, spacing: Spacing.xs) {
-                                PosterCard(title: t.name, url: app.imageURL(t.poster, width: 104), width: 104,
+                                #if os(tvOS)
+                                TVBackdrop(title: t, width: cardWidth)
+                                    .frame(width: cardWidth, height: 216)
+                                    .clipShape(RoundedRectangle(cornerRadius: Radius.card))
+                                #else
+                                PosterCard(title: t, app: app, width: cardWidth,
                                            badge: !isDownloaded(t.key) && availability?.playable.contains(t.key) == true ? "Ready" : nil,
                                            isDownloaded: isDownloaded(t.key))
-                                Text(t.name).font(.caption.weight(.semibold)).lineLimit(1)
+                                #endif
+                                Text(t.name).font(.subheadline.weight(.semibold)).lineLimit(1)
                             }
-                            .frame(width: 104, alignment: .leading)
+                            .frame(width: cardWidth, alignment: .leading)
                             .accessibilityElement(children: .ignore)
                             .accessibilityLabel(t.name)
                             .accessibilityValue("In your library")
@@ -804,12 +829,13 @@ struct SearchView: View {
                                     .lineLimit(1)
                                     .minimumScaleFactor(0.8)
                                     .padding(Spacing.m)
-                                    .frame(maxWidth: .infinity, minHeight: 76, alignment: .bottomLeading)
+                                    .frame(maxWidth: .infinity, minHeight: 104, alignment: .center)
                                     .background(Palette.surface, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
                                     .overlay(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).strokeBorder(Palette.edge))
                                     .contentShape(RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
                             }
                             .buttonStyle(PressableStyle())
+                            .tvRemoteAction("genre:\(g.id)", label: g.name) { pushRoute(.genre(g, .movie)) }
                         }
                     }
                 }
@@ -822,6 +848,7 @@ struct SearchView: View {
 /// A Top Searches entry: landscape thumbnail, title, and a play glyph, as in Netflix's search.
 private struct TopSearchRow: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.pushRoute) private var pushRoute
     let title: Title
     @State private var hovering = false
 
@@ -857,6 +884,7 @@ private struct TopSearchRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(PressableStyle())
+        .tvRemoteAction("title:\(title.key.rawValue)", label: title.name) { pushRoute(.title(title)) }
         .onHover { hovering = $0 }
         .animation(Motion.hover, value: hovering)
         .accessibilityElement(children: .combine)

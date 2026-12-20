@@ -55,6 +55,12 @@ struct DownloadsView: View {
                         .buttonStyle(PressableStyle())
                         .frame(maxWidth: DownloadsLayout.column, alignment: .leading)
                         .accessibilityIdentifier("downloadsQueueCard")
+                    if !shelves.shows.isEmpty || !shelves.movies.isEmpty {
+                        NavigationLink { MissingCaptionsView() } label: {
+                            Label("Missing Subtitles", systemImage: "captions.bubble")
+                        }
+                        .buttonStyle(SecondaryButtonStyle())
+                    }
                 }
                 if !hasDownloads {
                     emptyState

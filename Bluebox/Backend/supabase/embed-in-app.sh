@@ -34,6 +34,10 @@ out="$here/../../Packages/BlueboxKit/Sources/Sync/SupabaseSetupFiles.swift"
   echo '    /// Backend/supabase/migrations/20261031000000_watch_together.sql: Watch Together rooms. Safe to run again; automatic setup runs it every time.'
   printf '    public static let watchTogetherMigrationSQL = #"""\n'
   cat "$here/migrations/20261031000000_watch_together.sql"
+  printf '"""#\n\n'
+  echo '    /// Backend/supabase/migrations/20261213000000_block_anonymous_sync.sql: blocks anonymous guests from personal sync tables and topics.'
+  printf '    public static let blockAnonymousSyncMigrationSQL = #"""\n'
+  cat "$here/migrations/20261213000000_block_anonymous_sync.sql"
   printf '"""#\n'
   echo '}'
 } > "$out"

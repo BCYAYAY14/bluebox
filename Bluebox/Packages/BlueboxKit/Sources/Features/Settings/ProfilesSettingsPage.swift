@@ -301,6 +301,7 @@ struct ProfileEditorPage: View {
                 .onSubmit { if isNew { create() } }
                 .onChange(of: name) { saveIfExisting() }
                 .accessibilityIdentifier("profileNameField")
+                .tvRemoteField("profile.name", label: String(localized: "Name"), text: $name, layer: 1)
         }
         .padding(.horizontal, Spacing.m).padding(.vertical, Spacing.s)
         .background(Palette.surface, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))

@@ -3,6 +3,17 @@ import Domain
 import Downloads
 import SwiftUI
 
+enum TVEpisodeSelection {
+    static func episode(in episodes: [Episode], keeping key: MediaKey?, next: MediaKey?) -> Episode? {
+        episodes.first { $0.key == key } ?? episodes.first { $0.key == next } ?? episodes.first
+    }
+
+    static func canResume(_ progress: WatchProgress?) -> Bool {
+        guard let progress else { return false }
+        return progress.position > 0 && !progress.isCompleted
+    }
+}
+
 /// What an episode row can do, beyond playing.
 struct EpisodeRowActions {
     var play: () -> Void
@@ -42,11 +53,24 @@ struct EpisodeRow: View {
     /// Show was pressed: this row's still and synopsis are visible until it leaves the screen.
     @State private var revealed = false
     @State private var gate = QuickActionGate()
+    #if os(tvOS)
+    @State private var optionsShown = false
+    var tvRevealed: Binding<Set<MediaKey>>?
+
+    func revealingSpoilers(in keys: Binding<Set<MediaKey>>) -> Self {
+        var row = self
+        row.tvRevealed = keys
+        return row
+    }
+    #endif
     @Environment(AppModel.self) private var app
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var guarded: Bool {
-        SpoilerGuard.hides(isOn: app.featureSwitches.spoilerGuard, progress: progress, revealed: revealed)
+        #if os(tvOS)
+        if tvRevealed?.wrappedValue.contains(episode.key) == true { return false }
+        #endif
+        return SpoilerGuard.hides(isOn: app.featureSwitches.spoilerGuard, progress: progress, revealed: revealed)
     }
 
     private var thumbnailHeight: CGFloat { (thumbnailWidth * 9 / 16).rounded() }
@@ -64,38 +88,57 @@ struct EpisodeRow: View {
 
     var body: some View {
         #if os(tvOS)
-        tvStill
+        tvListRow
         #else
         listRow
         #endif
     }
 
     #if os(tvOS)
-    /// Apple TV: the still with its title under it, one of a sideways row under
-    /// the title page's picture (the Apple TV decision page, 2A). The episode
-    /// Play would start is outlined; hold for the same menu as a row.
-    private var tvStill: some View {
+    /// Unavailable episodes can still show details and offer their menu.
+    /// The saved position stays marked even as the white focus moves away.
+    private var tvListRow: some View {
         let available = isPlayable || isChecking || download?.state == .completed
-        return Button { actions.play() } label: {
-            VStack(alignment: .leading, spacing: Spacing.m) {
-                thumbnail
-                    .overlay {
-                        if isNext {
-                            RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
-                                .strokeBorder(Palette.brandBright, lineWidth: 4)
+        return Button {
+            guard !gate.consumeHold() else { return }
+            if available { actions.play() } else { optionsShown = true }
+        } label: {
+            HStack(spacing: Spacing.xl) {
+                Text(String(episode.number)).font(.title3.weight(.semibold).monospacedDigit())
+                    .frame(minWidth: 58, alignment: .center)
+                VStack(alignment: .leading, spacing: Spacing.s) {
+                    Text(episode.name).font(.body.weight(.semibold)).lineLimit(1)
+                    HStack(spacing: Spacing.m) {
+                        if let left = progress?.remaining, TVEpisodeSelection.canResume(progress) {
+                            Text(Formatters.remaining(left))
+                        } else if let r = episode.runtimeMinutes {
+                            Text(Formatters.runtime(minutes: r))
                         }
+                        if isWatched { Label("Watched", systemImage: "checkmark") }
+                        if !available { Text("Not in your sources") }
                     }
-                titleBlock
+                    .font(.caption).lineLimit(1).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+                if isNext {
+                    Text(ui: TVEpisodeSelection.canResume(progress) ? "Resume" : "Up Next")
+                        .font(.caption.bold()).padding(.horizontal, Spacing.m).padding(.vertical, Spacing.s)
+                        .background(Palette.wash, in: Capsule())
+                        .layoutPriority(1)
+                }
             }
-            .frame(width: thumbnailWidth, alignment: .leading)
+            .padding(Spacing.xl)
+            .frame(maxWidth: .infinity, minHeight: 136, alignment: .leading)
         }
-        .buttonStyle(EpisodeStillButtonStyle())
-        .disabled(!available)
-        .opacity(available ? 1 : 0.55)
+        .buttonStyle(TVEpisodeButtonStyle())
+        .remoteFocusable("episode:\(episode.key)", label: "\(episode.number) · \(episode.name)", cornerRadius: 18, kind: .row) {
+            if available { actions.play() } else { optionsShown = true }
+        }
         .accessibilityLabel(accessibilityLabel)
         .accessibilityHint(available ? "Plays the episode" : "Not available in your sources")
         .accessibilityIdentifier("episode.\(episode.seasonNumber).\(episode.number)")
-        .blueboxContextMenu("\(episode.number). \(episode.name)", gate: gate) { menu }
+        .opensMenuOnHold($optionsShown, gate: gate)
+        .blueboxMenu(isPresented: $optionsShown, title: "\(episode.number). \(episode.name)") { menu }
     }
     #endif
 
@@ -254,7 +297,13 @@ struct EpisodeRow: View {
                 }
             }
             if guarded {
-                BlueboxMenuButton("Show Spoilers", systemImage: "eye") { revealed = true }
+                BlueboxMenuButton("Show Spoilers", systemImage: "eye") {
+                    #if os(tvOS)
+                    tvRevealed?.wrappedValue.insert(episode.key)
+                    #else
+                    revealed = true
+                    #endif
+                }
             }
             if isWatched {
                 BlueboxMenuButton("Mark as Unwatched", systemImage: "eye.slash") { actions.setWatched(false) }
@@ -296,15 +345,29 @@ struct EpisodeRow: View {
     }
 }
 
-/// Apple TV's episode still: lifts on focus, like a poster.
-private struct EpisodeStillButtonStyle: ButtonStyle {
+#if os(tvOS)
+private struct TVEpisodeButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .opacity(configuration.isPressed ? 0.8 : 1)
-            .animation(Motion.press, value: configuration.isPressed)
-            .tvFocus(.lift)
+        Row(configuration: configuration)
+    }
+
+    private struct Row: View {
+        let configuration: Configuration
+        @Environment(\.isFocused) private var focused
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+        var body: some View {
+            configuration.label
+                .foregroundStyle(focused ? Color.black : Palette.textPrimary)
+                .background(focused ? Color.white : Palette.surface,
+                            in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .opacity(configuration.isPressed ? 0.8 : 1)
+                .scaleEffect(focused && !reduceMotion ? 1.02 : 1)
+                .animation(Motion.focus(reduceMotion), value: focused)
+        }
     }
 }
+#endif
 
 /// Dims on press; scales a touch on iOS.
 private struct EpisodeRowButtonStyle: ButtonStyle {

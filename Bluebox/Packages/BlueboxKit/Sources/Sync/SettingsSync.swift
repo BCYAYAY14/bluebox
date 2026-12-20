@@ -41,7 +41,9 @@ public final class SettingsSync: @unchecked Sendable {
     private let secrets: any SecretStore
     private let lock = NSLock()
     private var entries: [String: Entry]
-    private var suppressed = 0
+    /// Scoped to the current task so remote writes on a background executor
+    /// don't drop concurrent user edits on the main actor.
+    @TaskLocal private static var suppressed: Set<ObjectIdentifier> = []
     /// The account being synced (`SyncEngine` sets it each pass).
     private var user: String?
     private let now: @Sendable () -> Date
@@ -57,6 +59,14 @@ public final class SettingsSync: @unchecked Sendable {
     /// so the previous account's timestamps and pending changes don't leak into the new one.
     public static func resetLedger(prefs: PreferencesStore) {
         prefs.set(nil as [String: Entry]?, for: ledgerKey)
+    }
+
+    /// Clears both the in-memory and persisted sync ledger on this live instance.
+    public func resetLedger() {
+        lock.withLock {
+            entries = [:]
+            Self.resetLedger(prefs: prefs)
+        }
     }
 
     public init(prefs: PreferencesStore, secrets: any SecretStore, preferenceKeys: Set<String>,
@@ -138,21 +148,20 @@ public final class SettingsSync: @unchecked Sendable {
     }
 
     private func record(_ key: String) {
-        let recorded = lock.withLock { () -> Bool in
-            guard suppressed == 0 else { return false }
+        guard !Self.suppressed.contains(ObjectIdentifier(self)) else { return }
+        lock.withLock {
             entries[key] = Entry(updatedAt: now(), needsSync: true)
             saveLocked()
-            return true
         }
-        if recorded { onLocalChange?() }
+        onLocalChange?()
     }
 
     /// Runs `body` without recording its writes: applying what another device
     /// changed, and the settings reload that follows.
     public func withoutRecording<T>(_ body: () throws -> T) rethrows -> T {
-        lock.withLock { suppressed += 1 }
-        defer { lock.withLock { suppressed -= 1 } }
-        return try body()
+        var next = Self.suppressed
+        next.insert(ObjectIdentifier(self))
+        return try Self.$suppressed.withValue(next, operation: body)
     }
 
     // MARK: Values

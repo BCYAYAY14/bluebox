@@ -107,6 +107,11 @@ public final class TogetherRoom {
     @ObservationIgnored private var mismatchSince: Date?
     @ObservationIgnored private var drift = DriftCorrector()
     @ObservationIgnored private var recent: [String: [Date]] = [:]
+    @ObservationIgnored private var recentNotes: [String: [Date]] = [:]
+    @ObservationIgnored private var lastHelloReply: [String: Date] = [:]
+    @ObservationIgnored private var lastPeekReply: [String: Date] = [:]
+    @ObservationIgnored private var wasConnected = false
+    @ObservationIgnored private var justReconnected = false
     @ObservationIgnored private var lastTypingSent: Date?
     @ObservationIgnored private var gotHistory = false
     @ObservationIgnored private var dueSent: String?
@@ -163,9 +168,12 @@ public final class TogetherRoom {
     private enum Event: Sendable { case message(TogetherMessage), connection(TogetherConnection) }
 
     private func connectionChanged(_ c: TogetherConnection) {
+        let previouslyConnected = connection == .connected
         connection = c
+        if previouslyConnected, c != .connected { wasConnected = true }
         // Say hello on every (re)connect: the others may have dropped us meanwhile.
         if c == .connected {
+            if wasConnected { justReconnected = true }
             send(.hello(me))
             if let settings, isHost { send(.settings(settings)) }
         }
@@ -193,7 +201,8 @@ public final class TogetherRoom {
             }
         }
         switch message {
-        case .hello(let p):
+        case .hello(let rawParticipant):
+            let p = sanitized(rawParticipant, at: t)
             guard admits(p.id) else {
                 // Locked: the host's settings tell the newcomer so.
                 if let settings, isHost { send(.settings(settings)) }
@@ -202,26 +211,33 @@ public final class TogetherRoom {
             let isNew = others[p.id] == nil
             others[p.id] = p
             if isNew { note("\(p.name) joined") }
-            send(.presence(me))
-            if let title, let titleOrder { send(.title(title, from: titleOrder.from, seq: titleOrder.seq)) }
-            if let mine = playheads[me.id] { send(.state(from: me.id, mine)) }
-            if let settings, isHost { send(.settings(settings)) }
-            if let upNext, isHost { send(.upNext(upNext)) }
-            // Whoever has been here longest hands the newcomer the chat so far.
-            if gotHistory, successor(excluding: p.id)?.id == me.id {
-                let messages = feed.compactMap { if case .message(let m) = $0 { m } else { nil } }.suffix(Self.historyMessages)
-                let ids = Set(messages.map(\.id))
-                send(.history(to: p.id, from: me.id, messages: Array(messages),
-                              reactions: reactions.filter { $0.onMessage.map(ids.contains) ?? false }))
+            if lastHelloReply[p.id].map({ t.timeIntervalSince($0) >= 2 }) ?? true {
+                lastHelloReply[p.id] = t
+                send(.presence(me))
+                if let title, let titleOrder { send(.title(title, from: titleOrder.from, seq: titleOrder.seq)) }
+                if let mine = playheads[me.id] { send(.state(from: me.id, mine)) }
+                if let settings, isHost { send(.settings(settings)) }
+                if let upNext, isHost { send(.upNext(upNext)) }
+                // Whoever has been here longest hands the newcomer the chat so far.
+                if gotHistory, successor(excluding: p.id)?.id == me.id {
+                    let messages = feed.compactMap { if case .message(let m) = $0 { m } else { nil } }.suffix(Self.historyMessages)
+                    let ids = Set(messages.map(\.id))
+                    send(.history(to: p.id, from: me.id, messages: Array(messages),
+                                  reactions: reactions.filter { $0.onMessage.map(ids.contains) ?? false }))
+                }
             }
-        case .presence(let p):
+        case .presence(let rawParticipant):
+            let p = sanitized(rawParticipant, at: t)
             guard admits(p.id) else { return }
-            if let was = others[p.id], was.away != p.away { note(p.away ? "\(p.name) stepped away" : "\(p.name) is back") }
+            if let was = others[p.id], was.away != p.away, allowNote(from: p.id, at: t) {
+                note(p.away ? "\(p.name) stepped away" : "\(p.name) is back")
+            }
             if others[p.id] == nil { note("\(p.name) joined") }
             // Repeated every few seconds as a keep-alive: an unchanged one doesn't redraw the people.
             if others[p.id] != p { others[p.id] = p }
             checkUpNextReady()
         case .title(let newTitle, let starter, let seq):
+            if let settings, settings.hostOnlyControls, starter != settings.host { return }
             clock = max(clock, seq)
             guard isNewer(seq, starter, than: titleOrder) else { return }
             let changed = newTitle.key != title?.key || newTitle.release != title?.release
@@ -231,20 +247,27 @@ public final class TogetherRoom {
                 upNext = nil; upNextEndsAt = nil
                 onTitle?(newTitle)
             }
-        case .command(let c):
+        case .command(let rawCommand):
+            var c = rawCommand
+            c.playhead = sanitized(c.playhead)
             clock = max(clock, c.seq)
             playheads[c.from] = c.playhead
-            // "Only I Control Playback": the others' presses don't count (waiting for a buffer does).
-            if let settings, settings.hostOnlyControls, c.from != settings.host, c.waitingFor == nil { return }
+            // "Only I Control Playback": only the host controls playback; waiting-for-buffer
+            // pause/play is accepted only from the current anchor or host.
+            if let settings, settings.hostOnlyControls, c.from != settings.host {
+                let validWait = c.waitingFor != nil && (c.action == .pause || c.action == .play)
+                    && (c.from == anchor?.id || c.from == settings.host)
+                guard validWait else { return }
+            }
             guard c.isNewer(than: lastCommand) else { return }
             lastCommand = (c.seq, c.from); lastCommandAt = t
             drift.reset(); mismatchSince = nil
-            noteCommand(c, by: others[c.from]?.name)
+            if allowNote(from: c.from, at: t) { noteCommand(c, by: others[c.from]?.name) }
             // Stepped away: the room moves on without you; Catch Up finds it.
             guard !me.away else { return }
             onCommand?(c)
         case .state(_, let p):
-            playheads[from] = p
+            playheads[from] = sanitized(p)
         case .leave:
             if let p = others[from] { note("\(p.name) left") }
             others[from] = nil; playheads[from] = nil; heard[from] = nil; typingAt[from] = nil
@@ -272,12 +295,15 @@ public final class TogetherRoom {
             reactions = (rx.filter { !known.contains($0.id) } + reactions).sorted { $0.sentAt < $1.sentAt }
         case .settings(let s):
             // Only the current host may change settings, unless no settings have
-            // arrived yet or the previous host has left (host handoff).
+            // arrived yet, the previous host has left (host handoff), or we just
+            // reconnected after being pruned and another peer took over with a higher seq.
             let currentHost = settings?.host
             let hostAbsent = currentHost.map { h in !everyone.contains { $0.id == h } } ?? true
-            guard currentHost == nil || s.from == currentHost || hostAbsent else { return }
+            let reconnectHandoff = justReconnected && s.seq > (settings?.seq ?? 0)
+            guard currentHost == nil || s.from == currentHost || hostAbsent || reconnectHandoff else { return }
             clock = max(clock, s.seq)
             guard s.isNewer(than: settings) else { return }
+            justReconnected = false
             apply(s)
         case .countdown(let d):
             guard settings?.host == nil || from == settings?.host else { return }
@@ -287,6 +313,8 @@ public final class TogetherRoom {
         case .upNext(let u):
             receiveUpNext(u, from: from)
         case .peek:
+            guard lastPeekReply[from].map({ t.timeIntervalSince($0) >= 2 }) ?? true else { return }
+            lastPeekReply[from] = t
             // Locked: only the host answers, with who they are and the settings that say so.
             guard admits(from) else {
                 if let settings, isHost { send(.presence(me)); send(.settings(settings)) }
@@ -298,6 +326,33 @@ public final class TogetherRoom {
             if let settings, isHost { send(.settings(settings)) }
         }
     }
+
+    private func sanitized(_ p: TogetherPlayhead) -> TogetherPlayhead {
+        var copy = p
+        copy.position = copy.position.isFinite ? min(max(copy.position, 0), 86_400) : 0
+        copy.rate = copy.rate.isFinite ? min(max(copy.rate, 0.25), 4.0) : 1
+        return copy
+    }
+
+    private func sanitized(_ p: TogetherParticipant, at t: Date) -> TogetherParticipant {
+        var copy = p
+        let earliest = t.addingTimeInterval(-86_400)
+        let latest = t.addingTimeInterval(60)
+        if copy.joinedAt < earliest { copy.joinedAt = earliest }
+        if copy.joinedAt > latest { copy.joinedAt = latest }
+        return copy
+    }
+
+    private func allowNote(from sender: String, at t: Date) -> Bool {
+        let window = (recentNotes[sender] ?? []).filter { t.timeIntervalSince($0) < Self.floodWindow }
+        guard window.count < Self.floodLimit else { recentNotes[sender] = window; return false }
+        recentNotes[sender] = window + [t]
+        return true
+    }
+
+    /// Marks that an immediate playback rate nudge was applied so `DriftCorrector`
+    /// restores the room's rate once within tolerance.
+    public func markDriftNudging() { drift.markNudging() }
 
     private func isNewer(_ seq: Int, _ from: String, than other: (seq: Int, from: String)?) -> Bool {
         guard let other else { return true }
@@ -351,6 +406,7 @@ public final class TogetherRoom {
 
     /// "1:02:10", "4:05".
     public static func timecode(_ seconds: TimeInterval) -> String {
+        guard seconds.isFinite else { return "0:00" }
         let s = max(0, Int(seconds.rounded(.down)))
         return s >= 3600 ? String(format: "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60) : String(format: "%d:%02d", s / 60, s % 60)
     }
@@ -573,7 +629,17 @@ public final class TogetherRoom {
         guard let settings, settings.host != me.id, others[settings.host] == nil else { return }
         guard let next = everyone.min(by: { ($0.joinedAt, $0.id) < ($1.joinedAt, $1.id) }), next.id == me.id else { return }
         updateSettings { $0.host = me.id }
+        restampTitleAsHost()
         note("You're the host now")
+    }
+
+    /// Keeps `titleOrder.from` aligned with the new host so late joiners accept
+    /// the room's title even when `hostOnlyControls` is enabled.
+    private func restampTitleAsHost() {
+        guard let title else { return }
+        clock += 1
+        titleOrder = (clock, me.id)
+        send(.title(title, from: me.id, seq: clock))
     }
 
     private func updateSettings(_ change: (inout TogetherPartySettings) -> Void) {
@@ -594,6 +660,7 @@ public final class TogetherRoom {
         if s.locked, !s.admitted.contains(me.id) { end("This party is locked."); return }
         for id in s.removed { others[id] = nil; playheads[id] = nil }
         if old?.host != s.host, old != nil {
+            if s.host == me.id { restampTitleAsHost() }
             note(s.host == me.id ? "You're the host now" : "\(others[s.host]?.name ?? "Someone") is the host now")
         }
         if old?.hostOnlyControls != s.hostOnlyControls, old != nil {
@@ -713,9 +780,12 @@ public final class TogetherRoom {
             onUpNext?(u)
         case .cancelled:
             guard upNext?.id == u.id else { return }
+            if let settings, settings.hostOnlyControls, sender != settings.host { return }
             upNext = nil; upNextEndsAt = nil
             note("\(u.by ?? "Someone") cancelled \(u.item.subtitle ?? u.item.name)")
         case .now:
+            guard upNext?.id == u.id else { return }
+            if let settings, settings.hostOnlyControls, sender != settings.host { return }
             upNext = u
             due(u)
         }
@@ -739,12 +809,14 @@ public final class TogetherRoom {
 
     // MARK: Staying in step
 
-    /// The participant everyone lines up with: present longest, able to play
-    /// it, and not stepped away.
+    /// The participant everyone lines up with: the host when watching, otherwise
+    /// present longest, able to play it, and not stepped away.
     public var anchor: TogetherParticipant? {
-        everyone
-            .filter { if case .unavailable = $0.status { false } else { !$0.away } }
-            .min { ($0.joinedAt, $0.id) < ($1.joinedAt, $1.id) }
+        let eligible = everyone.filter { if case .unavailable = $0.status { false } else { !$0.away } }
+        if let hostID = settings?.host, let host = eligible.first(where: { $0.id == hostID }) {
+            return host
+        }
+        return eligible.min { ($0.joinedAt, $0.id) < ($1.joinedAt, $1.id) }
     }
 
     /// People the others are waiting on: still opening the title, or buffering

@@ -44,6 +44,8 @@ public final class AppModel {
     /// Fix Match choices for local and debrid files (`AppModel+FixMatch`).
     @ObservationIgnored let matchOverrides: MatchOverrides
     public private(set) var activePlayer: PlayerSession?
+    /// Active live TV / sports event and its available feeds while playing.
+    public var activeLivePlayback: LivePlaybackState?
     /// The close under way, which other closes (and Play) wait for.
     @ObservationIgnored private var closingPlayer: Task<Void, Never>?
     /// True while the player closes: on the Mac its keys (Escape, full screen) stand down.
@@ -67,6 +69,8 @@ public final class AppModel {
     public var pickingFiles = false
     /// A short non-blocking message (`ToastHost` draws it).
     public var toast: AppToast?
+    @ObservationIgnored var waitingToast: AppToast?
+    var showTrackRevision = 0
     /// The current profile's subtitle look and languages (`ProfileSettingKey`).
     public var subtitleStyle: SubtitleStyle {
         didSet { prefs.set(subtitleStyle, for: ProfileSettingKey.subtitleStyle(currentProfileID)) }
@@ -91,6 +95,8 @@ public final class AppModel {
     public let serverSetup: ServerSetupModel
     /// Trakt watchlist and history sync. Inert without Trakt app credentials.
     public let trakt: TraktModel
+    /// Pinned MDBList & Trakt custom lists for Home and My Library › Lists.
+    public let externalLists: ExternalListStore
     /// The current profile's library.
     @ObservationIgnored public private(set) var store: LibraryStore
     /// The default profile's library (Trakt syncs this one).
@@ -122,6 +128,7 @@ public final class AppModel {
     @ObservationIgnored public let registry: MediaSourceRegistry
     @ObservationIgnored let secrets: any SecretStore
     @ObservationIgnored let prefs: PreferencesStore
+    let offlineCaptions = OfflineCaptionChecks()
     @ObservationIgnored let http: any HTTPClient
     @ObservationIgnored let directLinks: DirectURLSource
     /// Saved copies for offline playback.
@@ -177,6 +184,9 @@ public final class AppModel {
     @ObservationIgnored public let remoteFocus = RemoteFocus()
     /// Where the remote asked the Mac to go; RootView goes there and clears it.
     public var remoteNavigation: RemoteNavigation?
+    #if os(tvOS)
+    var settingsBackRequest = UUID()
+    #endif
     /// What the player's skip button offers now ("Skip Intro"), and taking it:
     /// the phone shows the same button (PlayerView keeps it up to date).
     @ObservationIgnored var remoteSkip: (title: String, accept: @MainActor () -> Void)?
@@ -205,6 +215,8 @@ public final class AppModel {
     /// Releases from Stremio add-ons: torrents (via libtorrent) and debrid links.
     @ObservationIgnored public let addons: StremioSource
     public private(set) var addonSettings: AddonSettings
+    /// A manifest base URL delivered by `bluebox://install-addon?manifest=...` for the Add-on Directory or Settings to install.
+    public var pendingAddonInstallURL: URL?
     public private(set) var debridKey: String
     /// What Play is doing while an add-on release is found and buffered.
     public private(set) var addonStatus: AddonPlaybackStatus?
@@ -226,9 +238,17 @@ public final class AppModel {
     public private(set) var releaseSwitches = 0
     /// What Play is opening, for the preparing overlay's title and art.
     public private(set) var preparingItem: NowPlayingItem?
+    private(set) var preparingStartAt: TimeInterval?
     /// Bumped by every `play`: only the newest one opens the player (a double
     /// click, or Play pressed twice, never leaves two videos playing).
     @ObservationIgnored private var playRequest = 0
+    private struct PreviousRelease {
+        let item: NowPlayingItem
+        let variant: MediaVariant
+        let profile: String
+        let request: Int
+    }
+    private var previousRelease: PreviousRelease?
     public nonisolated var addonsCanStreamTorrents: Bool { addons.canStreamTorrents }
     @ObservationIgnored private var preparing: Task<PlaybackResource, Error>?
     /// The episode Up Next resolved, so the countdown and the play that
@@ -248,6 +268,11 @@ public final class AppModel {
     /// IMDb / Rotten Tomatoes / Metacritic lookups; nil without an OMDb key.
     @ObservationIgnored public private(set) var ratingsProvider: (any RatingsProvider)?
     public private(set) var hasOMDbKey = false
+    @ObservationIgnored public private(set) var rpdbService: RPDBService?
+    public private(set) var hasRPDBKey = false
+    /// MDBList client (works without an API key for public URLs; API key unlocks own lists & search).
+    @ObservationIgnored public private(set) var mdblistClient: MDBListClient
+    public private(set) var hasMDBListKey = false
     /// True when the Supabase project was entered in Settings (not built in).
     public private(set) var hasCustomServer = false
     /// A connect link waiting for the user's yes.
@@ -258,6 +283,7 @@ public final class AppModel {
     /// Subdl search (Search Online); nil without a Subdl API key.
     @ObservationIgnored var subdl: SubdlService?
     public internal(set) var hasSubdlKey = false
+    var subtitleAddonRevision = 0
     public private(set) var openSubtitlesSignedIn = false
     @ObservationIgnored private let sample = SampleMetadataProvider()
 
@@ -302,6 +328,10 @@ public final class AppModel {
         let resolver = TitleResolver()
         trakt = TraktModel(config: traktConfig, http: http, secrets: secrets, store: store, prefs: prefs,
                            resolveTitle: { key in await resolver.title(for: key) })
+        externalLists = ExternalListStore(prefs: prefs)
+        let mdblistKey = forceSample ? nil : (try? secrets.read(SecretAccount.mdblist)).flatMap { $0 }.flatMap { $0.isEmpty ? nil : $0 }
+        mdblistClient = MDBListClient(apiKey: mdblistKey, http: http)
+        hasMDBListKey = mdblistKey != nil
         let metadataDiskDir: URL? = libraryDirectory == nil ? nil : CachedMetadataProvider.defaultDiskCacheDirectory
         let credential = forceSample ? nil : (try? secrets.read(SecretAccount.tmdb)).flatMap { $0.flatMap(TMDBCredential.init) }
         if let credential {
@@ -321,6 +351,10 @@ public final class AppModel {
         if !forceSample, let key = (try? secrets.read(SecretAccount.omdb)).flatMap({ $0 }), !key.isEmpty {
             ratingsProvider = OMDbService(apiKey: key, http: http)
             hasOMDbKey = true
+        }
+        if !forceSample, let key = (try? secrets.read(SecretAccount.rpdb)).flatMap({ $0 }), !key.isEmpty {
+            rpdbService = RPDBService(apiKey: key, http: http)
+            hasRPDBKey = true
         }
         if !forceSample, let key = (try? secrets.read(SecretAccount.openSubtitles)).flatMap({ $0 }), !key.isEmpty {
             let session = (try? secrets.read(SecretAccount.openSubtitlesSession)).flatMap { $0 }
@@ -537,6 +571,7 @@ public final class AppModel {
     /// downloads (libtorrent writes their resume data), then stops libtorrent's
     /// threads so the process exits cleanly. Gives up waiting after `timeout`.
     public func prepareForTermination(timeout: Duration = .seconds(6)) async {
+        DiagnosticTrail.shared.flush()
         let work = Task { @MainActor in
             preparing?.cancel()
             // Quitting: no waiting on the turn upright or full screen's exit.
@@ -636,6 +671,7 @@ public final class AppModel {
     /// The library store is opened off the main thread too: a model actor
     /// made on the main thread can run its fetches there on some OS versions.
     public static func liveReadingSecrets() async throws -> AppModel {
+        DiagnosticTrail.shared.start()
         let secrets = await KeychainStore().cachedBundle()
         let (store, dir, lost) = try await Task.detached(priority: .userInitiated) {
             let dir = try appFolder()
@@ -723,6 +759,68 @@ public final class AppModel {
         return try? await provider.ratings(imdbID: id)
     }
 
+    /// Validates an RPDB API key, then stores it exclusively in the Keychain.
+    public func saveRPDBKey(_ raw: String) async throws {
+        let key = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !key.isEmpty else { throw MetadataError.missingCredentials }
+        let service = RPDBService(apiKey: key, http: http)
+        try await service.validateKey()
+        try secrets.write(key, for: SecretAccount.rpdb)
+        rpdbService = service
+        hasRPDBKey = true
+    }
+
+    public func removeRPDBKey() {
+        try? secrets.write(nil, for: SecretAccount.rpdb)
+        rpdbService = nil
+        hasRPDBKey = false
+    }
+
+    /// Validates an optional MDBList API key, then stores it exclusively in the Keychain.
+    public func saveMDBListKey(_ raw: String) async throws {
+        let key = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !key.isEmpty else { throw MetadataError.missingCredentials }
+        let client = MDBListClient(apiKey: key, http: http)
+        try await client.validateKey()
+        try secrets.write(key, for: SecretAccount.mdblist)
+        mdblistClient = client
+        hasMDBListKey = true
+    }
+
+    public func removeMDBListKey() {
+        try? secrets.write(nil, for: SecretAccount.mdblist)
+        mdblistClient = MDBListClient(apiKey: nil, http: http)
+        hasMDBListKey = false
+    }
+
+    /// UI-only poster URL and native rating badge for poster cards.
+    ///
+    /// Security: never mutates `Title.poster` or `imageURL(_:width:)`, so
+    /// unencrypted tvOS Top Shelf / widget snapshots (`LibrarySnapshot`) never
+    /// contain RPDB URLs with the user's API key.
+    public struct PosterPresentation: Sendable {
+        public let url: URL?
+        public let fallbackURL: URL?
+        public let ratingBadge: String?
+    }
+
+    public func posterPresentation(for title: Title, width: CGFloat, imdbID: String? = nil,
+                                   externalRating: String? = nil) -> PosterPresentation {
+        let standard = imageURL(title.poster, width: width)
+        switch settings.posterBadgeMode {
+        case .off:
+            return PosterPresentation(url: standard, fallbackURL: nil, ratingBadge: nil)
+        case .native:
+            let score = externalRating ?? title.voteAverage.flatMap(PosterRatingBadge.formatted)
+            return PosterPresentation(url: standard, fallbackURL: nil, ratingBadge: score)
+        case .rpdb:
+            guard hasRPDBKey, let rpdb = rpdbService?.posterURL(for: title, imdbID: imdbID) else {
+                return PosterPresentation(url: standard, fallbackURL: nil, ratingBadge: nil)
+            }
+            return PosterPresentation(url: rpdb, fallbackURL: standard, ratingBadge: nil)
+        }
+    }
+
     // MARK: Profiles
 
     /// Switches whose My List, progress and Continue Watching are shown.
@@ -733,6 +831,8 @@ public final class AppModel {
             guard id != currentProfileID else { return }  // another switch got there while it opened
             if activePlayer != nil { await closePlayer(animated: false) }
             store = s
+            toast = nil
+            waitingToast = nil
             currentProfileID = id
             settingsUnlocked = false
             downloadsShowEveryone = false
@@ -784,6 +884,8 @@ public final class AppModel {
         try? locks.setPIN(nil, for: id)
         lockedProfileIDs.remove(id)
         openStores[id] = nil
+        prefs.setRawData(nil, for: Self.holdKey(id))
+        prefs.setRawData(nil, for: Self.subtitleConsentKey(id))
         hiddenTitles.removeAll(profileID: id)
         personalHome.remove(profileID: id)
         if let libraryDirectory {
@@ -803,6 +905,8 @@ public final class AppModel {
     func eraseLibraryForAccountChange() async {
         await switchProfile(to: Profile.defaultID, sync: false)
         for id in profileStore.allIDs() {
+            prefs.setRawData(nil, for: Self.holdKey(id))
+            prefs.setRawData(nil, for: Self.subtitleConsentKey(id))
             hiddenTitles.removeAll(profileID: id)
             personalHome.remove(profileID: id)
             guard id != Profile.defaultID else { continue }
@@ -821,7 +925,7 @@ public final class AppModel {
         libraryRevision += 1
     }
 
-    private func reloadProfiles() {
+    func reloadProfiles() {
         profiles = profileStore.active()
         lockedProfileIDs = Set(profiles.map(\.id).filter { locks.hasPIN($0) })
         if !profiles.contains(where: { $0.id == currentProfileID }) {
@@ -1395,15 +1499,22 @@ public final class AppModel {
            remote.playOnTarget(RemotePlay(key: item.key, title: item.title, subtitle: item.subtitle, resume: resume)) { return }
         playRequest &+= 1
         let request = playRequest
+        if previousRelease?.request != request { previousRelease = nil }
         // The launch surface (with Cancel) is up from the tap, not only once a
         // release is being opened: learning the rating and asking the sources
         // can take seconds. A newer Play, or Cancel, owns it from then on.
         preparingItem = item
+        preparingStartAt = startAt
         releaseAttempts = []
         triedHashes = []
         triedNames = []
         attemptsKey = item.key
-        defer { if request == playRequest, preparingItem == item { preparingItem = nil } }
+        defer {
+            if request == playRequest, preparingItem == item {
+                preparingItem = nil
+                preparingStartAt = nil
+            }
+        }
         let preferredCopy = preferred.map { downloadedCopy(of: $0) ?? $0 }
         let saved = preferred == nil ? downloadedVariant(for: item.key) : nil
         let asksSources = preferred == nil && saved == nil
@@ -1523,7 +1634,7 @@ public final class AppModel {
             addonStatus = nil
             releaseTorrentDownloadHolds()
             Log.playback.error("Debrid link is a notice clip: \(error.problem.rawValue, privacy: .public)")
-            alert = debridAlert(error, title: "Couldn't play “\(item.title)”", item: item)
+            alert = debridAlert(error, title: "Couldn't play “\(item.title)”", item: item, startAt: startAt)
         } catch where variant.sourceID == addons.id && !releaseAttempts.isEmpty {
             // Every release tried failed: say which, and why, with the way on.
             addonStatus = nil
@@ -1533,13 +1644,18 @@ public final class AppModel {
                              message: ReleaseAttempt.list(releaseAttempts),
                              actions: [
                                  .init("Choose Another Release", role: .primary) { [weak self] in
-                                     self?.releasePickerRequest = TitleDetailView.ReleaseRequest(item: item)
+                                     self?.releasePickerRequest = TitleDetailView.ReleaseRequest(item: item, startAt: startAt)
                                  },
                                  .init("Close", role: .cancel),
                              ])
         } catch {
             addonStatus = nil
             releaseTorrentDownloadHolds()
+            if previousRelease?.request == request, playRequest == request {
+                alert = AppAlert(title: "Couldn't play “\(item.title)”",
+                                 message: UserFacingError.message(for: error, context: .addons))
+                return
+            }
             report(error, title: "Couldn't play “\(item.title)”",
                    context: variant.sourceID == addons.id ? .addons : .playback) { [weak self] in
                 await self?.play(item, variant: preferred, resume: resume, startAt: startAt, autoplay: autoplay)
@@ -1575,6 +1691,46 @@ public final class AppModel {
         PlayerPresentation.change(instantly: false) { activePlayer = session }
         nowPlaying.attach(session)
         await session.start(item, resource: resource, resume: settings.resumeBehavior == .always, startAt: nil)
+    }
+
+    /// Opens a resolved direct stream (such as a live TV / sports feed) in the player.
+    /// Live IPTV streams marked `notWebReady` use VLC directly so raw MPEG-TS HLS feeds decode cleanly.
+    func startLivePlayback(item: NowPlayingItem, variant: MediaVariant, resource: PlaybackResource, preferVLC: Bool = false) async {
+        playRequest &+= 1
+        let request = playRequest
+        let profile = currentProfileID
+        let preserve = activeLivePlayback
+        preparingItem = nil
+        addonStatus = nil
+        if activePlayer != nil { await closePlayer() }
+        guard playRequest == request, currentProfileID == profile, !Task.isCancelled else { return }
+        releaseAttempts = []
+        activeLivePlayback = preserve
+        activeVariant = variant
+        let session = makeSession(for: resource, forceVLC: preferVLC && settings.enginePreference != .avPlayerOnly)
+        PlayerPresentation.change(instantly: false) { activePlayer = session }
+        nowPlaying.attach(session)
+        preparingItem = nil
+        addonStatus = nil
+        await session.start(item, resource: resource, resume: false, startAt: nil)
+    }
+
+    func beginLiveRequest(_ item: NowPlayingItem) -> Int {
+        playRequest &+= 1
+        preparingItem = item
+        preparingStartAt = nil
+        addonStatus = .trying(release: item.title)
+        return playRequest
+    }
+
+    func ownsLiveRequest(_ request: Int) -> Bool {
+        playRequest == request && preparingItem?.isLive == true
+    }
+
+    func finishLiveRequest(_ request: Int) {
+        guard ownsLiveRequest(request) else { return }
+        preparingItem = nil
+        addonStatus = nil
     }
 
     /// The sources' answer for Play, or nil when Play already knows what to open.
@@ -1685,6 +1841,8 @@ public final class AppModel {
         // Only this player: never one a newer Play has put up meanwhile.
         if activePlayer === session {
             activePlayer = nil
+            previousRelease = nil
+            activeLivePlayback = nil
             listQueue = nil
         }
         // Every live screen reloads on this. Wait for the player to finish
@@ -1700,10 +1858,11 @@ public final class AppModel {
     public func updateNowPlaying() { nowPlaying.update() }
 
     /// AVPlayer when it can attempt the resolved container (PiP, AirPlay), VLC otherwise.
-    private func makeSession(for resource: PlaybackResource) -> PlayerSession {
+    private func makeSession(for resource: PlaybackResource, forceVLC: Bool = false) -> PlayerSession {
         let streams = torrents.client
+        let engine: any PlaybackEngine = forceVLC ? VLCEngine() : settings.makeEngine(for: resource, streams: streams)
         let session = PlayerSession(
-            engine: settings.makeEngine(for: resource, streams: streams), progress: store, deviceID: prefs.deviceID,
+            engine: engine, progress: store, deviceID: prefs.deviceID,
             nextProvider: { [weak self] key in
                 if let next = await self?.nextEpisode(after: key) { return next }
                 return await self?.nextInListQueue(after: key)
@@ -1721,6 +1880,25 @@ public final class AppModel {
         }
         session.onRecoverStream = { [weak self, weak session] item, failed, error in
             guard let self, !self.settings.isOffline, failed.variant.sourceID == self.addons.id else { return nil }
+            // Live streams recover by advancing to the next live feed rather than querying VOD releases.
+            if item.isLive {
+                let attempt = ReleaseAttempt(release: failed.variant.displayName,
+                                             reason: ReleaseAttempt.reason(forPlayback: error))
+                self.releaseAttempts.append(attempt)
+                guard var live = self.activeLivePlayback else { return nil }
+                let nextIndex = live.selectedIndex + 1
+                guard live.feeds.indices.contains(nextIndex), let url = live.feeds[nextIndex].url else { return nil }
+                live.selectedIndex = nextIndex
+                self.activeLivePlayback = live
+                let nextFeed = live.feeds[nextIndex]
+                let label = Self.liveFeedLabel(nextFeed)
+                let variant = MediaVariant(
+                    id: nextFeed.id, sourceID: self.addons.id, mediaKey: item.key,
+                    displayName: label, container: nextFeed.container ?? "m3u8",
+                    resolution: nextFeed.resolution, location: .remote
+                )
+                return PlaybackResource(variant: variant, url: url, httpHeaders: nextFeed.requestHeaders)
+            }
             // A debrid link that expired over a long pause: the same release, a fresh link.
             if failed.variant.id.hasPrefix("link:"), session?.recoveryCount == 1,
                let fresh = await self.addons.refreshDebridLink(for: failed.variant, key: item.key) {
@@ -1907,6 +2085,18 @@ public struct AppAlert: Identifiable, Equatable {
     }
 
     public static func == (a: AppAlert, b: AppAlert) -> Bool { a.id == b.id }
+
+    func afterSwitchFailure(resume: @escaping @MainActor () -> Void, tryAgain: @escaping @MainActor () -> Void) -> Self {
+        var choices: [Action] = [
+            .init("Resume Previous Release", role: .primary, perform: resume),
+            .init("Try Again", role: .secondary, perform: tryAgain)
+        ]
+        for action in actions where action.role != .cancel && action.title != "Try Again" {
+            choices.append(.init(action.title, role: .secondary, perform: action.perform))
+        }
+        choices.append(actions.first { $0.role == .cancel } ?? .init("Cancel", role: .cancel))
+        return AppAlert(title: title, message: message, actions: choices)
+    }
 }
 
 /// Lets background sync look up full titles through the app's current
@@ -1935,6 +2125,7 @@ extension AppModel {
         // The profile scope isn't saved: settings from sync or Undo come without it.
         settings.profileScope = addonProfileScope
         addonSettings = settings
+        prefs.set(settings.nuvioRepositories, for: "bluebox.localPlugins")
         prefs.set(settings, for: PreferenceKey.addons)
         Task { await addons.update(settings: settings, debridKey: debridKey) }
         Task { await torrentDownloads.update(settings: settings.streamSettings) }
@@ -1960,13 +2151,73 @@ extension AppModel {
         try await addons.releases(for: key, refresh: refresh)
     }
 
+    /// The old stream has to end before the torrent server can switch.
+    /// Carry the exact playhead through retries, even with Start Over set.
+    func switchRelease(_ release: AddonRelease, item: NowPlayingItem, session: PlayerSession) async {
+        guard activePlayer === session, session.item?.key == item.key, !isClosingPlayer, !session.isRecovering else { return }
+        let position = session.releasePosition
+        let request = playRequest
+        let profile = currentProfileID
+        let original = session.currentResource?.variant
+        let fallback = session.error != nil ? previousRelease : nil
+        await closePlayer()
+        guard request == playRequest, currentProfileID == profile, activePlayer == nil else { return }
+        guard let original else { await play(item, release: release, startAt: position); return }
+        let previous = fallback?.item.key == item.key ? fallback?.variant ?? original : original
+        await trySwitch(release, item: item, previous: previous, position: position)
+    }
+
+    private func trySwitch(_ release: AddonRelease, item: NowPlayingItem, previous: MediaVariant, position: TimeInterval) async {
+        DiagnosticTrail.shared.record(.playback, .switchRelease, .started)
+        let before = alert
+        let origin = PreviousRelease(item: item, variant: previous,
+                                     profile: currentProfileID, request: playRequest &+ 1)
+        let variant = await addons.variant(for: release, key: item.key)
+        guard origin.request == playRequest &+ 1, currentProfileID == origin.profile, activePlayer == nil else { return }
+        previousRelease = origin
+        await play(item, variant: variant, startAt: position)
+        guard origin.request == playRequest, currentProfileID == origin.profile, activePlayer == nil,
+              let failure = alert, failure != before else { return }
+        alert = failure.afterSwitchFailure(resume: { [weak self] in
+            self?.resumeRelease(origin, position: position)
+        }, tryAgain: { [weak self] in
+            Task { @MainActor in
+                guard let self, self.playRequest == origin.request, self.currentProfileID == origin.profile,
+                      self.activePlayer == nil else { return }
+                await self.trySwitch(release, item: item, previous: previous, position: position)
+            }
+        })
+        DiagnosticTrail.shared.record(.playback, .switchRelease, .failed)
+    }
+
+    // The new stream can also fail after its player has opened.
+    func returnAction(for session: PlayerSession) -> (@MainActor () -> Void)? {
+        guard let origin = previousRelease, activePlayer === session, origin.item.key == session.item?.key,
+              origin.request == playRequest, origin.profile == currentProfileID else { return nil }
+        let position = session.releasePosition
+        return { [weak self] in
+            self?.resumeRelease(origin, position: position)
+        }
+    }
+
+    private func resumeRelease(_ origin: PreviousRelease, position: TimeInterval) {
+        DiagnosticTrail.shared.record(.playback, .resumePrevious, .started)
+        Task { @MainActor [weak self] in
+            guard let self, self.currentProfileID == origin.profile, self.playRequest == origin.request else { return }
+            await self.play(origin.item, variant: origin.variant, startAt: position)
+        }
+    }
+
     /// Plays one release the user picked.
     public func play(_ item: NowPlayingItem, release: AddonRelease, in external: ExternalPlayer? = nil,
-                     resume: Bool = true, autoplay: Bool = true) async {
-        if external == nil, autoplay, let data = try? JSONEncoder().encode(release),
+                     resume: Bool = true, autoplay: Bool = true, startAt: TimeInterval? = nil) async {
+        if startAt == nil, external == nil, autoplay, let data = try? JSONEncoder().encode(release),
            remote.playOnTarget(RemotePlay(key: item.key, title: item.title, subtitle: item.subtitle, release: data)) { return }
+        let request = playRequest
+        let profile = currentProfileID
         let variant = await addons.variant(for: release, key: item.key)
-        await play(item, variant: variant, resume: resume, in: external, autoplay: autoplay)
+        guard request == playRequest, currentProfileID == profile else { return }
+        await play(item, variant: variant, resume: resume, startAt: startAt, in: external, autoplay: autoplay)
     }
 
     /// The apps a release's Open In… offers: links, and torrents, which
@@ -1991,6 +2242,7 @@ extension AppModel {
         // A Play still asking its sources (before any release is opened) stops here too.
         playRequest &+= 1
         preparingItem = nil
+        preparingStartAt = nil
         addonStatus = nil
         Task { await addons.stopStreaming() }
     }
@@ -2071,6 +2323,11 @@ extension AppModel {
     public func handleOpenURL(_ url: URL) {
         if let invite = TogetherInvite(url: url) {
             partyJoin = PartyJoinRequest(invite: invite)
+        } else if let manifestBase = AddonInstallLink.parseCallback(url) {
+            pendingAddonInstallURL = manifestBase
+            if let entry = SettingsSearchIndex.resolve(path: "Torrents & Debrid › Add-on Directory")?.row {
+                settingsRowRequest = SettingsRowRequest(entry: entry)
+            }
         } else if let link = SystemLink(url: url) {
             Task { await open(link) }  // widgets, Spotlight and Siri
         } else if ConnectLink.matches(url) {
@@ -2106,7 +2363,7 @@ extension AppModel {
             account.showLinkEvent(.failed(AccountModel.describe(error)))
             return
         }
-        if account.server == link.config.url, account.isConfigured {
+        if account.connectLink == link.url, account.isConfigured {
             account.openRequest = UUID()
             return
         }
@@ -2205,12 +2462,12 @@ extension AppModel {
     /// Settings that follow the account. Device-only state (data usage, the
     /// last tab, sources and folders on this device) stays out.
     static let syncedPreferenceKeys = Set<String>([
-        PreferenceKey.addons, PreferenceKey.downloadSettings, PreferenceKey.playbackSpeed,
+        PreferenceKey.addons, PreferenceKey.externalLists, PreferenceKey.downloadSettings, PreferenceKey.playbackSpeed,
         PreferenceKey.playbackEngine, PreferenceKey.resumeBehavior, PreferenceKey.skipBackSeconds,
         PreferenceKey.skipForwardSeconds, PreferenceKey.upNextCountdown, PreferenceKey.defaultSubtitleDelay,
         PreferenceKey.autoSearchSubtitles, PreferenceKey.offersGeneratedSubtitles, PreferenceKey.allowsWhisper, PreferenceKey.offersAudioSync,
         PreferenceKey.allowCellularStreaming, PreferenceKey.mobileData,
-        PreferenceKey.pictureDefaults, PreferenceKey.launchIntro,
+        PreferenceKey.pictureDefaults, PreferenceKey.posterBadgeMode, PreferenceKey.launchIntro,
         PlayerFeatureKey.skipIntro, PlayerFeatureKey.skipCredits, PlayerFeatureKey.skipDisabledShows,
         PlayerFeatureKey.crowdSkipDisabledShows, PlayerFeatureKey.scrubThumbnails, PlayerFeatureKey.dialogueBoost,
         PlayerFeatureKey.nightMode, PlayerFeatureKey.handoff, PlayerFeatureKey.skipRecap,
@@ -2218,12 +2475,12 @@ extension AppModel {
     ]).union(FeatureSwitches.syncedKeys)
     /// Each profile's audio language, autoplay, subtitle style, shows it always
     /// skips (`ProfileSettingKey`), per-show track choices and its Privacy & Features switches.
-    static let syncedProfileKeySuffixes = [".audioLanguage", ".autoplayNext", ".subtitleStyle", ".showSkipRules", ".showTracks", ".equalizer"]
+    static let syncedProfileKeySuffixes = [".audioLanguage", ".autoplayNext", ".subtitleStyle", ".showSkipRules", ".showTracks", ".equalizer", ".homeLayout"]
         + FeatureSwitches.syncedProfileSuffixes
     /// API keys, with Sync API Keys on (add-on links too, by prefix). Sign-ins
     /// that refresh themselves (Supabase, Trakt, OpenSubtitles) stay per device.
     static let syncedSecretAccounts: Set<String> = [
-        SecretAccount.tmdb, SecretAccount.omdb, SecretAccount.openSubtitles, SecretAccount.subdl, SecretAccount.debrid,
+        SecretAccount.tmdb, SecretAccount.omdb, SecretAccount.rpdb, SecretAccount.mdblist, SecretAccount.openSubtitles, SecretAccount.subdl, SecretAccount.debrid,
     ]
 
     /// Another device changed these settings and they're written here: load them.
@@ -2246,11 +2503,16 @@ extension AppModel {
             if changed.contains(PreferenceKey.addons) || changed.contains(where: { $0.hasPrefix("secret." + SecretAccount.addonLinkPrefix) }) {
                 setAddonSettings(Self.loadAddonSettings(prefs: prefs, secrets: secrets))
             }
+            if changed.contains(PreferenceKey.externalLists) {
+                externalLists.reloadFromPreferences()
+            }
             if changed.contains("secret." + SecretAccount.debrid) {
                 setDebridKey((try? secrets.read(SecretAccount.debrid)).flatMap { $0 } ?? "")
             }
             if changed.contains("secret." + SecretAccount.tmdb) { reloadTMDBCredential() }
             if changed.contains("secret." + SecretAccount.omdb) { reloadOMDbKey() }
+            if changed.contains("secret." + SecretAccount.rpdb) { reloadRPDBKey() }
+            if changed.contains("secret." + SecretAccount.mdblist) { reloadMDBListKey() }
             if changed.contains("secret." + SecretAccount.openSubtitles) { reloadOpenSubtitlesKey() }
         }
         Log.persistence.notice("Settings sync: applied \(keys.count) change(s) from another device")
@@ -2277,6 +2539,26 @@ extension AppModel {
         } else {
             ratingsProvider = nil
             hasOMDbKey = false
+        }
+    }
+
+    private func reloadRPDBKey() {
+        if let key = (try? secrets.read(SecretAccount.rpdb)).flatMap({ $0 }), !key.isEmpty {
+            rpdbService = RPDBService(apiKey: key, http: http)
+            hasRPDBKey = true
+        } else {
+            rpdbService = nil
+            hasRPDBKey = false
+        }
+    }
+
+    private func reloadMDBListKey() {
+        if let key = (try? secrets.read(SecretAccount.mdblist)).flatMap({ $0 }), !key.isEmpty {
+            mdblistClient = MDBListClient(apiKey: key, http: http)
+            hasMDBListKey = true
+        } else {
+            mdblistClient = MDBListClient(apiKey: nil, http: http)
+            hasMDBListKey = false
         }
     }
 

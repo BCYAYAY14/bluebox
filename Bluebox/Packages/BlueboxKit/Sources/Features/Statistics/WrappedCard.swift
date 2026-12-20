@@ -18,6 +18,9 @@ extension View {
 
 private struct WrappedPresenter: ViewModifier {
     @Binding var request: WrappedRequest?
+    #if os(macOS)
+    @State private var available = CGSize(width: 620, height: 700)
+    #endif
 
     func body(content: Content) -> some View {
         #if os(iOS)
@@ -25,9 +28,17 @@ private struct WrappedPresenter: ViewModifier {
             WrappedStoryHost(year: r.year) { request = nil }
         }
         #elseif os(macOS)
-        content.sheet(item: $request) { r in
-            WrappedStoryHost(year: r.year) { request = nil }
-        }
+        let sheet = WrappedStoryLayout.sheet(in: available)
+        content
+            .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
+                if size.width > 0, size.height > 0 { available = size }
+            }
+            .sheet(item: $request) { r in
+                // Keep the same size while loading the posters, playing and sharing.
+                WrappedStoryHost(year: r.year) { request = nil }
+                    .frame(width: sheet.width, height: sheet.height)
+                    .presentationSizing(.fitted)
+            }
         #else
         content
         #endif

@@ -32,16 +32,23 @@ struct SearchQueryField: View {
     var maxWidth: CGFloat = 640
     @State private var text = ""
     @FocusState private var focused: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         HStack(spacing: Spacing.s) {
+            #if !os(tvOS)
             Image(systemName: "magnifyingglass").foregroundStyle(Palette.textSecondary)
+            #endif
             TextField("Search shows, movies, genres", text: $text)
                 .textFieldStyle(.plain)
+                #if os(tvOS)
+                .foregroundStyle(focused ? Color.black : .white)
+                #endif
                 .font(.title3)
                 .focused($focused)
                 .autocorrectionDisabled()
                 .onSubmit(submit)
+                .tvRemoteField("search.query", label: String(localized: "Search"), text: $text)
                 #if os(macOS)
                 // Esc empties the field (as in Finder and Safari), keeping it focused.
                 .onExitCommand { if !text.isEmpty { clear() } }
@@ -53,22 +60,29 @@ struct SearchQueryField: View {
             if !text.isEmpty {
                 Button(action: clear) { Image(systemName: "xmark.circle.fill").foregroundStyle(Palette.textTertiary) }
                     .buttonStyle(.plain).accessibilityLabel("Clear")
-                    .transition(.scale(scale: 0.6).combined(with: .opacity))
+                    .tvRemoteAction("search.clear", label: String(localized: "Clear"), action: clear)
+                    .transition(reduceMotion ? .opacity : .scale(scale: 0.6).combined(with: .opacity))
             }
         }
         .animation(Motion.hover, value: text.isEmpty)
         .animation(Motion.hover, value: results.isLoading)
+        #if os(tvOS)
+        .frame(minHeight: 88)
+        #else
         .padding(.horizontal, Spacing.l)
         .frame(height: 48)
         .background(Palette.surface, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: Radius.control, style: .continuous)
             .strokeBorder(focused ? Palette.brand.opacity(0.8) : Palette.separator, lineWidth: focused ? 1.5 : 1))
+        #endif
         .frame(maxWidth: maxWidth)
         .padding(.top, Spacing.s)
         .task(id: text) { await SearchDebounce.publish(text, to: $query) }
         // A recent search picked on the page fills the field.
         .onChange(of: query, initial: true) { _, q in if SearchDebounce.trimmed(text) != q { text = q } }
+        #if !os(tvOS)
         .modifier(SearchFocusRequests(focused: $focused, focusOnFirstAppear: true))
+        #endif
     }
 
     /// Empties the field and the page goes back to recent searches straight

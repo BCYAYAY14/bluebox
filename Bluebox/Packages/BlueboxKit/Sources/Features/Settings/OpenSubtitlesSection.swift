@@ -140,7 +140,7 @@ struct SubtitleSitesSection: View {
         } header: {
             SettingsScopeHeader("Search Online", scope: .everyone)  // keys and sites are the device's, on the profile's Subtitles page
         } footer: {
-            Text("Search Online in the player asks every site that's on at once, OpenSubtitles and Subdl above included, and shows one list with the best match for the release first.")
+            Text("Search Online shows results as each site answers.")
         }
     }
 }
@@ -167,6 +167,7 @@ private struct SubtitleSiteToggle: View {
         case .openSubtitles: app.hasOpenSubtitlesKey ? nil : "Needs the key"
         case .subdl: app.hasSubdlKey ? nil : "Needs the key"
         case .podnapisi: nil
+        case .addon: nil
         case .jellyfin: app.canAsk(.jellyfin) || !app.enabledSubtitleSites.contains(.jellyfin) ? nil : "Add a Jellyfin server in Sources"
         }
     }

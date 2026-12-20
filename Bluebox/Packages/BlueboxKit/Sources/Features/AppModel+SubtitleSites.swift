@@ -1,17 +1,17 @@
+import Addons
 import Domain
 import Foundation
 import MediaSources
 import Metadata
 import Persistence
+import Subtitles
 
-// Search Online: every subtitle site at once (OpenSubtitles, Subdl,
-// Podnapisi and the Jellyfin server's own subtitles), one list with the best
-// match for the release first. Sites are turned on and off in Settings ›
-// Subtitles; Subdl needs the user's own API key.
+// Each enabled site and approved subtitle add-on can answer independently.
+// Automatic searches still need a final ranking across providers.
 extension AppModel {
     /// Sites switched on in Settings.
     var enabledSubtitleSites: [SubtitleSite] {
-        SubtitleSite.allCases.filter { !settings.subtitleSitesOff.contains($0.rawValue) }
+        SubtitleSite.allCases.filter { $0 != .addon && !settings.subtitleSitesOff.contains($0.rawValue) }
     }
 
     func setSubtitleSite(_ site: SubtitleSite, enabled: Bool) {
@@ -22,65 +22,128 @@ extension AppModel {
 
     /// True when a site is on and can be asked (OpenSubtitles and Subdl need keys).
     func canAsk(_ site: SubtitleSite) -> Bool {
-        guard enabledSubtitleSites.contains(site) else { return false }
+        guard site == .addon || enabledSubtitleSites.contains(site) else { return false }
         switch site {
         case .openSubtitles: return hasOpenSubtitlesKey
         case .subdl: return hasSubdlKey
         case .podnapisi: return true
+        case .addon: return subtitleAddons.contains(where: allowsSubtitleRequests)
         case .jellyfin: return sourceConfigurations.contains { ($0.kind == .jellyfin || $0.kind == .emby) && $0.isEnabled }
         }
     }
 
-    /// Search Online can run for this item.
     func canSearchSubtitlesOnline(for key: MediaKey?) -> Bool {
-        guard key != nil else { return false }
-        return SubtitleSite.allCases.contains(where: canAsk)
+        guard let key else { return false }
+        return !subtitleProviders(for: key).isEmpty
     }
 
-    /// Asks every site that's on at once. Sites that fail are named in `failures`; the rest still show.
-    func searchAllSubtitles(for key: MediaKey, release: String?, title: String?) async -> (results: [OnlineSubtitle], failures: [String]) {
-        let languages = subtitleSearchLanguages
-        let episode = key.episodeNumbers
-        let detail = try? await metadata.detail(for: key.seriesKey ?? key)
-        let imdb = (key.seriesKey ?? key).imdbID ?? detail?.imdbID
-        let name = detail?.title.name ?? title
-        let year = key.episodeNumbers == nil ? detail?.title.year : nil
-        let open = subtitleSearch, subdl = self.subdl, http = self.http
-        let jellyfin = await jellyfinSubtitleSources()
+    func subtitleProviders(for key: MediaKey) -> [SubtitleProvider] {
+        var providers = enabledSubtitleSites.filter(canAsk).map(SubtitleProvider.init(site:))
+        let type = key.episodeNumbers == nil ? "movie" : "series"
+        for addon in subtitleAddons where addon.subtitleTypes?.contains(type) == true && allowsSubtitleRequests(addon) {
+            providers.append(SubtitleProvider(id: addon.id, name: addon.name, site: .addon))
+        }
+        return providers
+    }
 
-        return await withTaskGroup(of: (SubtitleSite, Result<[OnlineSubtitle], Error>).self) { group in
-            for site in SubtitleSite.allCases where canAsk(site) {
+    /// Automatic and offline searches still wait for the final ranking.
+    func searchAllSubtitles(for key: MediaKey, release: String?, title: String?, preferred: String? = nil) async -> (results: [OnlineSubtitle], failures: [String]) {
+        var languages = subtitleSearchLanguages
+        if let preferred {
+            languages.removeAll { Self.sameLanguage($0, preferred) }
+            languages.insert(preferred, at: 0)
+        }
+        var lists: [[OnlineSubtitle]] = [], failures: [String] = []
+        await searchSubtitles(for: key, title: title, languages: languages, providers: subtitleProviders(for: key)) { reply in
+            lists.append(reply.results)
+            if reply.failure != nil { failures.append(reply.provider.name) }
+        }
+        return (SubtitleSearchMerge.merge(lists, release: release, languages: languages), failures.sorted())
+    }
+
+    /// Deliver one site's results at a time. An IMDb lookup shouldn't hold
+    /// up providers that can already search by the title's own key.
+    func searchSubtitles(for key: MediaKey, title: String?, languages: [String], providers: [SubtitleProvider],
+                         correctedTitle: String? = nil, receive: @MainActor (SubtitleReply) -> Void) async {
+        let profileID = currentProfileID
+        let allowed = subtitleProviders(for: key)
+        let episode = key.episodeNumbers
+        let parent = key.seriesKey ?? key
+        let needsDetail = providers.contains {
+            ($0.site == .podnapisi && correctedTitle == nil) || (parent.imdbID == nil && [.addon, .subdl].contains($0.site))
+        }
+        let details = Task { needsDetail ? try? await self.metadata.detail(for: parent) : nil }
+        defer { details.cancel() }
+        let open = subtitleSearch, subdl = self.subdl, http = self.http, client = addonCatalogClient
+        let timeout = TimeInterval(max(5, addonSettings.addonTimeoutSeconds))
+        let op = DiagnosticTrail.operation()
+        DiagnosticTrail.shared.record(.subtitles, .search, .started, operation: op, count: providers.count)
+        await withTaskGroup(of: SubtitleReply.self) { group in
+            for provider in providers where allowed.contains(provider) {
+                let base = addonSettings.customLinks[provider.id].flatMap(URL.init(string:))
                 group.addTask {
+                    let started = ContinuousClock.now
+                    let site = DiagnosticTrail.Site(rawValue: provider.site.rawValue)
                     do {
-                        switch site {
+                        let files: [OnlineSubtitle]
+                        switch provider.site {
                         case .openSubtitles:
-                            guard let open else { return (site, .success([])) }
-                            return (site, .success(try await open.search(key, languages: languages).map(OnlineSubtitle.init)))
-                        case .subdl:
-                            guard let subdl, let imdb else { return (site, .success([])) }
-                            return (site, .success(try await subdl.search(imdbID: imdb, episode: episode, languages: languages)))
+                            guard let open else { throw SubtitleSearchError.missingKey }
+                            files = try await open.search(key, languages: languages).map(OnlineSubtitle.init)
                         case .podnapisi:
-                            guard let name else { return (site, .success([])) }
-                            return (site, .success(try await PodnapisiService(http: http).search(title: name, year: year, episode: episode,
-                                                                                                    languages: languages)))
+                            let detail = correctedTitle == nil ? await details.value : nil
+                            guard let name = correctedTitle ?? detail?.title.name ?? title else { throw SubtitleLookupError.missingTitle }
+                            files = try await PodnapisiService(http: http).search(title: name, year: episode == nil ? detail?.title.year : nil,
+                                                                                episode: episode, languages: languages)
                         case .jellyfin:
-                            var found: [OnlineSubtitle] = []
-                            for source in jellyfin { found += await Self.jellyfinSubtitles(source, key: key) }
-                            return (site, .success(found))
+                            let sources = await self.jellyfinSubtitleSources()
+                            guard !sources.isEmpty else { throw SubtitleSearchError.offline }
+                            var gathered: [OnlineSubtitle] = [], answered = false
+                            for source in sources {
+                                if let subtitles = try? await Self.jellyfinSubtitles(source, key: key) {
+                                    answered = true
+                                    gathered += subtitles
+                                }
+                            }
+                            guard answered else { throw SubtitleSearchError.offline }
+                            files = gathered
+                        case .subdl, .addon:
+                            let detail = parent.imdbID == nil ? await details.value : nil
+                            guard let imdb = parent.imdbID ?? detail?.imdbID else { throw SubtitleLookupError.missingTitle }
+                            try Task.checkCancellation()
+                            if provider.site == .subdl {
+                                guard let subdl else { throw SubtitleSearchError.missingKey }
+                                files = try await subdl.search(imdbID: imdb, episode: episode, languages: languages)
+                            } else {
+                                guard let base, await self.currentProfileID == profileID,
+                                      await self.subtitleProviders(for: key).contains(provider),
+                                      await self.addonSettings.customLinks[provider.id] == base.absoluteString else {
+                                    throw CancellationError()
+                                }
+                                let request = StreamRequest(imdbID: imdb, season: episode?.season, episode: episode?.episode)
+                                let found = try await client.subtitles(base: base, request: request, timeout: timeout)
+                                let origin = AddonURL.origin(base.absoluteString)
+                                files = found.map { provider.file($0, episode: episode, profile: profileID, origin: origin) }
+                            }
                         }
+                        DiagnosticTrail.shared.record(.subtitles, .search, files.isEmpty ? .empty : .ok, operation: op,
+                                                      since: started, count: files.count, site: site)
+                        return SubtitleReply(provider: provider, results: files)
                     } catch {
-                        return (site, .failure(error))
+                        DiagnosticTrail.shared.record(.subtitles, .search, SubtitleLookupError.diagnosis(error),
+                                                      operation: op, since: started, site: site)
+                        return SubtitleReply(provider: provider, failure: SubtitleLookupError(error))
                     }
                 }
             }
-            var lists: [[OnlineSubtitle]] = [], failures: [String] = []
-            for await (site, result) in group {
-                switch result {
-                case .success(let list): lists.append(list)
-                case .failure: failures.append(site.title)
+            for await reply in group {
+                guard !Task.isCancelled, currentProfileID == profileID else { group.cancelAll(); break }
+                if !reply.results.allSatisfy({ canUseSubtitle($0) }) {
+                    receive(SubtitleReply(provider: reply.provider, failure: .unavailable))
+                    continue
                 }
+                receive(reply)
             }
-            return (SubtitleSearchMerge.merge(lists, release: release, languages: languages), failures.sorted())
         }
     }
 
@@ -93,35 +156,67 @@ extension AppModel {
     }
 
     /// The server's text subtitles for this title, as files to fetch.
-    nonisolated static func jellyfinSubtitles(_ source: JellyfinSource, key: MediaKey) async -> [OnlineSubtitle] {
-        guard let variants = try? await source.variants(for: key) else { return [] }
-        var out: [OnlineSubtitle] = []
+    nonisolated static func jellyfinSubtitles(_ source: JellyfinSource, key: MediaKey) async throws -> [OnlineSubtitle] {
+        let variants = try await source.variants(for: key)
+        var out: [OnlineSubtitle] = [], resolved = false
         for variant in variants.prefix(2) {
             guard let resource = try? await source.resolve(variant) else { continue }
+            resolved = true
             for sub in resource.externalSubtitles {
                 out.append(OnlineSubtitle(site: .jellyfin, source: .url(sub.url, headers: resource.httpHeaders),
                                           language: sub.languageCode, release: sub.label, format: sub.format.isEmpty ? "srt" : sub.format))
             }
         }
+        guard resolved || variants.isEmpty else { throw SubtitleSearchError.offline }
         return out
+    }
+
+    /// A result's download host can be a CDN. Check the add-on that supplied
+    /// it against the profile's current approval, not the file's host.
+    func canUseSubtitle(_ result: OnlineSubtitle) -> Bool {
+        guard result.site == .addon else { return canAsk(result.site) }
+        guard let scope = result.addonScope, scope.profile == currentProfileID, !scope.origin.isEmpty,
+              let addon = subtitleAddons.first(where: { $0.id == scope.installation }),
+              let link = addonSettings.customLinks[addon.id], AddonURL.origin(link) == scope.origin,
+              addon.subtitleTypes?.contains(result.episode == nil ? "movie" : "series") == true else { return false }
+        return allowsSubtitleRequests(addon)
     }
 
     /// Downloads a found subtitle (the right file out of a ZIP) to the caches folder; returns its file URL.
     /// Reuses an existing cached file for the same result to skip re-downloading and save API quota.
     func downloadSubtitle(_ result: OnlineSubtitle) async throws -> URL {
+        let started = ContinuousClock.now
+        let site = DiagnosticTrail.Site(rawValue: result.site.rawValue)
+        do {
+            let url = try await cachedOrDownloadedSubtitle(result)
+            DiagnosticTrail.shared.record(.subtitles, .download, .ok, since: started, site: site)
+            return url
+        } catch {
+            DiagnosticTrail.shared.record(.subtitles, .download, SubtitleLookupError.diagnosis(error), since: started, site: site)
+            throw error
+        }
+    }
+
+    private func cachedOrDownloadedSubtitle(_ result: OnlineSubtitle) async throws -> URL {
+        guard canUseSubtitle(result) else { throw SubtitleLookupError.unavailable }
+        let profile = currentProfileID
         let dir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appending(path: "Subtitles", directoryHint: .isDirectory)
         let preferredFormat = SubtitleFileName.extensions.contains(result.format) ? result.format : "srt"
-        let cachedURL = dir.appending(path: Self.subtitleFileName(result, format: preferredFormat))
-        if FileManager.default.fileExists(atPath: cachedURL.path),
-           let attrs = try? FileManager.default.attributesOfItem(atPath: cachedURL.path),
-           let size = attrs[.size] as? Int, size > 0 {
+        let cached = ([preferredFormat] + SubtitleFileName.extensions.sorted().filter { $0 != preferredFormat }).map {
+            dir.appending(path: Self.subtitleFileName(result, format: $0))
+        }
+        if let cachedURL = await SubtitlePayload.validCache(in: cached) {
+            try Task.checkCancellation()
+            guard currentProfileID == profile, canUseSubtitle(result) else { throw SubtitleLookupError.unavailable }
             return cachedURL
         }
-        let data: Data, format: String
+        try Task.checkCancellation()
+        guard currentProfileID == profile, canUseSubtitle(result) else { throw SubtitleLookupError.unavailable }
+        let data: Data, hint: String
         switch result.source {
         case .openSubtitles(let r):
             guard let subtitleSearch else { throw SubtitleSearchError.missingKey }
-            data = try await subtitleSearch.download(r); format = "srt"
+            data = try await subtitleSearch.download(r); hint = "srt"
         case .url(let url, let headers):
             var req = URLRequest(url: url)
             req.timeoutInterval = 20
@@ -131,8 +226,12 @@ extension AppModel {
             guard (200..<300).contains(response.statusCode), body.count < 20_000_000 else { throw SubtitleSearchError.server(response.statusCode) }
             guard let file = OnlineSubtitleFile.extract(body, episode: result.episode) else { throw SubtitleSearchError.decoding }
             data = file.data
-            format = SubtitleFileName.extensions.contains(file.format) ? file.format : result.format
+            hint = file.data == body ? preferredFormat :
+                (SubtitleFileName.extensions.contains(file.format) ? file.format : preferredFormat)
         }
+        let format = try await SubtitlePayload.verifiedFormat(data, hint: hint)
+        try Task.checkCancellation()
+        guard currentProfileID == profile, canUseSubtitle(result) else { throw SubtitleLookupError.unavailable }
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let url = dir.appending(path: Self.subtitleFileName(result, format: format))
         try data.write(to: url, options: .atomic)
@@ -146,8 +245,14 @@ extension AppModel {
         let safe = result.release.map { $0.isLetter || $0.isNumber || $0 == "." || $0 == "-" ? String($0) : "_" }.joined().prefix(80)
         var hash = HomeHistory.FNV()
         hash.add(result.id)
+        if let scope = result.addonScope {
+            hash.add(scope.installation)
+            hash.add(scope.origin)
+            hash.add(scope.profile)
+        }
         let tag = String(hash.value % 1_000_000)
-        return "\(safe)-\(result.site.rawValue)\(tag).\(result.language ?? "und").\(format)"
+        let language = (result.language ?? "und").filter { $0.isLetter || $0 == "-" }.prefix(16)
+        return "\(safe)-\(result.site.rawValue)\(tag).\(language).\(format)"
     }
 
     // MARK: Subdl key

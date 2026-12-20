@@ -37,6 +37,8 @@ public struct Title: Hashable, Codable, Sendable, Identifiable {
     public let voteCount: Int?
     public let poster: Artwork?
     public let backdrop: Artwork?
+    /// ISO 639-1 original language ("en", "ko", "ja") when provided by the catalog.
+    public let originalLanguage: String?
 
     public var id: MediaKey { key }
     public var year: Int? { releaseDate.map { Self.gregorian.component(.year, from: $0) } }
@@ -45,11 +47,13 @@ public struct Title: Hashable, Codable, Sendable, Identifiable {
 
     public init(
         key: MediaKey, kind: TitleKind, name: String, overview: String = "", releaseDate: Date? = nil,
-        genreIDs: [Int] = [], voteAverage: Double? = nil, voteCount: Int? = nil, poster: Artwork? = nil, backdrop: Artwork? = nil
+        genreIDs: [Int] = [], voteAverage: Double? = nil, voteCount: Int? = nil, poster: Artwork? = nil,
+        backdrop: Artwork? = nil, originalLanguage: String? = nil
     ) {
         self.key = key; self.kind = kind; self.name = name; self.overview = overview
         self.releaseDate = releaseDate; self.genreIDs = genreIDs; self.voteAverage = voteAverage
         self.voteCount = voteCount; self.poster = poster; self.backdrop = backdrop
+        self.originalLanguage = originalLanguage
     }
 }
 

@@ -82,7 +82,7 @@ let package = Package(
             ]
         ),
         .testTarget(name: "DomainTests", dependencies: ["Domain", "TestingSupport"]),
-        .testTarget(name: "MetadataTests", dependencies: ["Metadata", "TestingSupport"]),
+        .testTarget(name: "MetadataTests", dependencies: ["Metadata", "Sync", "Persistence", "TestingSupport"]),
         .testTarget(name: "MediaSourcesTests", dependencies: ["MediaSources", "Torrent", "TestingSupport"]),
         .testTarget(name: "SubtitlesTests", dependencies: ["Subtitles"]),
         .testTarget(name: "SkipSegmentsTests", dependencies: ["SkipSegments", "Metadata"]),

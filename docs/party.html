@@ -52,7 +52,8 @@
   const params = new URLSearchParams(raw.slice(code.length + 1));
   const server = params.get('p'), key = params.get('k');
   const host = (params.get('n') || '').slice(0, 40), title = (params.get('t') || '').slice(0, 120);
-  if (!ALPHABET.test((code || '').toUpperCase()) || !server || server.includes('/') || !key) {
+  const badServer = !server || /[\/@?#\\\s]/.test(server.replace(/^http:\/\//i, ''));
+  if (!ALPHABET.test((code || '').toUpperCase()) || badServer || !key) {
     document.getElementById('invite').classList.add('hidden');
     document.getElementById('broken').classList.remove('hidden');
   } else {

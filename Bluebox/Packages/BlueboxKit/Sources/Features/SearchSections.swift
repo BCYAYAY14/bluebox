@@ -78,9 +78,9 @@ struct SearchResultsSections: View {
     var body: some View {
         let inset = Spacing.pageInset(for: width)
         let posterWidth = Self.posterWidth(for: width)
-        VStack(alignment: .leading, spacing: Spacing.xl) {
+        VStack(alignment: .leading, spacing: SearchView.sectionGap) {
             if let top = sections.top {
-                VStack(alignment: .leading, spacing: Spacing.s) {
+                VStack(alignment: .leading, spacing: SearchView.headerGap) {
                     header("Top Result", inset: inset)
                     topResult(top).padding(.horizontal, inset)
                 }
@@ -125,8 +125,26 @@ struct SearchResultsSections: View {
         switch top {
         case .title(let t):
             TitleCardLink(t, onOpen: onOpen) {
+                #if os(tvOS)
+                HStack(spacing: Spacing.xxxl) {
+                    TVBackdrop(title: t, width: 600)
+                        .frame(width: 600, height: 338)
+                        .clipShape(RoundedRectangle(cornerRadius: Radius.hero))
+                    VStack(alignment: .leading, spacing: Spacing.l) {
+                        Text(t.name).font(.title.bold()).lineLimit(2)
+                        Text(TitleGrid.meta(t)).font(.callout).foregroundStyle(Palette.textSecondary)
+                        SearchTagsLine(tags: searchTags[t.key] ?? [])
+                        if !t.overview.isEmpty {
+                            Text(t.overview).font(.callout).lineSpacing(5).lineLimit(3)
+                                .foregroundStyle(Palette.textSecondary)
+                        }
+                    }
+                    .frame(maxWidth: 860, alignment: .leading)
+                }
+                .contentShape(Rectangle())
+                #else
                 HStack(spacing: Spacing.m) {
-                    PosterCard(title: t.name, url: app.imageURL(t.poster, width: 84), width: 84, isDownloaded: isDownloaded(t.key))
+                    PosterCard(title: t, app: app, width: 84, isDownloaded: isDownloaded(t.key))
                     VStack(alignment: .leading, spacing: 4) {
                         Text(t.name).font(.title3.weight(.bold)).foregroundStyle(Palette.textPrimary).lineLimit(2)
                         Text(TitleGrid.meta(t)).font(.subheadline).foregroundStyle(Palette.textSecondary)
@@ -139,6 +157,7 @@ struct SearchResultsSections: View {
                     Spacer(minLength: 0)
                 }
                 .contentShape(Rectangle())
+                #endif
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Top result: \(t.name)")
@@ -173,8 +192,7 @@ struct SearchResultsSections: View {
                     ForEach(titles) { t in
                         TitleCardLink(t, onOpen: onOpen) {
                             VStack(alignment: .leading, spacing: Spacing.xs) {
-                                PosterCard(title: t.name, url: app.imageURL(t.poster, width: posterWidth), width: posterWidth,
-                                           isDownloaded: isDownloaded(t.key))
+                                PosterCard(title: t, app: app, width: posterWidth, isDownloaded: isDownloaded(t.key))
                                 Text(t.name).font(.caption.weight(.semibold)).lineLimit(1)
                                 Text(t.year.map(String.init) ?? " ").font(.caption2).foregroundStyle(Palette.textSecondary)
                                 SearchTagsLine(tags: searchTags[t.key] ?? [])

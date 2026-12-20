@@ -162,6 +162,41 @@ enum WrappedSlide: Hashable, CaseIterable {
     }
 }
 
+/// Slides use portrait compositions. Fit the artwork and type together, but
+/// leave navigation, progress and Close in the window's own points.
+struct WrappedStoryLayout {
+    let viewport: CGSize
+    let canvas: CGSize
+    let scale: CGFloat
+    let sideButtons: Bool
+    let hintHeight: CGFloat
+    let radius: CGFloat
+    var contentTop: CGFloat { max(96, 74 / scale) }
+
+    static func sheet(in window: CGSize) -> CGSize {
+        CGSize(width: min(660, max(1, window.width - 24)),
+               height: min(870, max(1, window.height - 36)))
+    }
+
+    init(in size: CGSize, desktop: Bool) {
+        let width = max(1, size.width)
+        let height = max(1, size.height)
+        sideButtons = width >= 560 || width >= height * 0.60 + 152
+        hintHeight = desktop && height >= 620 && width >= 350 ? 28 : 0
+        let inset: CGFloat = sideButtons && height >= 620 ? 16 : 0
+        let availableWidth = width - (sideButtons ? 152 : 0)
+        let availableHeight = height - hintHeight - inset * 2
+        let h = min(availableHeight, availableWidth * 2.35, 1080)
+        let w = min(availableWidth, h * 0.60, 560)
+        viewport = CGSize(width: w, height: h)
+        radius = w < width - 1 ? 22 : 0
+        // Leave phone type at its native size. The ladder and guesses need
+        // at least this much layout space even on short laptop screens.
+        scale = min(w / 372, h / 680, max(1, w / 420))
+        canvas = CGSize(width: w / scale, height: h / scale)
+    }
+}
+
 struct WrappedStoryView: View {
     let data: WrappedStoryData
     let images: [String: CGImage]
@@ -198,65 +233,64 @@ struct WrappedStoryView: View {
     private var slide: WrappedSlide { slides[min(index, slides.count - 1)] }
 
     var body: some View {
-        #if os(macOS)
-        // The Mac: the story as a tall card in the middle, arrows either side.
-        HStack(spacing: Spacing.xl) {
-            arrow("chevron.left", enabled: index > 0) { go(-1) }
-            story.frame(width: 420, height: 746).clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-            arrow("chevron.right", enabled: index < slides.count - 1) { go(1) }
+        GeometryReader { geo in
+            #if os(macOS)
+            let layout = WrappedStoryLayout(in: geo.size, desktop: true)
+            #else
+            let layout = WrappedStoryLayout(in: geo.size, desktop: false)
+            #endif
+            // Keep the same story alive through rotation and Split View resizing.
+            ZStack {
+                story(layout)
+                    .frame(width: layout.viewport.width, height: layout.viewport.height)
+                    .clipShape(RoundedRectangle(cornerRadius: layout.radius, style: .continuous))
+                if layout.sideButtons {
+                    HStack {
+                        arrow("chevron.left", enabled: index > 0) { go(-1) }
+                            .accessibilityLabel("Previous")
+                        Spacer()
+                        arrow("chevron.right", enabled: index < slides.count - 1) { go(1) }
+                            .accessibilityLabel("Next")
+                    }
+                    .frame(width: layout.viewport.width + 152)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .padding(.bottom, layout.hintHeight)
+            #if os(macOS)
+            .overlay(alignment: .bottom) {
+                if layout.hintHeight > 0 {
+                    Text("← → to move · Space to pause · Esc to close")
+                        .font(.caption).foregroundStyle(Palette.textSecondary).padding(.bottom, Spacing.s)
+                }
+            }
+            #endif
         }
-        .padding(Spacing.xl)
-        .overlay(alignment: .bottom) {
-            Text("← → to move · Space to pause · Esc to close")
-                .font(.caption).foregroundStyle(Palette.textTertiary).padding(.bottom, Spacing.s)
-        }
-        .frame(minWidth: 620, minHeight: 820)
-        .background(Color.black)
-        #else
-        story.ignoresSafeArea(edges: .bottom)
-        #endif
+        .background(Color.black.ignoresSafeArea())
     }
 
-    private var story: some View {
-        GeometryReader { geo in
+    private func story(_ layout: WrappedStoryLayout) -> some View {
+        Color.black.overlay {
             ZStack {
                 WrappedBackdrop(image: imageKey(slide).flatMap { images[$0] }, seed: index, reduceMotion: reduceMotion)
-                bloom(size: geo.size)
-                content(slide, size: geo.size)
+                bloom(size: layout.canvas)
+                content(slide, size: layout.canvas, top: layout.contentTop)
                     .id(slide)
                     .transition(.asymmetric(insertion: slide.insertion(reduceMotion, forward: forward),
                                             removal: WrappedSlide.removal(reduceMotion)))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 ConfettiBurst(trigger: confetti, palette: palette(slide))
-                VStack(spacing: Spacing.s) {
-                    progressBar
-                    HStack {
-                        Text(verbatim: "Bluebox · \(data.wrapped.year)")
-                            .font(.caption.weight(.heavy)).kerning(1).foregroundStyle(.white.opacity(0.7))
-                        Spacer()
-                        if paused && !reduceMotion {
-                            Image(systemName: "pause.fill").font(.caption).foregroundStyle(.white.opacity(0.7))
-                                .transition(Motion.pop(reduceMotion))
-                        }
-                        Button(action: onClose) {
-                            Image(systemName: "xmark").font(.body.weight(.bold)).frame(width: 36, height: 36)
-                                .background(.white.opacity(0.12), in: Circle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Close")
-                    }
-                }
-                .padding(.horizontal, Spacing.l)
-                .padding(.top, Spacing.m)
-                .frame(maxHeight: .infinity, alignment: .top)
             }
+            .frame(width: layout.canvas.width, height: layout.canvas.height)
+            .scaleEffect(layout.scale)
+            .frame(width: layout.viewport.width, height: layout.viewport.height)
             .clipped()
             .contentShape(Rectangle())
-            // Buttons and the slider on a slide still win their taps and drags.
-            .gesture(storyGesture(width: geo.size.width))
+            .gesture(storyGesture(width: layout.viewport.width))
         }
+        .overlay(alignment: .top) { controls }
         .environment(\.wrappedStill, paused || reduceMotion)
-        .environment(\.wrappedDrag, drag)
+        .environment(\.wrappedDrag, reduceMotion ? .zero : drag)
         .background(Color.black)
         .focusable()
         .focusEffectDisabled()
@@ -266,8 +300,8 @@ struct WrappedStoryView: View {
         .onKeyPress(.rightArrow) { go(1); return .handled }
         .onKeyPress(.space) { paused.toggle(); return .handled }
         .onKeyPress(.escape) { onClose(); return .handled }
-        .task(id: "\(index)|\(paused)") { await play() }
-        .task(id: index) { await celebrate() }
+        .task(id: "\(index)|\(paused)|\(reduceMotion)") { await play() }
+        .task(id: "\(index)|\(reduceMotion)") { await celebrate() }
         .sheet(isPresented: $showsHow) { WrappedHowSheet() }
         .onChange(of: showsHow) { _, open in paused = open }
         .accessibilityElement(children: .contain)
@@ -276,6 +310,32 @@ struct WrappedStoryView: View {
     }
 
     // MARK: Moving through
+
+    private var controls: some View {
+        VStack(spacing: Spacing.s) {
+            progressBar
+            HStack {
+                Text(verbatim: "Bluebox · \(data.wrapped.year)")
+                    .font(.caption.weight(.heavy)).kerning(1).foregroundStyle(.white.opacity(0.7))
+                    .lineLimit(1).minimumScaleFactor(0.7)
+                Spacer()
+                if paused && !reduceMotion {
+                    Image(systemName: "pause.fill").font(.caption).foregroundStyle(.white.opacity(0.7))
+                        .transition(Motion.pop(reduceMotion))
+                }
+                Button(action: onClose) {
+                    Image(systemName: "xmark").font(.body.weight(.bold)).frame(width: 36, height: 36)
+                        .background(.white.opacity(0.12), in: Circle())
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Close")
+            }
+        }
+        .padding(.horizontal, Spacing.l)
+        .padding(.top, Spacing.m)
+    }
 
     /// Fills the current slide's bar and moves on, unless paused, the slide
     /// waits (a guess, the last), or Reduce Motion is on (nothing moves by itself).
@@ -292,7 +352,7 @@ struct WrappedStoryView: View {
 
     /// Confetti for the big moments, once the slide has landed.
     private func celebrate() async {
-        guard let delay = slide.confettiDelay else { return }
+        guard !reduceMotion, let delay = slide.confettiDelay else { return }
         try? await Task.sleep(for: .seconds(delay))
         if !Task.isCancelled { confetti += 1 }
     }
@@ -418,7 +478,7 @@ struct WrappedStoryView: View {
 
     // MARK: Slides
 
-    @ViewBuilder private func content(_ slide: WrappedSlide, size: CGSize) -> some View {
+    @ViewBuilder private func content(_ slide: WrappedSlide, size: CGSize, top: CGFloat) -> some View {
         let w = data.wrapped
         let f = w.figures
         let next = { go(1) }
@@ -462,7 +522,7 @@ struct WrappedStoryView: View {
                 }
             }
             .padding(.horizontal, Spacing.xl)
-            .padding(.top, 96)
+            .padding(.top, top)
             .padding(.bottom, Spacing.xxl)
             .frame(width: size.width, height: size.height)
         }
@@ -502,7 +562,6 @@ private struct WrappedBackdrop: View {
             LinearGradient(colors: [.black.opacity(0.55), .clear, .black.opacity(0.7)], startPoint: .top, endPoint: .bottom)
         }
         .animation(reduceMotion ? .easeInOut(duration: 0.3) : .easeInOut(duration: 1.1), value: seed)
-        .ignoresSafeArea()
         .accessibilityHidden(true)
     }
 }
@@ -515,7 +574,11 @@ private struct Entrance: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     func body(content: Content) -> some View {
         content.onAppear {
-            if reduceMotion { shown = true } else {
+            if reduceMotion {
+                var transaction = Transaction()
+                transaction.disablesAnimations = true
+                withTransaction(transaction) { shown = true }
+            } else {
                 withAnimation(.spring(response: 0.7, dampingFraction: 0.78).delay(0.15)) { shown = true }
             }
         }
@@ -754,17 +817,19 @@ private struct PosterArt: View {
     let image: CGImage?
     let name: String
     var body: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: Radius.hero, style: .continuous).fill(Palette.elevated)
-            if let image {
-                Image(decorative: image, scale: 1).resizable().scaledToFill()
-            } else {
-                Text(verbatim: name).font(.headline.weight(.heavy)).multilineTextAlignment(.center).padding()
+        // An unusually wide poster must not widen a guess or a top-five row.
+        Palette.elevated
+            .aspectRatio(2 / 3, contentMode: .fit)
+            .overlay {
+                if let image {
+                    Image(decorative: image, scale: 1).resizable().scaledToFill()
+                } else {
+                    Text(verbatim: name).font(.headline.weight(.heavy)).multilineTextAlignment(.center)
+                        .lineLimit(4).minimumScaleFactor(0.65).padding(Spacing.s)
+                }
             }
-        }
-        .aspectRatio(2 / 3, contentMode: .fit)
-        .clipShape(RoundedRectangle(cornerRadius: Radius.hero, style: .continuous))
-        .shadow(color: .black.opacity(0.5), radius: 20, y: 8)
+            .clipShape(RoundedRectangle(cornerRadius: Radius.hero, style: .continuous))
+            .shadow(color: .black.opacity(0.5), radius: 20, y: 8)
     }
 }
 
@@ -776,6 +841,7 @@ private struct GuessShowSlide: View {
     @Binding var picked: String?
     let celebrate: () -> Void
     let next: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var shown = false
 
     var body: some View {
@@ -795,8 +861,8 @@ private struct GuessShowSlide: View {
                                 .shadow(color: revealed && choice.id == answer ? Palette.brand : .clear, radius: 24)
                             Text(verbatim: choice.name).font(.caption.weight(.heavy)).lineLimit(2).multilineTextAlignment(.center)
                         }
-                        .scaleEffect(revealed ? (choice.id == answer ? 1.08 : 0.92) : 1)
-                        .offset(y: revealed && choice.id == answer ? -10 : 0)
+                        .scaleEffect(revealed && !reduceMotion ? (choice.id == answer ? 1.08 : 0.92) : 1)
+                        .offset(y: revealed && choice.id == answer && !reduceMotion ? -10 : 0)
                         .opacity(revealed && choice.id != answer ? 0.4 : 1)
                     }
                     .buttonStyle(.plain)
@@ -807,7 +873,7 @@ private struct GuessShowSlide: View {
                     .accessibilityLabel(Text(verbatim: choice.name))
                 }
             }
-            .animation(.spring(response: 0.45, dampingFraction: 0.6), value: picked)
+            .animation(reduceMotion ? Motion.appear : .spring(response: 0.45, dampingFraction: 0.6), value: picked)
             Group {
                 if let picked {
                     if picked == answer {
@@ -1278,7 +1344,7 @@ private struct FitScale: ViewModifier {
             let scale = min(1, geo.size.width / size.width, geo.size.height / size.height)
             content.scaleEffect(scale).frame(width: geo.size.width, height: geo.size.height)
         }
-        .aspectRatio(size.width / size.height, contentMode: .fit)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 
@@ -1526,7 +1592,7 @@ struct WrappedHowSheet: View {
         }
         .preferredColorScheme(.dark)
         #if os(macOS)
-        .frame(width: 460, height: 560)
+        .frame(minWidth: 280, idealWidth: 460, minHeight: 260, idealHeight: 500)
         #endif
     }
 

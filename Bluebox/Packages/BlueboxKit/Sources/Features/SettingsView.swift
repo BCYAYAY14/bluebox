@@ -26,6 +26,8 @@ public enum SettingsPage: String, CaseIterable, Identifiable, Hashable, Sendable
     case privacy, statistics
     /// The profile's own feature switches: Statistics, Spoiler Guard, taste rows (ProfileFeaturesSettingsPage).
     case profileFeatures
+    /// The profile's custom Home screen row order, visibility and titles (HomeLayoutSettingsPage).
+    case homeLayout
     case storage, advanced
     case about
     public var id: String { rawValue }
@@ -50,6 +52,7 @@ public enum SettingsPage: String, CaseIterable, Identifiable, Hashable, Sendable
         case .privacy: "Privacy & Features"
         case .statistics: "My Bluebox"
         case .profileFeatures: "Features"
+        case .homeLayout: "Home Layout"
         case .storage: "Storage"
         case .advanced: "Advanced"
         case .about: "About"
@@ -77,6 +80,7 @@ public enum SettingsPage: String, CaseIterable, Identifiable, Hashable, Sendable
         case .privacy: "hand.raised"
         case .statistics: "chart.bar"
         case .profileFeatures: "sparkles"
+        case .homeLayout: "rectangle.grid.1x2"
         case .storage: "internaldrive"
         case .advanced: "wrench.and.screwdriver"
         case .about: "info.circle"
@@ -108,6 +112,7 @@ public enum SettingsPage: String, CaseIterable, Identifiable, Hashable, Sendable
         case .privacy: "Release alerts, AI, search history, remote control and more."
         case .statistics: "Hours watched, top shows and genres."
         case .profileFeatures: "Statistics, Spoiler Guard and Personal Recommendations from what this profile watches."
+        case .homeLayout: "Choose which rows appear on Home, their order, and custom titles for this profile."
         case .storage: "Space used, caches, and resetting Bluebox."
         case .advanced: "Diagnostics, logs and the launch intro."
         case .about: "Version, updates and acknowledgements."
@@ -127,7 +132,7 @@ public enum SettingsPage: String, CaseIterable, Identifiable, Hashable, Sendable
     }
 
     /// The current profile's own pages, at the top of Settings under its avatar and name.
-    static let profileGroup: [SettingsPage] = [.profiles, .languages, .subtitles, .profileFeatures, .hiddenTitles]
+    static let profileGroup: [SettingsPage] = [.profiles, .languages, .subtitles, .homeLayout, .profileFeatures, .hiddenTitles]
 
     /// Pages that are the same for every profile, each group under its own heading.
     @MainActor static var groups: [(title: String, pages: [SettingsPage])] {
@@ -275,7 +280,9 @@ public struct SettingsView: View {
         .task(id: app.settingsRowRequest?.id) { showRequestedRow() }
         .preferredColorScheme(.dark)
         .tint(Palette.brand)
+        #if !os(tvOS)
         .accountLinkBanner()  // a sheet or its own window: the app's banner would sit underneath
+        #endif
         .blueboxMenuHost()  // its own window (Mac) or sheet (iOS): menus draw here, not under it
         .modifier(ToastHost(model: app))  // Undo after removing a source or add-on, over the sheet
         .modifier(AppAlertPresenter())
@@ -360,12 +367,15 @@ public struct SettingsView: View {
     private var pageList: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
+                #if !os(tvOS)
                 Text("Settings")
                     .font(SettingsMetrics.titleFont)
                     .accessibilityAddTraits(.isHeader)
                     .padding(.top, Spacing.s)
                     .padding(.bottom, Spacing.l)
+                #endif
                 SettingsSearchField(text: $query)
+                    .padding(.top, Spacing.l)
                     .padding(.bottom, Spacing.xl)
                 if query.isEmpty {
                     SettingsProfileCard()
@@ -378,6 +388,7 @@ public struct SettingsView: View {
                                     .accessibilityIdentifier("settings.\(page.rawValue)")
                                     #if os(tvOS)
                                     .focused($tvFocusedPage, equals: page)
+                                    .tvRemoteAction("settings.\(page.rawValue)", label: page.title) { path.append(.page(page)) }
                                     #endif
                             }
                         } header: {
@@ -391,6 +402,7 @@ public struct SettingsView: View {
                                         .accessibilityIdentifier("settings.\(page.rawValue)")
                                         #if os(tvOS)
                                         .focused($tvFocusedPage, equals: page)
+                                        .tvRemoteAction("settings.\(page.rawValue)", label: page.title) { path.append(.page(page)) }
                                         #endif
                                 }
                             } header: {
@@ -445,13 +457,19 @@ public struct SettingsView: View {
                 TVSettingsSectionArt(page: tvFocusedPage)
                     .frame(maxWidth: .infinity)
                 pageList
-                    .frame(width: 860)
+                    .frame(width: 940)
+                    .environment(\.isTopPage, path.isEmpty)
+                    .focusSection()
             }
             .padding(.horizontal, Spacing.xxxl)
             .background(Palette.background.ignoresSafeArea())
             .foregroundStyle(Palette.textPrimary)
             .toolbar(.hidden, for: .navigationBar)
             .settingsDestinations()
+        }
+        .onChange(of: app.settingsBackRequest) { _, _ in
+            if !path.isEmpty { path.removeLast() }
+            else if !query.isEmpty { query = "" }
         }
         .environment(\.selectSettingsPage, SelectSettingsPageAction { page in path.append(.page(page)) })
     }
@@ -463,20 +481,23 @@ public struct SettingsView: View {
 /// title and summary under it; the gear and "Settings" before anything has focus.
 private struct TVSettingsSectionArt: View {
     let page: SettingsPage?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(spacing: Spacing.xl) {
             Image(systemName: page?.symbol ?? "gearshape")
-                .font(.system(size: 150, weight: .regular))
-                .foregroundStyle(.white)
-                .frame(width: 320, height: 320)
-                .background(LinearGradient(colors: [Palette.brandBright, Palette.brandDeep], startPoint: .top, endPoint: .bottom),
-                            in: RoundedRectangle(cornerRadius: 64, style: .continuous))
-                .shadow(color: .black.opacity(0.5), radius: 30, y: 20)
-                .contentTransition(.symbolEffect(.replace))
-            Text(ui: page?.title ?? "Settings").font(.title2.weight(.bold))
+                .font(.system(size: 140, weight: .medium))
+                .foregroundStyle(LinearGradient(colors: [.white, Palette.brandBright], startPoint: .topLeading, endPoint: .bottomTrailing))
+                .frame(height: 198)
+                .background {
+                    RadialGradient(colors: [Palette.brand.opacity(0.32), .clear], center: .center, startRadius: 0, endRadius: 320)
+                        .frame(width: 640, height: 640)
+                }
+                .contentTransition(reduceMotion ? .opacity : .symbolEffect(.replace))
+            Text(ui: page?.title ?? "Settings").font(.title.weight(.bold)).multilineTextAlignment(.center)
             Text(ui: page?.summary ?? "Choose a section on the right.")
                 .font(.callout).foregroundStyle(Palette.textSecondary)
+                .lineSpacing(5)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 640)
                 .fixedSize(horizontal: false, vertical: true)
@@ -645,6 +666,7 @@ struct SettingsSearchResults: View {
                             ForEach(pageHits) { hit in
                                 Button { open(hit.page, hit) } label: { SettingsSearchRow(entry: hit) }
                                     .buttonStyle(SettingsRowPressStyle())
+                                    .tvRemoteAction("settings.hit.\(hit.id)", label: hit.title) { open(hit.page, hit) }
                             }
                         } header: {
                             Text(ui: page.title)
@@ -721,6 +743,11 @@ struct SettingsCategoryRow: View {
         case .mobileData: app.settings.mobileData.streaming.title
         case .notifications: app.newEpisodeSettings.notify ? "On" : "Off"
         case .privacy, .statistics, .profileFeatures: nil
+        case .homeLayout:
+            {
+                let hidden = app.settings.homeLayout.rows.filter { !$0.isVisible }.count
+                return hidden > 0 ? "\(hidden) Hidden" : nil
+            }()
         case .downloads: app.downloadSettings.wifiOnly ? "Wi‑Fi Only" : nil
         case .about: AppUpdater.shared.hasUnseenUpdate ? "Update Available" : nil
         case .sources, .storage, .advanced: nil
@@ -829,6 +856,7 @@ struct SettingsPageView: View {
         case .privacy: PrivacySettingsPage()
         case .statistics: StatisticsPage()
         case .profileFeatures: ProfileFeaturesSettingsPage()
+        case .homeLayout: HomeLayoutSettingsPage()
         case .storage: StorageSettingsPage()
         case .advanced: AdvancedSettingsPage()
         case .about: AboutSettingsPage()

@@ -1,5 +1,7 @@
 import CoreGraphics
 @testable import DesignSystem
+import Foundation
+import SwiftUI
 import Testing
 
 /// Bluebox menus open under or over their button and never leave the safe
@@ -12,6 +14,39 @@ import Testing
 
     private func inside(_ frame: CGRect, _ area: CGRect) -> Bool {
         area.insetBy(dx: m, dy: m).contains(frame) || area.insetBy(dx: m, dy: m) == frame
+    }
+
+    @Test func growsFromTheTriggerInWindowCoordinates() {
+        let window = CGRect(x: 100, y: 40, width: 800, height: 600)
+        let button = CGRect(x: 680, y: 170, width: 40, height: 40)
+        #expect(BlueboxMenuPlacement.pivot(anchor: button, in: window) == UnitPoint(x: 0.75, y: 0.25))
+        let gone = button.offsetBy(dx: 400, dy: -250)
+        #expect(BlueboxMenuPlacement.pivot(anchor: gone, in: window) == .topTrailing)
+        #expect(BlueboxMenuPlacement.pivot(anchor: button, in: .zero) == .center)
+    }
+
+    @MainActor @Test func onlyBackReturnsFocusToTheActiveTrigger() {
+        let presenter = BlueboxMenuPresenter()
+        let first = UUID(), more = UUID()
+        var requests: [Bool] = []
+        @MainActor func open(_ id: UUID) {
+            presenter.present(.init(id: id, anchor: .zero, title: "More", content: { [] }) {
+                requests.append($0)
+            })
+        }
+
+        open(first)
+        open(more)
+        let scrolled = CGRect(x: 320, y: 240, width: 44, height: 44)
+        presenter.move(more, to: scrolled)
+        presenter.dismiss(first, returnFocus: true)  // the outgoing panel
+        #expect(presenter.active?.anchor == scrolled)
+        #expect(requests == [false])
+        presenter.dismiss(more, returnFocus: true)
+        #expect(presenter.active == nil)
+        open(more)
+        presenter.dismiss(more)  // picking an action must leave focus free for the next page
+        #expect(requests == [false, true, false])
     }
 
     @Test func opensBelowAButtonHighUp() {

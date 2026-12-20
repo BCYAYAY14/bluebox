@@ -46,6 +46,31 @@ public struct AddonManifest: Decodable, Sendable, Equatable {
     public struct BehaviorHints: Decodable, Sendable, Equatable {
         public var configurable: Bool?
         public var configurationRequired: Bool?
+
+        public init(configurable: Bool? = nil, configurationRequired: Bool? = nil) {
+            self.configurable = configurable; self.configurationRequired = configurationRequired
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            configurable = Self.lenientBool(c, .configurable)
+            configurationRequired = Self.lenientBool(c, .configurationRequired)
+        }
+
+        private static func lenientBool(_ c: KeyedDecodingContainer<CodingKeys>, _ key: CodingKeys) -> Bool? {
+            if let b = try? c.decodeIfPresent(Bool.self, forKey: key) { return b }
+            if let i = try? c.decodeIfPresent(Int.self, forKey: key) { return i != 0 }
+            if let s = try? c.decodeIfPresent(String.self, forKey: key) {
+                switch s.lowercased() {
+                case "true", "1", "yes": return true
+                case "false", "0", "no": return false
+                default: return nil
+                }
+            }
+            return nil
+        }
+
+        private enum CodingKeys: String, CodingKey { case configurable, configurationRequired }
     }
 
     /// A list the add-on publishes (`/catalog/{type}/{id}.json`). `extra`
@@ -65,7 +90,20 @@ public struct AddonManifest: Decodable, Sendable, Equatable {
                 let c = try decoder.container(keyedBy: CodingKeys.self)
                 name = try c.decode(String.self, forKey: .name)
                 isRequired = (try? c.decodeIfPresent(Bool.self, forKey: .isRequired)) ?? false
-                options = ((try? c.decodeIfPresent([String].self, forKey: .options)) ?? []).filter { !$0.isEmpty }
+                // Some catalog add-ons send numeric options like years ([2025, 2024]).
+                options = ((try? c.decodeIfPresent([LenientOption].self, forKey: .options)) ?? [])
+                    .compactMap(\.value).filter { !$0.isEmpty }
+            }
+
+            private struct LenientOption: Decodable {
+                let value: String?
+                init(from decoder: any Decoder) throws {
+                    let s = try decoder.singleValueContainer()
+                    if let v = try? s.decode(String.self) { value = v }
+                    else if let v = try? s.decode(Int.self) { value = String(v) }
+                    else if let v = try? s.decode(Double.self), v.isFinite { value = String(v) }
+                    else { value = nil }
+                }
             }
 
             private enum CodingKeys: String, CodingKey { case name, isRequired, options }
@@ -112,6 +150,30 @@ public struct AddonManifest: Decodable, Sendable, Equatable {
     public var catalogs: [Catalog]
     public var behaviorHints: BehaviorHints?
 
+    public init(
+        id: String,
+        name: String,
+        version: String? = nil,
+        description: String? = nil,
+        logo: String? = nil,
+        types: [String] = [],
+        idPrefixes: [String]? = nil,
+        resources: [Resource] = [],
+        catalogs: [Catalog] = [],
+        behaviorHints: BehaviorHints? = nil
+    ) {
+        self.id = id
+        self.name = name
+        self.version = version
+        self.description = description
+        self.logo = logo
+        self.types = types
+        self.idPrefixes = idPrefixes
+        self.resources = resources
+        self.catalogs = catalogs
+        self.behaviorHints = behaviorHints
+    }
+
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(String.self, forKey: .id)
@@ -121,7 +183,7 @@ public struct AddonManifest: Decodable, Sendable, Equatable {
         logo = try? c.decodeIfPresent(String.self, forKey: .logo)
         types = (try? c.decodeIfPresent([String].self, forKey: .types)) ?? []
         idPrefixes = try? c.decodeIfPresent([String].self, forKey: .idPrefixes)
-        resources = (try? c.decodeIfPresent([Resource].self, forKey: .resources)) ?? []
+        resources = ((try? c.decodeIfPresent([LenientResource].self, forKey: .resources)) ?? []).compactMap(\.value)
         // One odd catalog doesn't cost the rest.
         catalogs = ((try? c.decodeIfPresent([LenientCatalog].self, forKey: .catalogs)) ?? []).compactMap(\.value)
         behaviorHints = try? c.decodeIfPresent(BehaviorHints.self, forKey: .behaviorHints)
@@ -131,27 +193,58 @@ public struct AddonManifest: Decodable, Sendable, Equatable {
         case id, name, version, description, logo, types, idPrefixes, resources, catalogs, behaviorHints
     }
 
+    private struct LenientResource: Decodable {
+        let value: Resource?
+        init(from decoder: any Decoder) throws { value = try? Resource(from: decoder) }
+    }
+
     private struct LenientCatalog: Decodable {
         let value: Catalog?
         init(from decoder: any Decoder) throws { value = try? Catalog(from: decoder) }
     }
 
     /// Whether the add-on answers stream requests for this type ("movie",
-    /// "series") and an IMDb-style ID.
+    /// "series") and ID prefix ("tt" or "tmdb:").
     public func offersStreams(type: String, idPrefix: String = "tt") -> Bool {
+        offers("stream", type: type, idPrefix: idPrefix)
+    }
+
+    private func offers(_ name: String, type: String, idPrefix: String) -> Bool {
         resources.contains { r in
-            guard r.name == "stream" else { return false }
+            guard r.name == name else { return false }
             let types = r.types ?? self.types
             // Some add-ons leave the top-level types empty and list them per resource.
             guard types.contains(type) else { return false }
             guard let prefixes = r.idPrefixes ?? idPrefixes, !prefixes.isEmpty else { return true }
-            return prefixes.contains { idPrefix.hasPrefix($0) || $0.hasPrefix(idPrefix) }
+            return prefixes.contains { !$0.isEmpty && (idPrefix == $0 || idPrefix.hasPrefix($0)) }
         }
     }
 
-    /// The content types it streams that Bluebox plays.
+    /// The content types it streams that Bluebox plays (by IMDb or TMDB ID).
     public var streamTypes: [String] {
-        ["movie", "series"].filter { offersStreams(type: $0) }
+        ["movie", "series"].filter { offersStreams(type: $0, idPrefix: "tt") || offersStreams(type: $0, idPrefix: "tmdb:") }
+    }
+
+    /// Whether the add-on declares Stremio `subtitles` resource support.
+    public var offersSubtitles: Bool {
+        resources.contains { r in
+            guard r.name == "subtitles" else { return false }
+            let types = r.types ?? self.types
+            return types.isEmpty || types.contains("movie") || types.contains("series")
+        }
+    }
+
+    /// Whether the add-on declares live TV or channel streams.
+    public var offersLiveStreams: Bool {
+        resources.contains { r in
+            guard r.name == "stream" else { return false }
+            let types = r.types ?? self.types
+            return types.contains { AddonCatalog.liveTypes.contains($0) }
+        }
+    }
+
+    public var subtitleTypes: [String] {
+        ["movie", "series"].filter { offers("subtitles", type: $0, idPrefix: "tt") }
     }
 }
 
@@ -196,20 +289,35 @@ public enum AddonURL {
         guard var components = URLComponents(string: text),
               let scheme = components.scheme?.lowercased(), scheme == "https" || scheme == "http",
               let host = components.host, !host.isEmpty else { throw AddonError.invalidAddonURL }
-        // Plain HTTP only for the local network (a self-hosted add-on).
-        if scheme == "http", !(host == "localhost" || host == "127.0.0.1" || host.hasSuffix(".local")) {
+        // Plain HTTP only for the local network or VPN (a self-hosted add-on).
+        if scheme == "http", !Self.isLocalHost(host) {
             components.scheme = "https"
         }
         components.query = nil
         components.fragment = nil
         var path = components.percentEncodedPath
         while path.hasSuffix("/") { path.removeLast() }
-        if path.lowercased().hasSuffix("/manifest.json") { path.removeLast("/manifest.json".count) }
-        else if path.lowercased() == "manifest.json" { path = "" }
+        let loweredPath = path.lowercased()
+        if loweredPath.hasSuffix("/manifest.json") { path.removeLast("/manifest.json".count) }
+        else if loweredPath == "manifest.json" { path = "" }
+        else if loweredPath.hasSuffix("/configure") { path.removeLast("/configure".count) }
+        else if loweredPath == "configure" { path = "" }
         while path.hasSuffix("/") { path.removeLast() }
         components.percentEncodedPath = path
         guard let url = components.url else { throw AddonError.invalidAddonURL }
         return url
+    }
+
+    /// True for loopback, mDNS `.local`, RFC 1918 LAN IPs, and Tailscale CGNAT (`100.64.0.0/10`).
+    static func isLocalHost(_ host: String) -> Bool {
+        let h = host.lowercased()
+        if h == "localhost" || h == "127.0.0.1" || h == "::1" || h == "[::1]" || h.hasSuffix(".local") { return true }
+        let parts = h.split(separator: ".").compactMap { Int($0) }
+        guard parts.count == 4, parts.allSatisfy({ (0...255).contains($0) }) else { return false }
+        return parts[0] == 10
+            || (parts[0] == 192 && parts[1] == 168)
+            || (parts[0] == 172 && (16...31).contains(parts[1]))
+            || (parts[0] == 100 && (64...127).contains(parts[1]))
     }
 
     /// The host, for showing a custom add-on without its configuration (which may hold keys).
@@ -256,28 +364,63 @@ public enum StreamParser {
         var title: String?
         var description: String?
         var sources: [String]?
+        var subtitles: [StreamSubtitle] = []
         var behaviorHints: Hints?
 
         struct Hints: Decodable {
             var bingeGroup: String?
             var filename: String?
             var videoSize: Int64?
+            var videoHash: String?
             var notWebReady: Bool?
-            var hasProxyHeaders = false
+            var requestHeaders: [String: String] = [:]
 
             init(from decoder: any Decoder) throws {
                 let c = try decoder.container(keyedBy: Keys.self)
                 bingeGroup = try? c.decodeIfPresent(String.self, forKey: .bingeGroup)
                 filename = try? c.decodeIfPresent(String.self, forKey: .filename)
                 videoSize = StreamParser.lenientInt(c, .videoSize, in: 0...ReleaseNameParser.maxSizeBytes)
+                videoHash = try? c.decodeIfPresent(String.self, forKey: .videoHash)
                 notWebReady = try? c.decodeIfPresent(Bool.self, forKey: .notWebReady)
                 if let headers = try? c.nestedContainer(keyedBy: Keys.self, forKey: .proxyHeaders),
-                   headers.contains(.request) {
-                    hasProxyHeaders = true
+                   let raw = try? headers.nestedContainer(keyedBy: AnyKey.self, forKey: .request) {
+                    var clean: [String: String] = [:]
+                    for codingKey in raw.allKeys where clean.count < 16 {
+                        guard let v = try? raw.decode(String.self, forKey: codingKey) else { continue }
+                        let key = codingKey.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+                        let val = v.trimmingCharacters(in: .whitespacesAndNewlines)
+                        guard !key.isEmpty, !val.isEmpty, key.count <= 128, val.count <= 2048,
+                              !key.contains("\r"), !key.contains("\n"), !val.contains("\r"), !val.contains("\n") else { continue }
+                        clean[key] = val
+                    }
+                    requestHeaders = clean
                 }
             }
 
-            enum Keys: String, CodingKey { case bingeGroup, filename, videoSize, notWebReady, proxyHeaders, request }
+            private struct AnyKey: CodingKey {
+                var stringValue: String
+                var intValue: Int?
+                init?(stringValue: String) { self.stringValue = stringValue }
+                init?(intValue: Int) { self.intValue = intValue; self.stringValue = String(intValue) }
+            }
+
+            enum Keys: String, CodingKey { case bingeGroup, filename, videoSize, videoHash, notWebReady, proxyHeaders, request }
+        }
+
+        private struct WireSubtitle: Decodable {
+            let value: StreamSubtitle?
+            init(from decoder: any Decoder) throws {
+                let c = try decoder.container(keyedBy: Keys.self)
+                guard let urlStr = try? c.decodeIfPresent(String.self, forKey: .url),
+                      let url = URL(string: urlStr),
+                      let scheme = url.scheme?.lowercased(), scheme == "https" || scheme == "http" else {
+                    value = nil; return
+                }
+                let lang = (try? c.decodeIfPresent(String.self, forKey: .lang)) ?? "und"
+                let id = (try? c.decodeIfPresent(String.self, forKey: .id)) ?? url.absoluteString
+                value = StreamSubtitle(id: id, url: url, lang: lang)
+            }
+            enum Keys: String, CodingKey { case id, url, lang }
         }
 
         init(from decoder: any Decoder) throws {
@@ -292,11 +435,12 @@ public enum StreamParser {
             title = try? c.decodeIfPresent(String.self, forKey: .title)
             description = try? c.decodeIfPresent(String.self, forKey: .description)
             sources = try? c.decodeIfPresent([String].self, forKey: .sources)
+            subtitles = ((try? c.decodeIfPresent([WireSubtitle].self, forKey: .subtitles)) ?? []).compactMap(\.value)
             behaviorHints = try? c.decodeIfPresent(Hints.self, forKey: .behaviorHints)
         }
 
         enum Keys: String, CodingKey {
-            case url, infoHash, fileIdx, ytId, externalUrl, nzbUrl, name, title, description, sources, behaviorHints
+            case url, infoHash, fileIdx, ytId, externalUrl, nzbUrl, name, title, description, sources, subtitles, behaviorHints
         }
     }
 
@@ -312,6 +456,11 @@ public enum StreamParser {
 
         init(from decoder: any Decoder) throws {
             let c = try decoder.container(keyedBy: Keys.self)
+            guard c.contains(.streams) else { throw AddonError.unexpectedResponse }
+            if (try? c.decodeNil(forKey: .streams)) == true {
+                streams = []
+                return
+            }
             var list = try c.nestedUnkeyedContainer(forKey: .streams)
             var out: [Wire] = []
             while !list.isAtEnd, out.count < StreamParser.maxStreams {
@@ -392,21 +541,31 @@ public enum StreamParser {
     static let noticeGlyphs = ["⛔", "❌", "⚠", "🚫", "❗"]
 
     static func classify(_ wire: Wire) -> Kind {
-        if wire.ytId != nil || wire.externalUrl != nil || wire.nzbUrl != nil { return .unsupported }
-        if wire.behaviorHints?.hasProxyHeaders == true { return .unsupported }  // needs headers AVPlayer won't send
         let text = [wire.name, wire.title, wire.description].compactMap { $0 }.joined(separator: " ")
         if let hash = wire.infoHash, isInfoHash(hash) { return .release }
-        guard let link = wire.url, let url = URL(string: link), let scheme = url.scheme?.lowercased(),
-              scheme == "https" || scheme == "http" else {
-            return text.isEmpty ? .unsupported : .notice(text)
+        if let link = wire.url, let url = URL(string: link), let scheme = url.scheme?.lowercased(),
+           scheme == "https" || scheme == "http" {
+            // A link whose label is a warning or info card (like "Tip: Use an external player" or "Note: Starts in 19 min"),
+            // with no file name or size: a message, not a playable stream.
+            let lowered = text.lowercased()
+            let loweredName = (wire.name ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            let lastComponent = url.lastPathComponent.lowercased()
+            let hasFile = wire.behaviorHints?.filename != nil || (wire.behaviorHints?.videoSize ?? 0) > 0
+            let hasSize = hasFile || ReleaseNameParser.statistics(in: text).sizeBytes != nil
+            let isInfoCard = loweredName.hasPrefix("tip:") || loweredName.hasPrefix("note:")
+                || loweredName.hasPrefix("starts in ") || lastComponent == "health"
+            // Add-ons like AIOStreams/MediaFusion put ❌ or ⚠️ in labels of real playable streams
+            // (e.g. "❌ Uncached", "⚠️ HDR"); only treat glyphs as notices when there is no file/size metadata
+            // or when it looks like a key/error notice.
+            let looksLikeNotice = isInfoCard
+                || lastComponent.hasPrefix("failed")
+                || isKeyProblem(text)
+                || (!hasSize && noticeGlyphs.contains(where: text.contains))
+                || (!hasSize && noticeWords.contains(where: lowered.contains))
+            return looksLikeNotice ? .notice(text.trimmingCharacters(in: .whitespacesAndNewlines)) : .release
         }
-        // A link whose label is a warning, with no file name or size: a message, not a release.
-        let lowered = text.lowercased()
-        let hasFile = wire.behaviorHints?.filename != nil || (wire.behaviorHints?.videoSize ?? 0) > 0
-        let looksLikeNotice = noticeGlyphs.contains(where: text.contains)
-            || (!hasFile && noticeWords.contains(where: lowered.contains) && ReleaseNameParser.statistics(in: text).sizeBytes == nil)
-            || url.lastPathComponent.lowercased().hasPrefix("failed")
-        return looksLikeNotice ? .notice(text.trimmingCharacters(in: .whitespacesAndNewlines)) : .release
+        if wire.ytId != nil || wire.externalUrl != nil || wire.nzbUrl != nil { return .unsupported }
+        return text.isEmpty ? .unsupported : .notice(text)
     }
 
     static func isKeyProblem(_ notice: String) -> Bool {
@@ -452,7 +611,8 @@ public enum StreamParser {
             return AddonRelease(id: "\(hex):\(index ?? -1)", title: text, name: label, infoHash: hex, fileIndex: index,
                                 trackers: trackers, seeders: nil, sizeText: nil, resolution: nil, container: nil, url: nil,
                                 addonID: addonID, addonName: addonName, info: info, cache: .unknown,
-                                bingeGroup: hints?.bingeGroup, filename: hints?.filename, videoSize: hints?.videoSize)
+                                bingeGroup: hints?.bingeGroup, filename: hints?.filename, videoSize: hints?.videoSize,
+                                videoHash: hints?.videoHash, subtitles: wire.subtitles)
         }
         guard let link = wire.url, let url = URL(string: link) else { return nil }
         // Hash the link instead of using the raw URL as the ID so debrid API
@@ -461,19 +621,21 @@ public enum StreamParser {
         return AddonRelease(id: "link:\(digest)", title: text, name: label, infoHash: nil, fileIndex: nil,
                             trackers: [], seeders: nil, sizeText: nil, resolution: nil, container: nil, url: url,
                             addonID: addonID, addonName: addonName, info: info, cache: cacheMarker(label + " " + text),
-                            bingeGroup: hints?.bingeGroup, filename: hints?.filename, videoSize: hints?.videoSize)
+                            bingeGroup: hints?.bingeGroup, filename: hints?.filename, videoSize: hints?.videoSize,
+                            videoHash: hints?.videoHash, requestHeaders: hints?.requestHeaders ?? [:],
+                            notWebReady: hints?.notWebReady == true, subtitles: wire.subtitles)
     }
 
-    /// Debrid add-ons mark cached links: "[RD+]", "[TB⚡]", "⚡"; and links the
-    /// service must fetch first: "[RD download]", "[RD⬇️]", "⏳".
+    /// Debrid add-ons mark cached links: "[RD+]", "[RD +]", "[TB ⚡]", "⚡", "✅", "☁️";
+    /// and links the service must fetch first: "[RD download]", "[RD⬇️]", "⏳", "uncached".
     static func cacheMarker(_ text: String) -> CacheState {
         let lowered = text.lowercased()
-        if text.contains("⚡") { return .cached }
         if text.contains("⬇") || text.contains("⏳") || lowered.contains(" download]") || lowered.contains("uncached") {
             return .uncached
         }
-        // "[RD+]", "[PM+]", "[AD+]" …
-        if text.range(of: #"\[[A-Za-z]{2,3}\+\]"#, options: .regularExpression) != nil { return .cached }
+        if text.contains("⚡") || text.contains("✅") || text.contains("☁") || text.contains("🟢") { return .cached }
+        // "[RD+]", "[RD +]", "[PM+]", "[AD+]", "[TORBOX+]" …
+        if text.range(of: #"\[[A-Za-z0-9]{2,8}\s*[\+⚡]\]"#, options: .regularExpression) != nil { return .cached }
         if lowered.contains("cached") { return .cached }
         return .unknown
     }

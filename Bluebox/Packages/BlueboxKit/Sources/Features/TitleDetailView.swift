@@ -443,15 +443,16 @@ struct TitleDetailView: View {
     #if os(tvOS)
     /// Apple TV: focus starts on Play (or Resume), not on the first thing laid out.
     @Namespace private var tvFocusScope
-    #if os(tvOS)
-    /// The focused episode still, so moving down into the row lands on the
-    /// one you're up to rather than episode 1.
     @FocusState private var tvEpisodeFocus: MediaKey?
-    #endif
+    /// Keep the episode on screen while focus is on its actions or a menu.
+    @State private var tvSelection: [Int: MediaKey] = [:]
+    @State private var tvReturnEpisode: MediaKey?
+    @State private var tvRevealed = Set<MediaKey>()
     #endif
 
     struct ReleaseRequest: Identifiable {
         let item: NowPlayingItem
+        var startAt: TimeInterval? = nil
         var id: String { item.key.rawValue }
     }
 
@@ -471,7 +472,7 @@ struct TitleDetailView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: Spacing.xl) {
                         #if os(tvOS)
-                        tvHeader(width: width, height: geo.size.height + geo.safeAreaInsets.top, inset: inset,
+                        tvHeader(width: width, height: (geo.size.height + geo.safeAreaInsets.top) * 0.84, inset: inset,
                                  sides: (geo.safeAreaInsets.leading, geo.safeAreaInsets.trailing))
                         #else
                         if compact {
@@ -620,9 +621,8 @@ struct TitleDetailView: View {
     }
 
     #if os(tvOS)
-    /// Apple TV: the backdrop fills the screen, with the title, a short summary
-    /// and the buttons on the left; the episodes and other tabs wait below and
-    /// slide up as focus moves down (the Apple TV page, part 2, question 2).
+    /// Leave the whole tab strip in sight. Cast and credits have their own tab,
+    /// so the first screen has room for a larger title and a readable synopsis.
     /// - Parameter sides: the TV's overscan margins, which the picture runs under
     ///   (the text and buttons stay inside them).
     private func tvHeader(width: CGFloat, height: CGFloat, inset: CGFloat, sides: (leading: CGFloat, trailing: CGFloat)) -> some View {
@@ -630,39 +630,47 @@ struct TitleDetailView: View {
         let full = width + sides.leading + sides.trailing
         return ZStack(alignment: .bottomLeading) {
             ZStack {
-                ArtworkView(url: app.imageURL(t.backdrop ?? t.poster, width: full), fallbackTitle: t.name, kind: .backdrop,
-                            pixelWidth: Int(full * 2), showsFallbackTitle: false)
+                TVBackdrop(title: t, width: full)
                     .frame(width: full, height: height)
                     .modifier(PlayOriginReporter(anchor: artworkAnchor))
-                LinearGradient(stops: [.init(color: .clear, location: 0.45), .init(color: Palette.background.opacity(0.8), location: 0.82),
+                LinearGradient(stops: [.init(color: .clear, location: 0.54), .init(color: Palette.background.opacity(0.7), location: 0.84),
                                        .init(color: Palette.background, location: 1)], startPoint: .top, endPoint: .bottom)
-                LinearGradient(colors: [Palette.background.opacity(0.9), Palette.background.opacity(0.4), .clear],
-                               startPoint: .leading, endPoint: UnitPoint(x: 0.7, y: 0.5))
+                LinearGradient(colors: [Palette.background.opacity(0.96), Palette.background.opacity(0.61), .clear],
+                               startPoint: .leading, endPoint: UnitPoint(x: 0.76, y: 0.5))
             }
             .frame(width: full, height: height)
-            .clipped()  // the picture fills its frame and stops at the fade
+            .clipped()
             .offset(x: -sides.leading)
-            VStack(alignment: .leading, spacing: Spacing.l) {
-                titleBlock(width: width, compact: false)
+            .frame(width: width, alignment: .leading)
+            VStack(alignment: .leading, spacing: Spacing.xl) {
+                TVTitleHeading(title: t)
+                    .frame(maxWidth: width * 0.64, alignment: .leading)
+                HStack(spacing: Spacing.xl) {
+                    metaLine
+                    if let ratings = model.ratings { RatingsRow(ratings: ratings).transition(.opacity) }
+                }
                 if !t.overview.isEmpty {
                     Text(t.overview)
-                        .font(.body).foregroundStyle(Palette.textSecondary)
-                        .lineLimit(3)
-                        .frame(maxWidth: 1000, alignment: .leading)
+                        .font(.callout).foregroundStyle(.white.opacity(0.86))
+                        .lineSpacing(4).lineLimit(3)
+                        .frame(maxWidth: width * 0.55, alignment: .leading)
                 }
-                creditsSummary
                 HStack(alignment: .center, spacing: Spacing.xl) {
                     playButton(fullWidth: false)
                         .prefersDefaultFocus(true, in: tvFocusScope)
-                    if resumeKey != nil { startOverButton.buttonStyle(SecondaryButtonStyle()).fixedSize() }
-                    actionTiles(columns: 5)
+                    if resumeKey != nil { startOverButton.buttonStyle(SecondaryButtonStyle()) }
+                    myListTile.buttonStyle(SecondaryButtonStyle())
+                    rateTile
+                    let extras = (model.trailer == nil ? [] : [ActionTile.trailer]) + moreTiles
+                    if !extras.isEmpty { moreTile(extras) }
                 }
-                .padding(.top, Spacing.s)
+                .lineLimit(1).minimumScaleFactor(0.72)
+                .padding(.top, Spacing.m)
+                .focusSection()
                 progressAndHint
             }
             .padding(.horizontal, inset)
-            // Room under the buttons for the tabs' first line to show.
-            .padding(.bottom, height * 0.12)
+            .padding(.bottom, Spacing.xxxl)
         }
         .frame(width: width, height: height, alignment: .bottomLeading)
     }
@@ -756,12 +764,23 @@ struct TitleDetailView: View {
     }
 
     private func metaRow(_ t: Title, quality: String?) -> some View {
-        HStack(spacing: Spacing.s) {
+        #if os(tvOS)
+        let gap = Spacing.xl
+        #else
+        let gap = Spacing.s
+        #endif
+        return HStack(spacing: gap) {
             if let v = t.voteAverage, v > 0 {
+                #if os(tvOS)
+                Label(String(format: "%.1f", v), systemImage: "star.fill")
+                    .foregroundStyle(Palette.textPrimary).fontWeight(.semibold)
+                    .accessibilityLabel("Rated \(String(format: "%.1f", v)) out of 10")
+                #else
                 // White and bold, not blue: a score isn't state.
                 Text("\(Int((v * 10).rounded()))% Match")
                     .foregroundStyle(Palette.textPrimary).fontWeight(.bold)
                     .accessibilityLabel("Rated \(String(format: "%.1f", v)) out of 10")
+                #endif
             }
             if let y = t.year { Text(String(y)) }
             if let c = model.detail?.certification, !c.isEmpty { OutlineTag(c) }
@@ -1026,6 +1045,9 @@ struct TitleDetailView: View {
         Button { Task { if let k = resumeKey { await play(key: k, resume: false, fromHeader: true) } } } label: {
             Label("Start Over", systemImage: "arrow.counterclockwise")
         }
+        .tvRemoteAction("startOver", label: String(localized: "Start Over")) {
+            Task { if let k = resumeKey { await play(key: k, resume: false, fromHeader: true) } }
+        }
     }
 
     private var shareURL: URL? {
@@ -1036,7 +1058,13 @@ struct TitleDetailView: View {
     @ViewBuilder private var progressAndHint: some View {
         if let p = progressForPrimary, let f = p.fraction, !p.isCompleted {
             HStack(spacing: Spacing.s) {
+                #if os(tvOS)
+                ProgressStrip(fraction: f).frame(width: 300)
+                    .clipShape(Capsule()).scaleEffect(x: 1, y: 2)
+                    .padding(.trailing, Spacing.m)
+                #else
                 ProgressStrip(fraction: f).frame(maxWidth: 220).clipShape(Capsule())
+                #endif
                 if let r = p.remaining { Text(Formatters.remaining(r)).font(.caption).foregroundStyle(Palette.textSecondary) }
             }
         }
@@ -1048,6 +1076,9 @@ struct TitleDetailView: View {
                       systemImage: "info.circle")
                     .font(.footnote).foregroundStyle(Palette.textSecondary)
                 // A next step, not just an explanation.
+                #if os(tvOS)
+                TVRequestButtons(title: model.display.name, layer: 0)
+                #endif
                 if app.addonSettings.isEnabled, let key = primaryKey {
                     Button { releaseItem = ReleaseRequest(item: nowPlayingItem(for: key)) } label: {
                         Label("Search Releases", systemImage: "magnifyingglass")
@@ -1172,6 +1203,9 @@ struct TitleDetailView: View {
     /// - Parameter fromHeader: Play or Start Over in the header: the header's
     ///   artwork grows into the player (`PlayLaunchSurface`).
     private func play(key: MediaKey, resume: Bool, fromHeader: Bool = false) async {
+        #if os(tvOS)
+        tvReturnEpisode = fromHeader ? nil : key
+        #endif
         let frame = artworkAnchor.frame
         if fromHeader, frame.width > 0 {
             let t = model.display
@@ -1335,13 +1369,26 @@ struct TitleDetailView: View {
                                     .font(.subheadline.weight(.bold))
                                     .foregroundStyle(current == t ? Palette.textPrimary : Palette.textSecondary)
                                     .fixedSize()
+                                    #if os(tvOS)
+                                    .padding(.vertical, Spacing.xl)
+                                    .padding(.horizontal, Spacing.m)
+                                    #else
                                     .padding(.top, Spacing.m)
                                     .padding(.bottom, Spacing.xs)
+                                    #endif
                                     // The indicator sits on the divider, as wide as the label.
                                     .overlay(alignment: .top) {
                                         if current == t {
-                                            Rectangle().fill(Palette.brand).frame(height: 4)
-                                                .matchedGeometryEffect(id: "tab", in: tabIndicator)
+                                            let line = Rectangle().fill(Palette.brand).frame(height: 4)
+                                            #if os(tvOS)
+                                            if reduceMotion {
+                                                line
+                                            } else {
+                                                line.matchedGeometryEffect(id: "tab", in: tabIndicator)
+                                            }
+                                            #else
+                                            line.matchedGeometryEffect(id: "tab", in: tabIndicator)
+                                            #endif
                                         }
                                     }
                                     .contentShape(Rectangle())
@@ -1358,6 +1405,7 @@ struct TitleDetailView: View {
                 .overlay(alignment: .top) { Rectangle().fill(Palette.separator).frame(height: 1) }
                 .selectionHaptic(tab)
                 #if os(tvOS)
+                .scrollClipDisabled()
                 // Its own focus section, so Down from any tab reaches what's under
                 // the strip, not only what lines up below the focused tab.
                 .focusSection()
@@ -1386,65 +1434,145 @@ struct TitleDetailView: View {
 
     @ViewBuilder private func episodes(inset: CGFloat, width: CGFloat) -> some View {
         #if os(tvOS)
-        tvEpisodes(inset: inset)
+        tvEpisodes(inset: inset, width: width)
         #else
         episodeList(inset: inset, width: width)
         #endif
     }
 
     #if os(tvOS)
-    /// Apple TV: the season's episodes as one sideways row of stills, which
-    /// slides along as focus moves (the Apple TV decision page, 2A).
-    @ViewBuilder private func tvEpisodes(inset: CGFloat) -> some View {
+    /// The list scrolls independently of the picture and actions. A title
+    /// without episode artwork still has an identifiable row for every episode.
+    @ViewBuilder private func tvEpisodes(inset: CGFloat, width: CGFloat) -> some View {
         let seasons = model.detail?.seasons ?? []
-        let still: CGFloat = 400
-        VStack(alignment: .leading, spacing: Spacing.l) {
+        let detailWidth = max(1, (width - inset * 2 - Spacing.xxxl) * 0.46)
+        VStack(alignment: .leading, spacing: Spacing.xl) {
             seasonHeader(seasons: seasons, wide: true)
                 .padding(.horizontal, inset)
                 .focusSection()
             if let season = model.season {
-                let next = nextEpisodeKey.flatMap { key in season.episodes.contains { $0.key == key } ? key : nil }
-                ScrollViewReader { proxy in
-                    ScrollView(.horizontal) {
-                        LazyHStack(alignment: .top, spacing: Spacing.cardGap) {
-                            ForEach(season.episodes) { ep in
-                                ObservationScope {
-                                    episodeRow(ep, thumbnailWidth: still).focused($tvEpisodeFocus, equals: ep.key)
+                if let selected = TVEpisodeSelection.episode(in: season.episodes, keeping: tvSelection[season.number], next: nextEpisodeKey) {
+                    HStack(alignment: .top, spacing: Spacing.xxxl) {
+                        tvEpisodeDetail(selected, width: detailWidth)
+                            .frame(width: detailWidth, alignment: .leading)
+                            .focusSection()
+                        ScrollViewReader { proxy in
+                            ScrollView {
+                                LazyVStack(spacing: Spacing.m) {
+                                    ForEach(season.episodes) { ep in
+                                        episodeRow(ep, thumbnailWidth: detailWidth)
+                                            .focused($tvEpisodeFocus, equals: ep.key)
+                                            .id(ep.key)
+                                    }
                                 }
-                                .id(ep.key)
+                                .padding(Spacing.m)
+                            }
+                            .frame(height: 604)
+                            .scrollIndicators(.hidden)
+                            .focusSection()
+                            .defaultFocus($tvEpisodeFocus, selected.key, priority: .userInitiated)
+                            .task(id: season.number) {
+                                proxy.scrollTo(selected.key)
+                            }
+                            .onChange(of: tvEpisodeFocus) { _, key in
+                                if let key { tvSelection[season.number] = key }
+                            }
+                            .onChange(of: app.activePlayer == nil) { _, closed in
+                                guard closed, let key = tvReturnEpisode else { return }
+                                tvReturnEpisode = nil
+                                guard season.episodes.contains(where: { $0.key == key }) else { return }
+                                proxy.scrollTo(key)
+                                tvEpisodeFocus = key
                             }
                         }
-                        .padding(.horizontal, inset)
-                        // Room for a focused still to lift without being cut off.
-                        .padding(.vertical, Spacing.xl)
                     }
-                    .scrollIndicators(.hidden)
-                    .scrollClipDisabled()
-                    .focusSection()
-                    // Coming down into the row, focus goes to the episode you're up to,
-                    // already slid into view (the Apple TV polish page, question 4).
-                    .defaultFocus($tvEpisodeFocus, next ?? season.episodes.first?.key, priority: .userInitiated)
-                    .task(id: next) {
-                        guard let next else { return }
-                        proxy.scrollTo(next, anchor: UnitPoint(x: 0.08, y: 0.5))
-                    }
+                    .padding(.horizontal, inset)
+                    .transition(.opacity)
                 }
-                .transition(.opacity)
             } else if let err = model.seasonError {
                 StateMessage(.failed, title: "Couldn't load episodes", message: UserFacingError.message(for: err, context: .catalog),
                              actionTitle: "Try Again") { Task { if let n = model.selectedSeason { await model.loadSeason(n, app) } } }
                     .padding(.horizontal, inset)
             } else {
-                HStack(spacing: Spacing.xxl) {
-                    ForEach(0..<4, id: \.self) { _ in
-                        RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
-                            .fill(Palette.elevated).frame(width: still, height: still * 9 / 16)
+                HStack(alignment: .top, spacing: Spacing.xxxl) {
+                    VStack(alignment: .leading, spacing: Spacing.xl) {
+                        SkeletonBlock(width: detailWidth, height: 284, radius: 20)
+                        SkeletonBlock(width: detailWidth * 0.92, height: 24)
+                        SkeletonBlock(width: detailWidth * 0.67, height: 24)
+                        SkeletonBlock(width: 230, height: 76, radius: Radius.control)
+                    }
+                    VStack(spacing: Spacing.m) {
+                        ForEach(0..<4, id: \.self) { _ in
+                            SkeletonBlock(height: 136, radius: 18)
+                        }
                     }
                 }
+                .shimmering()
                 .padding(.horizontal, inset)
             }
         }
         .animation(Motion.standard(reduceMotion), value: model.season?.number)
+    }
+
+    private func tvEpisodeDetail(_ ep: Episode, width: CGFloat) -> some View {
+        let progress = model.seriesProgress[ep.key]
+        let hidden = SpoilerGuard.hides(isOn: app.featureSwitches.spoilerGuard, progress: progress,
+                                        revealed: tvRevealed.contains(ep.key))
+        let available = model.playableEpisodes.contains(ep.key) || model.checkingEpisodes.contains(ep.key)
+        let resume = TVEpisodeSelection.canResume(progress)
+        return VStack(alignment: .leading, spacing: Spacing.xl) {
+            VStack(alignment: .leading, spacing: Spacing.xl) {
+                TVBackdrop(title: model.display, width: width, still: ep.still)
+                    .frame(width: width, height: 284)
+                    .spoilerBlurred(hidden)
+                    .overlay(LinearGradient(colors: [.clear, .black.opacity(0.88)],
+                                            startPoint: UnitPoint(x: 0.5, y: 0.25), endPoint: .bottom))
+                    .overlay(alignment: .bottomLeading) {
+                        VStack(alignment: .leading, spacing: Spacing.s) {
+                            Text(ep.code).font(.caption.weight(.semibold)).foregroundStyle(.white.opacity(0.84))
+                            Text(ep.name).font(.title3.bold()).lineLimit(2).minimumScaleFactor(0.75)
+                                .accessibilityAddTraits(.isHeader)
+                        }
+                        .padding(Spacing.xl)
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                if hidden {
+                    SpoilerHiddenSynopsis(large: true)
+                } else if !ep.overview.isEmpty {
+                    Text(ep.overview).font(.callout).foregroundStyle(.white.opacity(0.82)).lineSpacing(3).lineLimit(4)
+                }
+            }
+            .frame(maxWidth: .infinity, minHeight: hidden ? 376 : 468, alignment: .topLeading)
+            .id(ep.key)
+            .transition(.opacity)
+            .animation(Motion.appear, value: ep.key)
+            HStack(spacing: Spacing.xl) {
+                if available {
+                    Button { Task { await play(key: ep.key, resume: true) } } label: {
+                        Label(resume ? "Resume" : "Play", systemImage: "play.fill")
+                    }
+                    .buttonStyle(PrimaryButtonStyle())
+                    .tvRemoteAction("episode.play:\(ep.key)", label: resume ? String(localized: "Resume") : String(localized: "Play")) {
+                        Task { await play(key: ep.key, resume: true) }
+                    }
+                } else {
+                    Text("Not in your sources").font(.callout).foregroundStyle(Palette.textSecondary)
+                }
+                if app.addonSettings.isEnabled {
+                    Button("Releases…") { releaseItem = ReleaseRequest(item: nowPlayingItem(for: ep.key)) }
+                        .buttonStyle(SecondaryButtonStyle())
+                        .tvRemoteAction("episode.releases:\(ep.key)", label: String(localized: "Releases…")) {
+                            releaseItem = ReleaseRequest(item: nowPlayingItem(for: ep.key))
+                        }
+                }
+            }
+            .lineLimit(1).minimumScaleFactor(0.75)
+            if hidden {
+                Button("Show Spoilers") { tvRevealed.insert(ep.key) }
+                    .buttonStyle(SecondaryButtonStyle())
+                    .tvRemoteAction("episode.reveal:\(ep.key)", label: String(localized: "Show Spoilers")) { tvRevealed.insert(ep.key) }
+            }
+        }
     }
     #endif
 
@@ -1493,7 +1621,7 @@ struct TitleDetailView: View {
     private func episodeRow(_ ep: Episode, thumbnailWidth: CGFloat) -> some View {
         let name = model.display.name
         let subtitle = "S\(ep.seasonNumber)·E\(ep.number)"
-        return EpisodeRow(
+        let row = EpisodeRow(
             episode: ep, progress: model.seriesProgress[ep.key],
             isPlayable: model.playableEpisodes.contains(ep.key),
             isChecking: model.checkingEpisodes.contains(ep.key),
@@ -1512,12 +1640,17 @@ struct TitleDetailView: View {
                     ? { releaseItem = ReleaseRequest(item: nowPlayingItem(for: ep.key)) } : nil,
                 download: { Task { await app.startDownload(key: ep.key, title: name, subtitle: subtitle) } },
                 deleteDownload: { app.deleteDownloadWithUndo($0) }))
+        #if os(tvOS)
+        return row.revealingSpoilers(in: $tvRevealed)
+        #else
+        return row
+        #endif
     }
 
     /// "Season 2 ▾", the season ⋯ menu, and on wider screens the season's tally.
     @ViewBuilder private func seasonHeader(seasons: [SeasonSummary], wide: Bool) -> some View {
         let current = seasons.first { $0.number == model.selectedSeason }
-        HStack(spacing: Spacing.s) {
+        HStack(spacing: Spacing.chipGap) {
             if !seasons.isEmpty {
                 SeasonPickerButton(title: current.map { $0.number == 0 ? "Specials" : $0.name } ?? "Season",
                                    enabled: seasons.count > 1) { openSeasons() }
@@ -1709,9 +1842,14 @@ struct TitleDetailView: View {
     private func seasonMenu(_ season: Season) -> some View {
         Button { seasonMenuOpen.toggle() } label: {
             Image(systemName: "ellipsis")
+                #if os(tvOS)
+                .font(.body.bold())
+                .frame(width: 80, height: 72)
+                #else
                 .font(.system(size: 15, weight: .bold))
                 .foregroundStyle(Palette.textPrimary)
                 .frame(width: 36, height: 36)
+                #endif
                 .background(Palette.elevated, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
                 .frame(minWidth: 44, minHeight: 44)
                 .contentShape(Rectangle())
@@ -1722,6 +1860,7 @@ struct TitleDetailView: View {
         .help("Season Actions")
         .accessibilityLabel("Season Actions")
         .accessibilityIdentifier("seasonActions")
+        .tvRemoteAction("season.actions", label: String(localized: "Season Actions")) { seasonMenuOpen.toggle() }
     }
 
     /// Marking the season, and deleting its downloads. Downloading it is the
@@ -1793,7 +1932,7 @@ struct TitleDetailView: View {
                          alignment: .leading, spacing: Spacing.cardGap) {
             ForEach(model.detail?.related ?? []) { t in
                 TitleCardLink(t) {
-                    PosterCard(title: t.name, url: app.imageURL(t.poster, width: w), width: w, isDownloaded: isDownloaded(t.key))
+                    PosterCard(title: t, app: app, width: w, isDownloaded: isDownloaded(t.key))
                 }
             }
         }
@@ -1849,8 +1988,17 @@ private struct TileLabel: View {
     let title: String
     let symbol: String
     var highlighted = false
+    @Environment(\.isFocused) private var focused
 
     var body: some View {
+        #if os(tvOS)
+        Image(systemName: symbol)
+            .font(.body.weight(.medium))
+            .foregroundStyle(focused ? Color.black : highlighted ? Palette.brandBright : Palette.textPrimary)
+            .frame(width: 88, height: 80)
+            .background(focused ? Color.white : Palette.glassFill, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
+            .accessibilityLabel(Text(ui: title))
+        #else
         VStack(spacing: 6) {
             Image(systemName: symbol)
                 .font(.title3.weight(.regular)).frame(height: TileMetrics.iconHeight)
@@ -1861,6 +2009,7 @@ private struct TileLabel: View {
         .frame(minWidth: TileMetrics.minWidth, minHeight: TileMetrics.minHeight)
         .padding(.vertical, Spacing.xs)
         .contentShape(Rectangle())
+        #endif
     }
 }
 

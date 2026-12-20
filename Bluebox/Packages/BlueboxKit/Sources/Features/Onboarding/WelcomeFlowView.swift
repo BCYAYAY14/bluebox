@@ -52,6 +52,11 @@ struct WelcomeFlowView: View {
         .foregroundStyle(.white)
         .opacity(appeared ? 1 : 0)
         .onAppear { withAnimation(Motion.standard(reduceMotion)) { appeared = true } }
+        #if os(tvOS)
+        .onChange(of: app.account.openRequest) { _, req in
+            if req != nil { finish() }
+        }
+        #endif
         // A container, so the buttons keep their own identifiers.
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("welcomeFlow")
@@ -195,7 +200,7 @@ struct WelcomeFlowView: View {
             Text("You're Set")
                 .font(.largeTitle.weight(.bold))
                 .accessibilityAddTraits(.isHeader)
-            Text("Anything you skipped is in the Finish Setup list on Home, and in the profile menu.")
+            Text("You can finish setup later in Settings.")
                 .foregroundStyle(Palette.textSecondary)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 440)

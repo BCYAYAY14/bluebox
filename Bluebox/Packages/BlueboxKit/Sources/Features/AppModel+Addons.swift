@@ -87,6 +87,8 @@ extension AppModel {
     static func loadAddonSettings(prefs: PreferencesStore, secrets: any SecretStore) -> AddonSettings {
         let saved = prefs.value(AddonSettings.self, for: PreferenceKey.addons) ?? AddonSettings()
         var (settings, moved) = saved.movingLinksOut()
+        // Executable plugins and their approval never travel with synced add-ons.
+        settings.nuvioRepositories = prefs.value([NuvioPluginRepository].self, for: "bluebox.localPlugins") ?? []
         for (id, link) in moved { try? secrets.write(link, for: SecretAccount.addonLink(id)) }
         if !moved.isEmpty { prefs.set(settings, for: PreferenceKey.addons) }
         for addon in settings.addons {
@@ -113,6 +115,84 @@ extension AppModel {
         settings.updateCatalogs(of: addon.id, from: manifest)
         setAddonSettings(settings)
         return settings.addons.last ?? addon
+    }
+
+    /// Installs an already-validated add-on (e.g. from Stremio account import) for the current profile.
+    @discardableResult
+    public func installImportedAddon(base: URL, manifest: AddonManifest) -> InstalledAddon {
+        if let existing = addonSettings.addons.first(where: { addonSettings.customLinks[$0.id]?.lowercased() == base.absoluteString.lowercased() }) {
+            return existing
+        }
+        let addon = InstalledAddon.custom(base: base, manifest: manifest)
+        try? secrets.write(base.absoluteString, for: SecretAccount.addonLink(addon.id))
+        var settings = addonSettings
+        settings.addons.append(addon.forProfileAdding(self))
+        settings.customLinks[addon.id] = base.absoluteString
+        settings.updateCatalogs(of: addon.id, from: manifest)
+        setAddonSettings(settings)
+        return settings.addons.last ?? addon
+    }
+
+    /// Adds either a Stremio add-on or a Nuvio plugin repository from a pasted URL.
+    /// Returns the display name of what was added.
+    public func addAddonOrNuvioPlugin(link: String) async throws -> String {
+        do {
+            let addon = try await addAddon(link: link)
+            return addon.name
+        } catch let error as AddonError where error == .invalidManifest || {
+            if case .noStreams = error { return true }
+            return false
+        }() {
+            // Not a Stremio manifest: try parsing as a Nuvio plugin repository.
+            let repo = try await addNuvioRepository(link: link)
+            return "\(repo.name) (\(repo.scrapers.count) plugins)"
+        }
+    }
+
+    /// Fetches and installs a Nuvio plugin repository (`manifest.json` indexing JS scrapers).
+    @discardableResult
+    public func addNuvioRepository(link: String) async throws -> NuvioPluginRepository {
+        let (url, manifest) = try await addons.inspectNuvioRepository(link: link)
+        if let dup = addonSettings.nuvioRepositories.first(where: { $0.manifestURL == url.absoluteString }) {
+            throw AddonError.alreadyInstalled(dup.name)
+        }
+        let trimmedName = manifest.name?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let repoName = trimmedName.flatMap { $0.isEmpty ? nil : $0 }
+            ?? AddonURL.displayHost(url.absoluteString)
+        let profileID = currentProfile.id
+        let repo = NuvioPluginRepository(
+            name: repoName,
+            version: manifest.version,
+            manifestURL: url.absoluteString,
+            isEnabled: false,
+            scrapers: manifest.scrapers,
+            profiles: profiles.filter { !$0.isRemoved }.count > 1 ? [profileID] : nil
+        )
+        var settings = addonSettings
+        settings.nuvioRepositories.append(repo)
+        setAddonSettings(settings)
+        return repo
+    }
+
+    public func setNuvioRepository(_ id: String, enabled: Bool) {
+        var settings = addonSettings
+        guard let i = settings.nuvioRepositories.firstIndex(where: { $0.id == id }) else { return }
+        settings.nuvioRepositories[i].isEnabled = enabled
+        setAddonSettings(settings)
+    }
+
+    public func setNuvioScraper(_ scraperID: String, in repoID: String, enabled: Bool) {
+        var settings = addonSettings
+        guard let r = settings.nuvioRepositories.firstIndex(where: { $0.id == repoID }),
+              let s = settings.nuvioRepositories[r].scrapers.firstIndex(where: { $0.id == scraperID }) else { return }
+        settings.nuvioRepositories[r].scrapers[s].enabled = enabled
+        setAddonSettings(settings)
+    }
+
+    public func removeNuvioRepository(_ id: String) {
+        var settings = addonSettings
+        settings.nuvioRepositories.removeAll { $0.id == id }
+        setAddonSettings(settings)
     }
 
     /// Gives an add-on added by link its link again, on a device that has the

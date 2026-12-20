@@ -242,6 +242,7 @@ struct ExploreContent: View {
     @Binding var filter: SearchFilter
     let width: CGFloat
     @State private var model = ExploreModel()
+    @State private var showingRandomPicker = false
 
     private var scope: TitleKind? {
         switch filter.scope {
@@ -254,7 +255,9 @@ struct ExploreContent: View {
     var body: some View {
         let inset = Spacing.pageInset(for: width)
         VStack(alignment: .leading, spacing: Spacing.l) {
-            DiscoverChips(filter: $filter, genres: model.genres, inset: inset)
+            DiscoverChips(filter: $filter, genres: model.genres, inset: inset) {
+                showingRandomPicker = true
+            }
             if filter.discovers {
                 discoverGrid(inset: inset)
             } else {
@@ -270,6 +273,11 @@ struct ExploreContent: View {
         }
         .task(id: filter.discovers ? "\(filter.discoverQuery(kind: .movie).hashValue)|\(filter.scope)" : nil) {
             if filter.discovers { await model.discover(app, filter: filter) }
+        }
+        .sheet(isPresented: $showingRandomPicker) {
+            RandomPickerView(initialSource: .explore) { title in
+                pushRoute(.title(title), zoomFrom: nil)
+            }
         }
     }
 
@@ -340,8 +348,7 @@ struct ExploreCard: View {
 
     var body: some View {
         TitleCardLink(title) {
-            PosterCard(title: title.name, url: app.imageURL(title.poster, width: width), width: width,
-                       isDownloaded: isDownloaded(title.key))
+            PosterCard(title: title, app: app, width: width, isDownloaded: isDownloaded(title.key))
                 .accessibilityLabel(title.name)
         }
         .overlay(alignment: .topLeading) {
@@ -392,9 +399,15 @@ struct DiscoverChips: View {
     @Binding var filter: SearchFilter
     let genres: [Genre]
     let inset: CGFloat
+    var onSurpriseMe: (() -> Void)? = nil
 
     var body: some View {
         ChipRow(inset: inset) {
+            if let onSurpriseMe {
+                CategoryChip("Surprise Me", systemImage: "sparkles", selected: false, action: onSurpriseMe)
+                    .accessibilityIdentifier("explore.surpriseMe")
+                ChipDivider()
+            }
             DiscoverFilterChips(filter: $filter, genres: genres)
         }
         .accessibilityElement(children: .contain)

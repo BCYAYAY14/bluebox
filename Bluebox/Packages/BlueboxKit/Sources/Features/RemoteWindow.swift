@@ -346,7 +346,7 @@ import SwiftUI
                 ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
                 clip.animator().setBoundsOrigin(o)
             } completionHandler: {
-                sv.reflectScrolledClipView(clip)
+                Task { @MainActor in sv.reflectScrolledClipView(clip) }
             }
         } else {
             clip.scroll(to: o)

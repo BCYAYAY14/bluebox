@@ -12,11 +12,11 @@ enum PlayerPanelKind: String, CaseIterable, Identifiable {
         #if os(tvOS)
         // Read from across the room: TV text is about twice the size.
         switch self {
-        case .tracks: return 760
-        case .episodes: return 980
-        case .speed: return 620
-        case .tools: return 680
-        case .chapters: return 620
+        case .tracks: return 880
+        case .episodes: return 960
+        case .speed: return 700
+        case .tools: return 780
+        case .chapters: return 760
         }
         #else
         return switch self {
@@ -34,9 +34,15 @@ enum PlayerPanelKind: String, CaseIterable, Identifiable {
 /// The menus' solid panel (DECISIONS.md 5): the raised grey, a hairline edge
 /// and a soft shadow, with a 12 pt radius.
 enum PlayerCardMetrics {
+    #if os(tvOS)
+    static let radius: CGFloat = 28
+    static let padding: CGFloat = 32
+    static let tileRadius: CGFloat = 16
+    #else
     static let radius: CGFloat = 12
     static let padding: CGFloat = 10
     static let tileRadius: CGFloat = 9
+    #endif
 }
 
 extension View {
@@ -147,6 +153,11 @@ struct PlayerQuietButtonStyle: ButtonStyle {
         @State private var hovering = false
         var body: some View {
             configuration.label
+                #if os(tvOS)
+                .padding(.horizontal, Spacing.m)
+                .frame(minHeight: PanelMetrics.control)
+                .contentShape(Rectangle())
+                #endif
                 .opacity(configuration.isPressed ? 0.5 : hovering ? 1 : 0.9)
                 .onHover { hovering = $0 }
                 .animation(Motion.press, value: configuration.isPressed)

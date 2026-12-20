@@ -50,10 +50,11 @@ struct SubtitleOverlay: View {
     /// (not lifted clear of them) until they next hide.
     @State private var holdsDrop = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.subtitleHDRActive) private var subtitleHDRActive
 
     var body: some View {
         let w = Double(max(videoRect.width, 1)), h = Double(max(videoRect.height, 1))
-        var shown = style
+        var shown = style.forDisplay(hdr: subtitleHDRActive)
         shown.relativeSize = SubtitleStyle.clampSize(style.relativeSize * pinch)
         let primaryLine = primary ?? (secondary == nil ? (placeholder ?? (dragging || pinching ? heldLine : nil)) : nil)
         let restMargin = restingMargin(h: h)

@@ -190,9 +190,16 @@ public struct InstalledAddon: Codable, Sendable, Hashable, Identifiable {
     /// (`AddonSettings.updateCatalogs`). Nil until its manifest has been read
     /// for them (one added before Home showed add-on catalogs); presets have none.
     public var catalogs: [AddonCatalog]?
+    /// Its live TV & sports catalogs (`tv`, `channel`), shown under Live.
+    public var liveCatalogs: [AddonCatalog]?
     /// It offers lists but no streams, so release searches leave it out.
     /// Optional so settings saved before it read as nil (streams).
     public var catalogsOnly: Bool?
+    /// It offers Stremio `subtitles` resource lookups (e.g. OpenSubtitles v3, SubDL).
+    public var offersSubtitles: Bool?
+    /// Its manifest declared `behaviorHints.configurable == true`.
+    public var configurable: Bool?
+    public var subtitleTypes: [String]?
     /// The profiles that use it, by ID (DECISIONS.md, add-ons per profile,
     /// question 7 A: installed once, chosen per profile). Nil, as for every
     /// add-on from before this choice: every profile but Kids ones.
@@ -217,10 +224,12 @@ public struct InstalledAddon: Codable, Sendable, Hashable, Identifiable {
 
     public init(id: String, kind: Kind, name: String, isEnabled: Bool = true, version: String? = nil,
                 summary: String? = nil, types: [String] = ["movie", "series"], catalogs: [AddonCatalog]? = nil,
-                catalogsOnly: Bool? = nil) {
+                liveCatalogs: [AddonCatalog]? = nil, catalogsOnly: Bool? = nil, offersSubtitles: Bool? = nil,
+                configurable: Bool? = nil) {
         self.id = id; self.kind = kind; self.name = name; self.isEnabled = isEnabled
         self.version = version; self.summary = summary; self.types = types; self.catalogs = catalogs
-        self.catalogsOnly = catalogsOnly
+        self.liveCatalogs = liveCatalogs; self.catalogsOnly = catalogsOnly; self.offersSubtitles = offersSubtitles
+        self.configurable = configurable
     }
 
     public static func preset(_ preset: AddonPreset, enabled: Bool = true) -> InstalledAddon {
@@ -231,9 +240,13 @@ public struct InstalledAddon: Codable, Sendable, Hashable, Identifiable {
     /// An add-on added by link, described by its manifest. Only the link's
     /// origin is kept here; the caller keeps the link itself in the Keychain.
     public static func custom(base: URL, manifest: AddonManifest) -> InstalledAddon {
-        InstalledAddon(id: "custom.\(UUID().uuidString.lowercased())", kind: .custom(base: AddonURL.origin(base.absoluteString)),
+        var addon = InstalledAddon(id: "custom.\(UUID().uuidString.lowercased())", kind: .custom(base: AddonURL.origin(base.absoluteString)),
                        name: manifest.name, version: manifest.version, summary: manifest.description,
-                       types: manifest.streamTypes, catalogsOnly: manifest.streamTypes.isEmpty ? true : nil)
+                       types: manifest.streamTypes, catalogsOnly: manifest.streamTypes.isEmpty ? true : nil,
+                       offersSubtitles: manifest.offersSubtitles ? true : nil,
+                       configurable: manifest.behaviorHints?.configurable == true ? true : nil)
+        addon.subtitleTypes = manifest.subtitleTypes
+        return addon
     }
 
     public var preset: AddonPreset? {
@@ -280,6 +293,8 @@ public struct AddonSettings: Codable, Sendable, Equatable {
     public var isEnabled = true
     /// Your add-ons in the order they're asked. Ties between equally good releases go to the earlier one.
     public var addons: [InstalledAddon] = [.preset(.torrentio), .preset(.stremthru)]
+    /// Installed Nuvio local JavaScript plugin repositories.
+    public var nuvioRepositories: [NuvioPluginRepository] = []
     public var debrid: DebridProvider = .none
     /// Send the debrid key to StremThru and Comet (Torrentio always gets it).
     public var shareKeyWithCommunityHosts = false
@@ -303,6 +318,43 @@ public struct AddonSettings: Codable, Sendable, Equatable {
     public var streamingPort = 8888
     public var extraTrackers: [String] = []
     public var streamCacheLimitBytes: Int64 = 5 * 1024 * 1024 * 1024
+    /// `{base}/configure` URL for an installed custom add-on, when available.
+    public func configureURL(for addonID: String) -> URL? {
+        guard let addon = addons.first(where: { $0.id == addonID }),
+              case .custom(let fallback) = addon.kind,
+              let base = try? AddonURL.base(from: customLinks[addonID] ?? fallback) else { return nil }
+        return base.appending(path: "configure")
+    }
+
+    /// Enabled custom add-ons that declare Stremio `subtitles` resource support.
+    public func resolvedSubtitleAddons() -> [ResolvedAddon] {
+        guard isEnabled else { return [] }
+        return addons.compactMap { addon -> ResolvedAddon? in
+            guard addon.isEnabled, addon.isUsed(by: profileScope), addon.offersSubtitles == true,
+                  case .custom(let fallback) = addon.kind,
+                  let base = try? AddonURL.base(from: customLinks[addon.id] ?? fallback) else { return nil }
+            return ResolvedAddon(id: addon.id, name: addon.name, base: base, types: addon.types)
+        }
+    }
+
+    /// Enabled Nuvio plugin repositories for the watching profile that have at least one active scraper.
+    public func activeNuvioRepositories() -> [NuvioPluginRepository] {
+        guard isEnabled else { return [] }
+        return nuvioRepositories.filter { $0.isEnabled && $0.isUsed(by: profileScope) && !$0.enabledScrapers.isEmpty }
+    }
+
+    /// True when at least one enabled custom stream add-on or Nuvio plugin is configured (these
+    /// may carry their own debrid key or direct HTTPS streams even when Bluebox's
+    /// built-in debrid is off and libtorrent isn't available).
+    public var hasCustomStreamAddons: Bool {
+        if !activeNuvioRepositories().isEmpty { return true }
+        return addons.contains { addon in
+            guard addon.isEnabled, addon.isUsed(by: profileScope), addon.catalogsOnly != true,
+                  case .custom = addon.kind else { return false }
+            return true
+        }
+    }
+
     /// Look a movie's releases up when its page opens.
     public var prefetchReleases = true
     /// Torrents tried at once on Play.

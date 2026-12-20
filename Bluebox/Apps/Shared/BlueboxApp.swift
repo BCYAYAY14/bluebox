@@ -67,8 +67,8 @@ struct BlueboxApp: App {
     #endif
     @State private var model: AppModel?
     @State private var launchError: String?
-    /// A link opened before the library finished loading.
-    @State private var pendingURL: URL?
+    /// Links opened before the library and launch intro finished loading.
+    @State private var pendingURLs: [URL] = []
     /// A Handoff (or Spotlight result) that arrived before the library finished opening.
     @State private var pendingHandoff: NSUserActivity?
     /// The window shows before the sources finish registering; links and
@@ -111,13 +111,16 @@ struct BlueboxApp: App {
             .preferredColorScheme(.dark)
             // The sweep is over and Home is being built behind the still wordmark.
             .onChange(of: introHoldsContent) { _, holding in
-                if !holding, let model { warmTrailers(model) }
+                if !holding, let model {
+                    warmTrailers(model)
+                    drainPendingURLs(model)
+                }
             }
             .task { await launch() }
             .updateStatus()
             // Links from another device (bluebox://connect…), party invites (bluebox://party…) and refused sign-in links (bluebox://auth-callback…)
             .onOpenURL { url in
-                if let model, sourcesReady { model.handleOpenURL(url) } else { pendingURL = url }
+                if let model, sourcesReady, !introHoldsContent { model.handleOpenURL(url) } else { pendingURLs.append(url) }
             }
             // Handoff: open what the other device was playing, at that second.
             .onContinueUserActivity(WatchActivityPayload.activityType) { activity in
@@ -271,7 +274,7 @@ struct BlueboxApp: App {
             #endif
             show(m)
             sourcesReady = true
-            if let url = pendingURL { pendingURL = nil; m.handleOpenURL(url) }
+            if !introHoldsContent { drainPendingURLs(m) }
             if let handoff = pendingHandoff {
                 pendingHandoff = nil
                 #if os(tvOS)
@@ -312,6 +315,14 @@ struct BlueboxApp: App {
         #endif
         // Home is built in this update unless the intro still holds it (then the onChange above warms).
         if !introHoldsContent { warmTrailers(m) }
+    }
+
+    @MainActor
+    private func drainPendingURLs(_ m: AppModel) {
+        guard sourcesReady, !pendingURLs.isEmpty else { return }
+        let urls = pendingURLs
+        pendingURLs = []
+        for url in urls { m.handleOpenURL(url) }
     }
 
     /// WebKit's first web view stalls the main thread (`TrailerPlayerView.warmUp`).

@@ -49,8 +49,13 @@ struct SeasonPickerButton: View {
                 }
             }
             .foregroundStyle(Palette.textPrimary)
+            #if os(tvOS)
+            .padding(.horizontal, 28)
+            .frame(minHeight: 72)
+            #else
             .padding(.horizontal, 14)
             .frame(minHeight: 36)
+            #endif
             .background(Palette.elevated, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
             .hitTarget(height: 36)
         }
@@ -61,6 +66,7 @@ struct SeasonPickerButton: View {
         .accessibilityValue(title)
         .accessibilityHint(enabled ? "Shows every season" : "")
         .accessibilityIdentifier("seasonPicker")
+        .tvRemoteAction("season.pick", label: title) { action() }
     }
 }
 

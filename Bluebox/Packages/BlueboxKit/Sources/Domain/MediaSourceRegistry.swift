@@ -82,7 +82,14 @@ public actor MediaSourceRegistry {
         var failures: [SourceID: SourceError] = [:]
         await withTaskGroup(of: (Int, SourceID, Result<[MediaVariant], SourceError>).self) { group in
             for (i, source) in candidates.enumerated() {
-                group.addTask { (i, source.id, await Self.answer(from: source, for: key)) }
+                group.addTask {
+                    let start = ContinuousClock.now
+                    let answer = await Self.answer(from: source, for: key)
+                    if case .failure(let error) = answer, !Task.isCancelled {
+                        DiagnosticTrail.shared.record(.sources, .lookup, .classify(error), since: start, source: source.kind)
+                    }
+                    return (i, source.id, answer)
+                }
             }
             for await (i, id, result) in group {
                 switch result {
@@ -130,9 +137,20 @@ public actor MediaSourceRegistry {
     }
 
     public func resolve(_ variant: MediaVariant) async throws -> PlaybackResource {
-        guard let source = sources[variant.sourceID] else { throw SourceError.notFound }
-        guard !disabled.contains(variant.sourceID) else { throw SourceError.notConfigured }
-        guard source.supports(.play) else { throw SourceError.capabilityUnavailable("playback") }
-        return try await source.resolve(variant)
+        let source = sources[variant.sourceID]
+        let start = ContinuousClock.now
+        let op = DiagnosticTrail.operation()
+        DiagnosticTrail.shared.record(.sources, .resolve, .started, operation: op, source: source?.kind)
+        do {
+            guard let source else { throw SourceError.notFound }
+            guard !disabled.contains(variant.sourceID) else { throw SourceError.notConfigured }
+            guard source.supports(.play) else { throw SourceError.capabilityUnavailable("playback") }
+            let resource = try await source.resolve(variant)
+            DiagnosticTrail.shared.record(.sources, .resolve, .ok, operation: op, since: start, source: source.kind)
+            return resource
+        } catch {
+            DiagnosticTrail.shared.record(.sources, .resolve, .classify(error), operation: op, since: start, source: source?.kind)
+            throw error
+        }
     }
 }

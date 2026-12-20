@@ -4,7 +4,7 @@ import Foundation
 /// Where Search Online looks for subtitles. Each can be turned off in
 /// Settings › Subtitles.
 public enum SubtitleSite: String, CaseIterable, Codable, Sendable, Identifiable {
-    case openSubtitles, subdl, podnapisi, jellyfin
+    case openSubtitles, subdl, podnapisi, jellyfin, addon
 
     public var id: String { rawValue }
 
@@ -14,12 +14,27 @@ public enum SubtitleSite: String, CaseIterable, Codable, Sendable, Identifiable 
         case .subdl: "Subdl"
         case .podnapisi: "Podnapisi"
         case .jellyfin: "Jellyfin"
+        case .addon: "Add-on"
         }
     }
 }
 
 /// One subtitle found on any site, in the one list Search Online shows.
 public struct OnlineSubtitle: Identifiable, Hashable, Sendable {
+    /// A result can be kept for review after the add-on was switched off.
+    /// Retain only the identity needed to recheck consent, never its configuration.
+    public struct AddonScope: Sendable {
+        public let installation: String
+        public let profile: String
+        public let origin: String
+        public init(installation: String, profile: String, origin: String) {
+            self.installation = installation
+            self.profile = profile
+            self.origin = origin
+        }
+    }
+
+    public let addonScope: AddonScope?
     /// How to fetch it.
     public enum Source: Hashable, Sendable {
         case openSubtitles(SubtitleSearchResult)
@@ -28,6 +43,7 @@ public struct OnlineSubtitle: Identifiable, Hashable, Sendable {
     }
 
     public let site: SubtitleSite
+    public let providerName: String
     public let source: Source
     public let language: String?
     /// The release it was made for ("Movie.2019.1080p.WEB.h264-GROUP"), or its name.
@@ -49,7 +65,9 @@ public struct OnlineSubtitle: Identifiable, Hashable, Sendable {
 
     public init(site: SubtitleSite, source: Source, language: String?, release: String, downloadCount: Int = 0,
                 hearingImpaired: Bool = false, machineTranslated: Bool = false, episode: (season: Int, episode: Int)? = nil,
-                format: String = "srt") {
+                format: String = "srt", providerName: String? = nil, addonScope: AddonScope? = nil) {
+        self.addonScope = addonScope
+        self.providerName = providerName ?? site.title
         self.site = site; self.source = source; self.language = language; self.release = release
         self.downloadCount = downloadCount; self.hearingImpaired = hearingImpaired; self.machineTranslated = machineTranslated
         self.episode = episode; self.format = format

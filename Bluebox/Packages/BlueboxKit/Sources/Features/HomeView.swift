@@ -38,19 +38,20 @@ struct WatchEntry: Identifiable, Hashable {
 /// What Home shows: everything, or only series or movies (the chips on
 /// iPhone, the TV Shows / Movies tabs on iPad and Mac).
 enum HomeCategory: String, Hashable, CaseIterable {
-    case all, series, movies
+    case all, series, movies, live
 
     var title: String {
         switch self {
         case .all: "Home"
         case .series: "TV Shows"
         case .movies: "Movies"
+        case .live: "Live"
         }
     }
 
     var kind: TitleKind? {
         switch self {
-        case .all: nil
+        case .all, .live: nil
         case .series: .series
         case .movies: .movie
         }
@@ -68,6 +69,8 @@ struct HomeRow: Identifiable, Equatable {
     var genre: (Genre, TitleKind)?
     /// An add-on's catalog: its See All page.
     var addonCatalog: ResolvedCatalog?
+    /// A pinned MDBList or Trakt custom list: its See All page and source badge.
+    var externalList: PinnedExternalList?
     /// Top Picks: why each title is there, shown on its card.
     var reasons: [MediaKey: String] = [:]
 
@@ -76,7 +79,8 @@ struct HomeRow: Identifiable, Equatable {
     static func == (a: HomeRow, b: HomeRow) -> Bool {
         a.id == b.id && a.title == b.title && a.titles == b.titles && a.style == b.style
             && a.genre?.0 == b.genre?.0 && a.genre?.1 == b.genre?.1
-            && a.addonCatalog == b.addonCatalog && a.reasons == b.reasons
+            && a.addonCatalog == b.addonCatalog && a.externalList == b.externalList
+            && a.reasons == b.reasons
     }
 }
 
@@ -101,6 +105,8 @@ final class HomeModel {
     var rows: [HomeRow] = []
     /// Rows from your add-ons' own catalogs, after the editorial ones.
     var addonRows: [HomeRow] = []
+    /// Rows from pinned MDBList and Trakt custom lists.
+    var externalListRows: [HomeRow] = []
     /// Personal rows, from the profile's file at once, then rebuilt when stale.
     var topPicks: [ScoredPick] = []
     var because: [BecauseRow] = []
@@ -133,6 +139,9 @@ final class HomeModel {
     /// Ready to Play but not them: sharing one count would drop a full load's
     /// add-on rows with nothing reading them again.
     @ObservationIgnored private var addonGeneration = 0
+    /// Separate revision and generation for pinned MDBList / Trakt external list rows.
+    @ObservationIgnored private var externalListsRevision: Int?
+    @ObservationIgnored private var externalListGeneration = 0
     /// What the last full load that worked was built from, so coming back
     /// from a title page doesn't load the whole page again.
     @ObservationIgnored private var loaded = PageLoadMemory<LoadKey>()
@@ -158,6 +167,9 @@ final class HomeModel {
         /// Older rows to show while new ones are built.
         let stale: PersonalHomeSnapshot.Rows?
         let affinity: [Int: Double]
+        let profile: TasteProfile
+        let signals: [TasteSignals.Signal]
+        let learnedWeights: LearnedWeights
         let enoughHistory: Bool
         var needsRebuild: Bool { fresh == nil && enoughHistory }
     }
@@ -178,7 +190,9 @@ final class HomeModel {
         let sourceGen = sourceGeneration
         addonGeneration += 1
         let addonGen = addonGeneration
-        if category != self.category { rows = []; addonRows = []; hero = nil; topPicks = []; because = []; isLoading = true }
+        externalListGeneration += 1
+        let listGen = externalListGeneration
+        if category != self.category { rows = []; addonRows = []; externalListRows = []; hero = nil; topPicks = []; because = []; isLoading = true }
         // A first load cancelled on the way to a title page left nothing: the skeleton shows again.
         if rows.isEmpty { isLoading = true }
         self.category = category
@@ -188,6 +202,7 @@ final class HomeModel {
         let profileID = app.currentProfileID
         libraryRevision = app.libraryRevision
         sourcesRevision = app.sourcesRevision
+        externalListsRevision = app.externalLists.revision
         snapshot = await app.personalHome.load(profileID: profileID) ?? PersonalHomeSnapshot()
         let context = Self.catalogueContext(app)
         let saved = snapshot.catalogues?[category.rawValue].flatMap { $0.context == context ? $0 : nil }
@@ -206,7 +221,8 @@ final class HomeModel {
         async let catalog: Void = loadCatalog(app, plan: plan, generation: gen, savedGenres: savedGenres)
         async let personal: Void = loadBecauseYouWatched(app, plan: plan, generation: gen)
         async let addon: Void = loadAddonRows(app, generation: gen, addonGeneration: addonGen)
-        _ = await (library, catalog, personal, addon)
+        async let external: Void = loadExternalListRows(app, generation: gen, listGeneration: listGen)
+        _ = await (library, catalog, personal, addon, external)
         guard isCurrent(gen) else { return }
         await saveSnapshot(app, plan: await plan.value, profileID: profileID, context: context)
         guard isCurrent(gen) else { return }
@@ -221,8 +237,11 @@ final class HomeModel {
     /// What the saved catalogue rows depend on besides the profile and category:
     /// rows saved under another catalogue, maturity limit or taste setting aren't shown.
     private static func catalogueContext(_ app: AppModel) -> String {
-        let filter = app.currentProfile.contentFilter.map { String(describing: $0) } ?? "none"
-        return "\(app.catalogMode)|\(filter)|\(app.featureSwitches.tasteRows)"
+        "\(app.catalogMode)|\(contentFilterKey(app))|\(app.featureSwitches.tasteRows)"
+    }
+
+    private static func contentFilterKey(_ app: AppModel) -> String {
+        app.currentProfile.contentFilter.map { String(describing: $0) } ?? "none"
     }
 
     /// After a source change (a magnet added, a server removed, a rescan, the
@@ -245,6 +264,16 @@ final class HomeModel {
         await available
         // Cancelled on the way to another page, so nothing was written: read again on the way back.
         if Task.isCancelled, gen == generation { sourcesRevision = seen }
+    }
+
+    /// Reloads only pinned MDBList & Trakt external list rows when lists are pinned or unpinned.
+    func reloadExternalListRows(_ app: AppModel) async {
+        guard let seen = externalListsRevision, seen != app.externalLists.revision else { return }
+        externalListsRevision = app.externalLists.revision
+        let gen = generation
+        externalListGeneration += 1
+        await loadExternalListRows(app, generation: gen, listGeneration: externalListGeneration)
+        if Task.isCancelled, gen == generation { externalListsRevision = seen }
     }
 
     /// Whether a load's results may still be shown: no newer full load has
@@ -290,27 +319,63 @@ final class HomeModel {
     /// when the rows need building again.
     private func makePlan(_ app: AppModel, category: HomeCategory) async -> Plan {
         let store = app.store
-        let history = HomeHistory(records: (try? await store.recent(limit: 400)) ?? [], ratings: app.ratingEntries(),
-                                  tasteRows: app.featureSwitches.tasteRows)
-        // Top Picks saved under another Minimum Rating for Picks aren't reused.
-        let fingerprint = history.fingerprint(category) + "|\(app.featureSwitches.minimumPickRating)"
         let now = Date()
+        let records = (try? await store.recent(limit: 400)) ?? []
+        let watchlistTitles = (try? await store.watchlist()) ?? []
+        let watchlist = watchlistTitles.map { TasteSignals.WatchlistEntry(key: $0.key) }
+        let notInterested = app.hiddenKeys()
+        let history = HomeHistory(
+            records: records,
+            ratings: app.ratingEntries(),
+            watchlist: watchlist,
+            notInterested: notInterested,
+            tasteRows: app.featureSwitches.tasteRows,
+            now: now
+        )
+        // Top Picks saved under another Minimum Rating for Picks or maturity filter aren't reused.
+        let fingerprint = history.fingerprint(category, contentFilter: app.currentProfile.contentFilter)
+            + "|\(app.featureSwitches.minimumPickRating)"
         let fresh = snapshot.freshRows(category.rawValue, fingerprint: fingerprint, now: now)
         let enough = history.allowsPersonalRows
         var affinity: [Int: Double] = [:]
+        var profile = TasteProfile()
+        var signals: [TasteSignals.Signal] = []
+        var learnedWeights = LearnedWeights.defaultPrior
         if let fresh {
             // The file's genre order stands in for the taste it came from.
             for (i, g) in fresh.genreOrder.enumerated() { affinity[g] = Double(fresh.genreOrder.count - i) }
+            profile.genres = affinity
         } else if enough {
+            signals = history.signals.extract(now: now)
             var keys = history.watched.prefix(60).map(\.key)
-            let watchedKeys = Set(keys)
-            keys += history.ratings.keys.filter { !watchedKeys.contains($0) && ($0.isMovie || $0.isSeries) }.prefix(40)
-            // One cache read for all of them, not one per key.
-            let genres = ((try? await store.titles(for: keys)) ?? [:]).mapValues(\.genreIDs)
-            affinity = TasteRules.affinity(watched: history.watched, ratings: history.ratings, genres: genres, now: now)
+            var seenKeys = Set(keys)
+            for k in history.ratings.keys where seenKeys.insert(k).inserted && (k.isMovie || k.isSeries) {
+                keys.append(k)
+                if keys.count >= 100 { break }
+            }
+            for item in watchlist where seenKeys.insert(item.key).inserted {
+                keys.append(item.key)
+                if keys.count >= 130 { break }
+            }
+            for k in notInterested where seenKeys.insert(k).inserted {
+                keys.append(k)
+                if keys.count >= 160 { break }
+            }
+            let storedTitles = (try? await store.titles(for: keys)) ?? [:]
+            let traits = await app.cachedTraits(for: keys)
+            let computed = await Task.detached(priority: .userInitiated) { [signals, storedTitles, traits, now] in
+                let prof = TasteSignals.buildProfile(from: signals, traits: traits, now: now)
+                let weights = TasteWeightLearner.learn(signals: signals, titles: storedTitles, traits: traits, now: now)
+                return (prof, weights)
+            }.value
+            profile = computed.0
+            learnedWeights = computed.1
+            affinity = profile.genres
         }
         return Plan(history: history, fingerprint: fingerprint, fresh: fresh,
-                    stale: fresh == nil ? snapshot.rows[category.rawValue] : nil, affinity: affinity, enoughHistory: enough)
+                    stale: fresh == nil ? snapshot.rows[category.rawValue] : nil,
+                    affinity: affinity, profile: profile, signals: signals,
+                    learnedWeights: learnedWeights, enoughHistory: enough)
     }
 
     /// Continue Watching (one row that moves on to the next episode) and My
@@ -322,9 +387,10 @@ final class HomeModel {
     }
 
     private func loadLibrary(_ app: AppModel, history: Task<HomeHistory, Never>, generation gen: Int) async {
-        let progressRead = try? await app.store.continueWatching(limit: 20)
+        let progressRead = try? await app.watchingProgress(limit: 20)
         if let progress = progressRead {
-            let records = await history.value.records
+            let held = Set(app.heldShows.map(\.key))
+            let records = await history.value.records.filter { !held.contains($0.key.seriesKey ?? $0.key) }
             let now = Date()
             var shows: [MediaKey] = []
             for p in records where now.timeIntervalSince(p.updatedAt) <= ContinueWatchingRules.nextUpWindow {
@@ -447,6 +513,8 @@ final class HomeModel {
                     HomeRow(id: "trending", title: "Trending Shows", titles: fresh(trendingHere), style: .landscape),
                     HomeRow(id: "acclaimed", title: "Critically Acclaimed Shows", titles: fresh(tr.items.filter(category.includes))),
                 ]
+            case .live:
+                built = []
             }
             built.removeAll { $0.titles.isEmpty }
             // The first time, these show while the genre rows load. Rows already
@@ -466,16 +534,93 @@ final class HomeModel {
             if let listed { catalogueGenres = listed } else if let savedGenres { catalogueGenres = savedGenres }
             update(\.rows, Self.withoutRepeats(built + unseenGenreRows))
 
-            // Top Picks: the ~140 titles just loaded, scored by your taste (well under a millisecond).
+            // Top Picks: multi-channel candidate pool scored off the main actor by the 4-stage Recommendation Engine.
             if plan.needsRebuild {
-                let candidates = t.items + mv.items + sr.items + tr.items + genreRows.flatMap(\.titles)
+                let now = Date()
+                let filterKey = Self.contentFilterKey(app)
+                let contentFilter = app.currentProfile.contentFilter
+                let tItems = t.items.filter(category.includes)
+                let mvItems = mv.items.filter(category.includes)
+                let srItems = sr.items.filter(category.includes)
+                let trItems = tr.items.filter(category.includes)
+                let genreItems = genreRows.flatMap(\.titles).filter(category.includes)
+
+                // Gather cached & collaborative recommendations via CollaborativeSeeder.
+                // Seeds already handled by `loadBecauseYouWatched` reuse cached snapshot recs;
+                // additional loved seeds fetch from TMDB `/recommendations` via `CachedMetadataProvider`.
+                let collabSeeds = CollaborativeSeeder.selectSeeds(from: plan.signals, limit: 4, now: now)
+                let becauseSet = Set(plan.history.seeds)
+                var cachedRecs: [MediaKey: [Title]] = [:]
+                var seedsToRun: [(title: Title, weight: Double, loved: Bool)] = []
+                if !collabSeeds.isEmpty {
+                    let storedSeeds = (try? await app.store.titles(for: collabSeeds.map(\.key))) ?? [:]
+                    for s in collabSeeds {
+                        guard let seedTitle = storedSeeds[s.key] else { continue }
+                        if let hit = snapshot.freshRecommendations(for: s.key, filterKey: filterKey, now: now) {
+                            let allowed = hit.filter { t in
+                                category.includes(t) && (contentFilter?.allows(t, certification: nil) ?? true)
+                            }
+                            cachedRecs[s.key] = allowed
+                            seedsToRun.append((title: seedTitle, weight: s.weight, loved: s.loved))
+                        } else if !becauseSet.contains(s.key) {
+                            seedsToRun.append((title: seedTitle, weight: s.weight, loved: s.loved))
+                        }
+                    }
+                }
+
+                var pool = CandidatePool()
+                let newlyFetchedRecs = await CollaborativeSeeder.seed(
+                    into: &pool,
+                    seeds: seedsToRun,
+                    metadata: app.metadata,
+                    cached: cachedRecs
+                )
+                for (seedKey, recs) in newlyFetchedRecs {
+                    snapshot.recommendations[seedKey.rawValue] = .init(fetchedAt: now, titles: recs, filterKey: filterKey)
+                }
+
+                // Attach locally cached traits (directors, cast, keywords, runtime, language) to every candidate.
+                let allCandidateKeys = Array(Set(
+                    (tItems + mvItems + srItems + trItems + genreItems + pool.allTitles).map(\.key)
+                ))
+                let candidateTraits = await app.cachedTraits(for: allCandidateKeys)
+                // Re-attach traits to collaborative items already in pool, then add catalog channels with traits.
+                if !candidateTraits.isEmpty {
+                    var enriched = CandidatePool()
+                    for item in pool.allCandidates {
+                        for ch in item.channels {
+                            enriched.add([item.title], channel: ch, traits: candidateTraits)
+                        }
+                    }
+                    pool = enriched
+                }
+                pool.add(tItems, channel: .catalog(.trending), traits: candidateTraits)
+                pool.add(mvItems, channel: .catalog(.popular), traits: candidateTraits)
+                pool.add(srItems, channel: .catalog(.popular), traits: candidateTraits)
+                pool.add(trItems, channel: .catalog(.topRated), traits: candidateTraits)
+                pool.add(genreItems, channel: .catalog(.genreDiscover), traits: candidateTraits)
+
                 let started = plan.history.records.filter { $0.position > 0 || $0.isCompleted }.map { $0.key.seriesKey ?? $0.key }
+                let excluded = seen.union(started).union(hidden)
                 let names = Dictionary(g.map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a })
                 let minimum = app.featureSwitches.minimumPickRating
-                let scored = TopPicks.picks(candidates: candidates.filter(category.includes), affinity: plan.affinity,
-                                            excluded: seen.union(started).union(hidden), genreNames: names, now: .now,
-                                            minimumRating: minimum > 0 ? minimum : nil,
-                                            seed: DailySeed.make(profileID: app.currentProfileID, now: .now))
+                let dailySeed = DailySeed.make(profileID: app.currentProfileID, now: now)
+                let config = RecommendationRanker.Config(weights: plan.learnedWeights)
+                let profile = plan.profile
+                let finalPool = pool
+                let scored = await Task.detached(priority: .userInitiated) {
+                    RecommendationRanker.rank(
+                        pool: finalPool,
+                        profile: profile,
+                        excluded: excluded,
+                        genreNames: names,
+                        now: now,
+                        minimumRating: minimum > 0 ? minimum : nil,
+                        seed: dailySeed,
+                        config: config
+                    )
+                }.value
+                guard isCurrent(gen) else { return }
                 update(\.topPicks, scored.count >= TopPicks.minimumPicks ? scored : [])
             } else if !plan.enoughHistory {
                 update(\.topPicks, [])
@@ -546,6 +691,29 @@ final class HomeModel {
         try? await app.store.store(built.flatMap(\.titles))
     }
 
+    /// Pinned MDBList and Trakt custom lists, each fetched independently so one
+    /// failing list doesn't block the others.
+    func loadExternalListRows(_ app: AppModel, generation gen: Int, listGeneration listGen: Int? = nil) async {
+        let pinned = app.externalLists.pinned
+        let current = { self.isCurrent(gen) && listGen.map { $0 == self.externalListGeneration } ?? true }
+        guard !pinned.isEmpty else {
+            if current() { update(\.externalListRows, []) }
+            return
+        }
+        let reader = app.externalListReader
+        let category = category
+        let results = await concurrentMap(pinned, limit: 4) { list in
+            try? await reader.titles(for: list, limit: ExternalListReader.rowLength).filter(category.includes)
+        }
+        let built = zip(pinned, results).compactMap { list, titles -> HomeRow? in
+            guard let titles, !titles.isEmpty else { return nil }
+            return HomeRow(id: list.id, title: list.title, titles: titles, externalList: list)
+        }
+        guard current() else { return }
+        update(\.externalListRows, built)
+        try? await app.store.store(built.flatMap(\.titles))
+    }
+
     /// "Because You Watched" your two most recent titles: TMDB's
     /// recommendations, which come with a title's detail (so usually from
     /// memory or the profile's file), minus what you've watched or hidden.
@@ -560,9 +728,11 @@ final class HomeModel {
         }
         guard plan.needsRebuild else { return }
         let now = Date()
+        let filterKey = Self.contentFilterKey(app)
+        let contentFilter = app.currentProfile.contentFilter
         let seeds = plan.history.seeds
         let seedTitles = await app.titles(for: seeds)
-        let cached = seeds.map { snapshot.freshRecommendations(for: $0, now: now) }
+        let cached = seeds.map { snapshot.freshRecommendations(for: $0, filterKey: filterKey, now: now) }
         let m = app.metadata
         let fetched: [[Title]?] = await concurrentMap(Array(zip(seeds, cached))) { pair in
             if let cached = pair.1 { return cached }
@@ -573,8 +743,11 @@ final class HomeModel {
         var built: [BecauseRow] = []
         for (i, seed) in seeds.enumerated() {
             guard let recs = fetched[i], let seedTitle = seedTitles[i] else { continue }
-            if cached[i] == nil { snapshot.recommendations[seed.rawValue] = .init(fetchedAt: now, titles: recs) }
-            let titles = recs.filter { $0.key != seed && !excluded.contains($0.key) && !shown.contains($0.key) && !seeds.contains($0.key) }
+            if cached[i] == nil { snapshot.recommendations[seed.rawValue] = .init(fetchedAt: now, titles: recs, filterKey: filterKey) }
+            let titles = recs.filter {
+                $0.key != seed && !excluded.contains($0.key) && !shown.contains($0.key) && !seeds.contains($0.key)
+                    && (contentFilter?.allows($0, certification: nil) ?? true)
+            }
             guard titles.count >= 3 else { continue }
             shown.formUnion(titles.map(\.key))
             built.append(BecauseRow(seed: seedTitle, titles: titles))
@@ -696,25 +869,50 @@ struct HomeView: View {
     }
 
     var body: some View {
+        if category == .live {
+            LiveView(embedded: true)
+        } else {
+            homeBody
+        }
+    }
+
+    private var homeBody: some View {
         GeometryReader { geo in
             let inset = Spacing.pageInset(for: geo.size.width)
             let metrics = CardMetrics(containerWidth: geo.size.width)
             let compact = geo.size.width < 600
             let heroTop = compact ? geo.safeAreaInsets.top : 0
-            // Built once per body pass: interleaving and hiding isn't free,
-            // and it used to run three times (here, the ForEach, the animation).
-            let visibleRows = model.visibleRows(app.currentProfile)
-            let rowIDs = visibleRows.map(\.id)
+            // Built once per body pass: layout reconciliation and hiding shouldn't rerun per shelf.
+            let layout = app.reconciledHomeLayout()
+            let orderedDescriptors = layout.rows.filter(\.isVisible)
+            let personal = HomeLayout.hiding(model.hidden, from: model.personalRows(app.currentProfile))
+            let topPicksRow = personal.first { $0.id == "top-picks" }
+            let becauseRows = personal.filter { $0.id.hasPrefix("because-") }
+            let editorialRows = HomeLayout.hiding(model.hidden, from: model.rows.filter { $0.genre == nil })
+            let genreRows = HomeLayout.hiding(model.hidden, from: model.rows.filter { $0.genre != nil })
+            let addonRows = HomeLayout.hiding(model.hidden, from: model.addonRows)
+            let externalListRows = HomeLayout.hiding(model.hidden, from: model.externalListRows)
+            let hasVisibleTopPicks = topPicksRow != nil && layout.isVisible(.topPicks)
+            let hasVisibleContinueWatching = !model.continueWatching.isEmpty && layout.isVisible(.continueWatching)
+            let rowIDs = orderedDescriptors.map(\.id.id) + editorialRows.map(\.id) + genreRows.map(\.id) + addonRows.map(\.id) + externalListRows.map(\.id) + personal.map(\.id)
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: Spacing.rowGap) {
                     Group {
-                        if let hero = model.visibleHero {
-                            HeroView(title: hero, width: geo.size.width, inset: inset, topInset: heroTop, pageHeight: geo.size.height,
-                                     sides: Self.tvSides(geo))
-                                .id(hero.key)
-                        } else if model.isLoading {
-                            HeroSkeleton(width: geo.size.width, inset: inset, topInset: heroTop, pageHeight: geo.size.height)
+                        #if os(tvOS)
+                        if hasVisibleContinueWatching && orderedDescriptors.first?.id == .continueWatching {
+                            TVResumeShelf(entries: model.continueWatching, listed: model.myList,
+                                          width: geo.size.width, inset: inset, sides: Self.tvSides(geo),
+                                          play: { entry in Task { await resume(entry) } },
+                                          remove: removeAction)
+                                .id(app.currentProfileID)
+                        } else if geo.size.width > inset * 2 {
+                            // The first TV layout can offer zero width before
+                            // the tab bar and safe area have been measured.
+                            featured(geo, inset: inset, top: heroTop)
                         }
+                        #else
+                        featured(geo, inset: inset, top: heroTop)
+                        #endif
                     }
                     .padding(.bottom, compact ? 0 : -Spacing.xl)
 
@@ -756,68 +954,71 @@ struct HomeView: View {
                         }
                     }
 
-                    if !model.continueWatching.isEmpty {
-                        ShelfRow(HomeRowTitles.continueWatching(app.currentProfile, profiles: app.profiles.count), items: model.continueWatching, inset: inset,
-                                 itemWidth: metrics.landscapeWidth,
-                                 seeAll: { pushRoute(.continueWatching) }) { entry in
-                            ResumeCardButton(entry, play: { Task { await resume(entry) } },
-                                             details: { pushRoute(.title(entry.title)) },
-                                             remove: removeAction(entry)) {
-                                LandscapeCard(title: entry.title.name, subtitle: entry.label,
-                                              url: app.imageURL(entry.title.backdrop, width: metrics.landscapeWidth),
-                                              width: metrics.landscapeWidth, progress: entry.next == nil ? entry.progress.fraction : nil,
-                                              showsPlayGlyph: true)
-                                    .overlay(alignment: .topLeading) {
-                                        if entry.next?.isNew == true { NewEpisodeTag().padding(Spacing.s) }
-                                    }
-                            }
-                            .accessibilityHint(entry.next == nil ? "Resumes playback" : "Plays the next episode")
-                        }
-                        .modifier(ChromeTextCap())
-                    }
-                    if showsMoods && !visibleRows.contains(where: { $0.id == "top-picks" }) { moods(inset: inset) }
-
-                    if !model.availableNow.isEmpty {
-                        posterRow("Ready to Play", titles: model.availableNow, metrics: metrics, inset: inset)
+                    if showsMoods && !hasVisibleTopPicks && !hasVisibleContinueWatching {
+                        moods(inset: inset)
                     }
 
-                    if !model.myList.isEmpty {
-                        posterRow(HomeRowTitles.myList(app.currentProfile, profiles: app.profiles.count), titles: model.myList, metrics: metrics, inset: inset,
-                                  seeAll: { pushRoute(.myList) })
-                    }
-
-                    // Editorial and personal rows take turns (Top Picks, Because You Watched).
-                    ForEach(visibleRows) { row in
-                        Group {
-                        switch row.style {
-                        case .poster:
-                            posterRow(row.title, titles: row.titles, metrics: metrics, inset: inset,
-                                      seeAll: row.genre.map { g in { pushRoute(.genre(g.0, g.1)) } }
-                                        ?? row.addonCatalog.map { c in { pushRoute(.addonCatalog(addonID: c.addon.id, catalogID: c.catalog.id)) } })
-                        case .topTen:
-                            ShelfRow(row.title, items: Array(row.titles.enumerated().map { RankedTitle(rank: $0.offset + 1, title: $0.element) }),
-                                     inset: inset, itemWidth: metrics.topTenWidth) { r in
-                                TitleCardLink(r.title) {
-                                    TopTenCard(rank: r.rank, title: r.title.name, url: app.imageURL(r.title.poster, width: metrics.posterWidth),
-                                               posterWidth: metrics.posterWidth)
-                                }
+                    ForEach(orderedDescriptors) { descriptor in
+                        switch descriptor.id {
+                        case .continueWatching:
+                            #if os(tvOS)
+                            let inHero = orderedDescriptors.first?.id == .continueWatching
+                            #else
+                            let inHero = false
+                            #endif
+                            if !inHero && !model.continueWatching.isEmpty {
+                                continueWatchingRow(
+                                    descriptor.trimmedCustomTitle ?? HomeRowTitles.continueWatching(app.currentProfile, profiles: app.profiles.count),
+                                    items: model.continueWatching, metrics: metrics, inset: inset,
+                                    seeAll: { pushRoute(.continueWatching) }
+                                )
                             }
-                        case .landscape:
-                            ShelfRow(row.title, items: row.titles, inset: inset, itemWidth: metrics.landscapeWidth) { t in
-                                TitleCardLink(t) {
-                                    LandscapeCard(title: t.name, subtitle: subtitle(for: t),
-                                                  url: app.imageURL(t.backdrop, width: metrics.landscapeWidth), width: metrics.landscapeWidth)
-                                }
-                                // Why it's a pick, behind an ⓘ (design/mockups-explore-2026-12-11.html, question 6 B).
-                                .overlay(alignment: .topLeading) {
-                                    if let reason = row.reasons[t.key] { ReasonBadge(reason: reason).padding(Spacing.s) }
-                                }
+                            if showsMoods && hasVisibleContinueWatching && !hasVisibleTopPicks { moods(inset: inset) }
+                        case .newEpisodes:
+                            let newEpisodes = model.continueWatching.filter { $0.next?.isNew == true }
+                            if !newEpisodes.isEmpty {
+                                continueWatchingRow(
+                                    descriptor.trimmedCustomTitle ?? "New Episodes",
+                                    items: newEpisodes, metrics: metrics, inset: inset, seeAll: nil
+                                )
+                            }
+                        case .readyToPlay:
+                            if !model.availableNow.isEmpty {
+                                posterRow(descriptor.trimmedCustomTitle ?? "Ready to Play",
+                                          titles: model.availableNow, metrics: metrics, inset: inset)
+                            }
+                        case .myList:
+                            if !model.myList.isEmpty {
+                                posterRow(descriptor.trimmedCustomTitle ?? HomeRowTitles.myList(app.currentProfile, profiles: app.profiles.count),
+                                          titles: model.myList, metrics: metrics, inset: inset,
+                                          seeAll: { pushRoute(.myList) })
+                            }
+                        case .topPicks:
+                            if let row = topPicksRow {
+                                homeShelf(row, titleOverride: descriptor.trimmedCustomTitle, metrics: metrics, inset: inset)
+                                if showsMoods { moods(inset: inset) }
+                            }
+                        case .top10:
+                            ForEach(editorialRows) { row in
+                                homeShelf(row, titleOverride: nil, metrics: metrics, inset: inset)
+                            }
+                        case .becauseYouWatched:
+                            ForEach(becauseRows) { row in
+                                homeShelf(row, titleOverride: nil, metrics: metrics, inset: inset)
+                            }
+                        case .genres:
+                            ForEach(genreRows) { row in
+                                homeShelf(row, titleOverride: nil, metrics: metrics, inset: inset)
+                            }
+                        case .addonCatalog(let addonID, let catalogID):
+                            if let row = addonRows.first(where: { $0.addonCatalog?.addon.id == addonID && $0.addonCatalog?.catalog.id == catalogID }) {
+                                homeShelf(row, titleOverride: descriptor.trimmedCustomTitle, metrics: metrics, inset: inset)
+                            }
+                        case .mdblist, .traktList:
+                            if let row = externalListRows.first(where: { $0.externalList?.homeRowID == descriptor.id }) {
+                                homeShelf(row, titleOverride: descriptor.trimmedCustomTitle, metrics: metrics, inset: inset)
                             }
                         }
-                        }
-                        .remoteSection(row.title)  // the phone names the row (the better remote, question 6)
-                        // The moods follow Top Picks (question 9 A).
-                        if row.id == "top-picks" && showsMoods { moods(inset: inset) }
                     }
                     .modifier(ChromeTextCap())
 
@@ -826,6 +1027,8 @@ struct HomeView: View {
                             ShelfPlaceholder(inset: inset, width: metrics.posterWidth, height: metrics.posterHeight)
                         }
                     }
+
+                    editHomeButton.padding(.horizontal, inset)
 
                     CatalogFooter(mode: app.catalogMode).padding(.horizontal, inset)
                 }
@@ -867,6 +1070,8 @@ struct HomeView: View {
         .task(id: app.libraryRevision) { await model.reloadLibraryRows(app) }
         // A source added, removed or rescanned (or the add-on settings): only the rows read from them.
         .task(id: app.sourcesRevision) { await model.reloadSourceRows(app) }
+        // Pinned MDBList or Trakt custom lists added or removed.
+        .task(id: app.externalLists.revision) { await model.reloadExternalListRows(app) }
         .refreshable { await refresh() }
         .refreshShortcut { await refresh() }
         // A failed catalogue loads again by itself once the network or the app comes back.
@@ -907,17 +1112,103 @@ struct HomeView: View {
         [t.year.map(String.init), t.kind == .series ? "Series" : nil].compactMap { $0 }.joined(separator: " · ")
     }
 
-    private func posterRow(_ title: String, titles: [Title], metrics: CardMetrics, inset: CGFloat,
+    private func continueWatchingRow(_ title: String, items: [WatchEntry], metrics: CardMetrics, inset: CGFloat,
+                                     seeAll: (() -> Void)?) -> some View {
+        ShelfRow(title, items: items, inset: inset, itemWidth: metrics.landscapeWidth, seeAll: seeAll) { entry in
+            ResumeCardButton(entry, play: { Task { await resume(entry) } },
+                             details: { pushRoute(.title(entry.title)) },
+                             remove: removeAction(entry)) {
+                LandscapeCard(title: entry.title.name, subtitle: entry.label,
+                              url: app.imageURL(entry.title.backdrop, width: metrics.landscapeWidth),
+                              width: metrics.landscapeWidth, progress: entry.next == nil ? entry.progress.fraction : nil,
+                              showsPlayGlyph: true)
+                    .overlay(alignment: .topLeading) {
+                        if entry.next?.isNew == true { NewEpisodeTag().padding(Spacing.s) }
+                    }
+            }
+            .accessibilityHint(entry.next == nil ? "Resumes playback" : "Plays the next episode")
+        }
+        .modifier(ChromeTextCap())
+    }
+
+    @ViewBuilder
+    private func homeShelf(_ row: HomeRow, titleOverride: String?, metrics: CardMetrics, inset: CGFloat) -> some View {
+        let heading = titleOverride ?? row.title
+        let sourceBadge: RowSourceBadge? = row.externalList.map {
+            $0.source == .mdblist ? RowSourceBadge("MDBList", tone: .brand) : RowSourceBadge("Trakt", tone: .warm)
+        }
+        let isVerbatim = titleOverride != nil || row.addonCatalog != nil || row.externalList != nil
+        Group {
+            switch row.style {
+            case .poster:
+                posterRow(heading, verbatimTitle: isVerbatim, badge: sourceBadge,
+                          titles: row.titles, metrics: metrics, inset: inset,
+                          seeAll: row.genre.map { g in { pushRoute(.genre(g.0, g.1)) } }
+                            ?? row.addonCatalog.map { c in { pushRoute(.addonCatalog(addonID: c.addon.id, catalogID: c.catalog.id)) } }
+                            ?? row.externalList.map { list in { pushRoute(.externalList(list)) } })
+            case .topTen:
+                ShelfRow(heading, items: Array(row.titles.enumerated().map { RankedTitle(rank: $0.offset + 1, title: $0.element) }),
+                         inset: inset, itemWidth: metrics.topTenWidth) { r in
+                    TitleCardLink(r.title) {
+                        let poster = app.posterPresentation(for: r.title, width: metrics.posterWidth)
+                        TopTenCard(rank: r.rank, title: r.title.name, url: poster.url, fallbackURL: poster.fallbackURL,
+                                   posterWidth: metrics.posterWidth, ratingBadge: poster.ratingBadge)
+                    }
+                }
+            case .landscape:
+                ShelfRow(heading, items: row.titles, inset: inset, itemWidth: metrics.landscapeWidth) { t in
+                    TitleCardLink(t) {
+                        LandscapeCard(title: t.name, subtitle: subtitle(for: t),
+                                      url: app.imageURL(t.backdrop, width: metrics.landscapeWidth), width: metrics.landscapeWidth)
+                    }
+                    // Why it's a pick, behind an ⓘ (design/mockups-explore-2026-12-11.html, question 6 B).
+                    .overlay(alignment: .topLeading) {
+                        if let reason = row.reasons[t.key] { ReasonBadge(reason: reason).padding(Spacing.s) }
+                    }
+                }
+            }
+        }
+        .remoteSection(heading)  // the phone names the row (the better remote, question 6)
+    }
+
+    private var editHomeButton: some View {
+        Button {
+            openSettingsPage(.homeLayout)
+        } label: {
+            Label("Edit Home", systemImage: "slider.horizontal.3")
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(Palette.textSecondary)
+                .padding(.horizontal, Spacing.m)
+                .padding(.vertical, Spacing.s)
+                .background(Palette.surface, in: RoundedRectangle(cornerRadius: Radius.chip, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: Radius.chip, style: .continuous).strokeBorder(Palette.edge))
+        }
+        .buttonStyle(PressableStyle())
+        .accessibilityIdentifier("homeEditLayout")
+    }
+
+    private func posterRow(_ title: String, verbatimTitle: Bool = false, badge: RowSourceBadge? = nil,
+                           titles: [Title], metrics: CardMetrics, inset: CGFloat,
                            seeAll: (() -> Void)? = nil) -> some View {
-        ShelfRow(title, items: titles, inset: inset, itemWidth: metrics.posterWidth, seeAll: seeAll,
+        ShelfRow(title, verbatimTitle: verbatimTitle, badge: badge,
+                 items: titles, inset: inset, itemWidth: metrics.posterWidth, seeAll: seeAll,
                  prefetch: { app.imageURL($0.poster, width: metrics.posterWidth) }) { t in
             TitleCardLink(t) {
-                PosterCard(title: t.name, url: app.imageURL(t.poster, width: metrics.posterWidth),
-                           width: metrics.posterWidth, isDownloaded: isDownloaded(t.key))
+                PosterCard(title: t, app: app, width: metrics.posterWidth, isDownloaded: isDownloaded(t.key))
             }
         }
         .remoteSection(title)
         .modifier(ChromeTextCap())
+    }
+
+    @ViewBuilder private func featured(_ geo: GeometryProxy, inset: CGFloat, top: CGFloat) -> some View {
+        if let hero = model.visibleHero {
+            HeroView(title: hero, width: geo.size.width, inset: inset, topInset: top, pageHeight: geo.size.height,
+                     sides: Self.tvSides(geo))
+                .id(hero.key)
+        } else if model.isLoading {
+            HeroSkeleton(width: geo.size.width, inset: inset, topInset: top, pageHeight: geo.size.height)
+        }
     }
 
     /// Resumes, or plays the next episode from the start (asking which one
@@ -995,6 +1286,7 @@ struct ContinueWatchingActions: ViewModifier {
     func body(content: Content) -> some View {
         content
             .quickActions(subject, opened: gate)
+            #if !os(tvOS)
             .overlay(alignment: .topTrailing) {
                 QuickActionsMoreButton(subject: subject, size: 28) { menuOpen = $0 }
                     .padding(Spacing.s)
@@ -1004,6 +1296,7 @@ struct ContinueWatchingActions: ViewModifier {
             }
             .onHover { hovering = $0 }
             .animation(Motion.hover, value: hovering)
+            #endif
             .accessibilityAction(named: "Details", details)
             .accessibilityAction(named: "Remove from Row", remove)
             .modifier(OptionalAction(name: offersNext ? "Play Next Episode" : nil, action: playNext))
@@ -1170,12 +1463,14 @@ struct HeroView: View {
             if isCompact { compact } else { wide }
         }
         .onAppear { appeared = true }
+        #if !os(tvOS)
         .task(id: title.key) {
             settled = false
             try? await Task.sleep(for: .seconds(6))
             guard !Task.isCancelled else { return }
             withAnimation(Motion.spatial(reduceMotion)) { settled = true }
         }
+        #endif
         .task(id: title.key) {
             onList = (try? await app.store.isOnWatchlist(title.key)) ?? false
             let all = (try? await app.metadata.genres()) ?? []
@@ -1349,6 +1644,10 @@ struct HeroView: View {
         let full = width + sides.leading + sides.trailing
         return ZStack(alignment: .bottomLeading) {
             ZStack(alignment: .bottomLeading) {
+            #if os(tvOS)
+            TVBackdrop(title: title, width: full)
+                .frame(width: full, height: height)
+            #else
             ArtworkView(url: app.imageURL(title.backdrop ?? title.poster, width: full),
                         fallbackTitle: title.name, kind: .backdrop, pixelWidth: Int(full * 2), showsFallbackTitle: false)
                 .frame(width: full, height: height)
@@ -1360,6 +1659,7 @@ struct HeroView: View {
                 .animation(reduceMotion || kenBurnsDone ? nil : .easeOut(duration: 10), value: appeared)
                 // A fresh view drops an animation still in flight.
                 .id(kenBurnsDone)
+            #endif
             trailerLayer(height: height)
             // Legibility: bottom fade into the page, plus a left fade for the text.
             LinearGradient(stops: [.init(color: .clear, location: 0.4), .init(color: Palette.background.opacity(0.7), location: 0.78),
@@ -1375,6 +1675,20 @@ struct HeroView: View {
             // Laid out at the hero's own width, so only the picture spills past it.
             .frame(width: width, height: height, alignment: .leading)
             VStack(alignment: .leading, spacing: Spacing.m) {
+                #if os(tvOS)
+                if !genres.isEmpty {
+                    Text(genres.joined(separator: "   ·   "))
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(.white.opacity(0.84))
+                }
+                TVTitleHeading(title: title)
+                    .frame(maxWidth: width * 0.55, alignment: .leading)
+                if !title.overview.isEmpty {
+                    Text(title.overview).font(.callout).foregroundStyle(.white.opacity(0.84))
+                        .lineSpacing(4).lineLimit(2)
+                        .frame(maxWidth: width * 0.55, alignment: .leading)
+                        .padding(.bottom, Spacing.m)
+                }
+                #else
                 if !genres.isEmpty {
                     HStack(spacing: 6) {
                         // Grey, not blue: blue marks state only.
@@ -1402,6 +1716,7 @@ struct HeroView: View {
                         .rise(appeared, delay: 0.15, reduceMotion: reduceMotion)
                         .transition(Motion.nudge(from: .bottom, reduceMotion, distance: 8))
                 }
+                #endif
                 HStack(spacing: Spacing.m) {
                     primaryButton(fullWidth: false)
                     if playable {
@@ -1539,6 +1854,22 @@ struct HeroSkeleton: View {
     var pageHeight: CGFloat = .infinity
 
     var body: some View {
+        #if os(tvOS)
+        VStack(alignment: .leading, spacing: Spacing.xl) {
+            SkeletonBlock(width: 300, height: 24)
+            SkeletonBlock(width: 650, height: 80)
+            SkeletonBlock(width: 800, height: 24)
+            SkeletonBlock(width: 540, height: 24)
+            HStack(spacing: Spacing.xl) {
+                SkeletonBlock(width: 260, height: 76, radius: Radius.control)
+                SkeletonBlock(width: 220, height: 76, radius: Radius.control)
+            }
+        }
+        .shimmering()
+        .padding(.horizontal, inset)
+        .padding(.bottom, Spacing.xxl)
+        .frame(width: width, height: min(620, width * 0.36), alignment: .bottomLeading)
+        #else
         if width < 600 {
             SkeletonBlock(width: width - inset * 2,
                           height: HeroView.compactHeight(cardWidth: width - inset * 2, pageHeight: pageHeight), radius: Radius.hero)
@@ -1562,6 +1893,7 @@ struct HeroSkeleton: View {
             }
             .frame(width: width, height: HeroView.wideHeight(width))
         }
+        #endif
     }
 }
 

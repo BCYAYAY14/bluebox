@@ -191,7 +191,7 @@ public struct TMDBService: MetadataProvider {
                 key: .movie(tmdbID: d.id), kind: .movie, name: d.title, overview: d.overview ?? "",
                 releaseDate: TMDBMapping.date(d.releaseDate), genreIDs: (d.genres ?? []).map(\.id),
                 voteAverage: d.voteAverage, voteCount: d.voteCount, poster: TMDBMapping.art(.poster, d.posterPath),
-                backdrop: TMDBMapping.art(.backdrop, d.backdropPath)
+                backdrop: TMDBMapping.art(.backdrop, d.backdropPath), originalLanguage: d.originalLanguage
             )
             let people = TMDBMapping.people(d.credits)
             let cert = d.releaseDates?.results.first { $0.iso31661 == region }?
@@ -216,7 +216,7 @@ public struct TMDBService: MetadataProvider {
                 key: .series(tmdbID: d.id), kind: .series, name: d.name, overview: d.overview ?? "",
                 releaseDate: TMDBMapping.date(d.firstAirDate), genreIDs: (d.genres ?? []).map(\.id),
                 voteAverage: d.voteAverage, voteCount: d.voteCount, poster: TMDBMapping.art(.poster, d.posterPath),
-                backdrop: TMDBMapping.art(.backdrop, d.backdropPath)
+                backdrop: TMDBMapping.art(.backdrop, d.backdropPath), originalLanguage: d.originalLanguage
             )
             let people = TMDBMapping.people(d.credits)
             // Season 0 ("Specials") goes last so the default season is S1.

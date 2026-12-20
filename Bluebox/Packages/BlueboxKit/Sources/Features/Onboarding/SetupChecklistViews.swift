@@ -2,23 +2,13 @@ import DesignSystem
 import Domain
 import SwiftUI
 
-/// Finish Setting Up as it stands, for views that can't wait for it (the
-/// profile menu is built synchronously). `SetupHost` keeps it current.
+/// SetupHost keeps the checklist current for Home and Settings.
 @MainActor @Observable
 final class SetupStatus {
     static let shared = SetupStatus()
     private(set) var checklist: SetupChecklist?
-    /// The list from the profile menu, as a sheet.
-    var showingList = false
     /// Pick a Few You Like, from the list.
     var showingTaste = false
-
-    /// The welcome flow ran or was skipped, the card was closed, and something's left.
-    var offersMenuItem: Bool {
-        let d = UserDefaults.standard
-        guard d.bool(forKey: SetupFlow.doneKey), d.bool(forKey: SetupFlow.cardClosedKey) else { return false }
-        return checklist.map { !$0.isComplete } ?? false
-    }
 
     /// Views pass their real Reduce Motion; the default is for tests, which draw no motion.
     func refresh(_ app: AppModel, reduceMotion: Bool = false) async {
@@ -74,9 +64,6 @@ struct SetupHost: ViewModifier {
                 showsWelcome = await app.shouldShowWelcome()
             }
             .task(id: app.setupFingerprint) { await status.refresh(app, reduceMotion: reduceMotion) }
-            .sheet(isPresented: $status.showingList) {
-                SetupChecklistSheet().environment(app).remoteModal { status.showingList = false }
-            }
             .sheet(isPresented: $status.showingTaste, onDismiss: { Task { await status.refresh(app, reduceMotion: reduceMotion) } }) {
                 TasteStep { status.showingTaste = false }
                     .padding(.top, Spacing.xl)
@@ -94,8 +81,8 @@ struct SetupChecklistRows: View {
     @Environment(\.openSettingsPage) private var openSettingsPage
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let checklist: SetupChecklist
-    /// Called before a row opens something (the sheet closes first).
-    var willOpen: () -> Void = {}
+    /// Settings already has a navigation stack, so push the step there.
+    var openInSettings: ((SetupItem.ID) -> Void)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -125,7 +112,7 @@ struct SetupChecklistRows: View {
     }
 
     private func open(_ id: SetupItem.ID) {
-        willOpen()
+        if let openInSettings { openInSettings(id); return }
         switch id {
         case .profile: openSettingsPage(route: .editProfile(app.currentProfileID))
         case .taste: SetupStatus.shared.showingTaste = true
@@ -153,15 +140,14 @@ struct SetupRing: View {
     }
 }
 
-/// Home's card, where the welcome card was: until it's closed (then it's in
-/// the profile menu) or everything is done (then it's gone).
+/// Closing the card keeps it off Home even if setup is incomplete.
 struct SetupChecklistCard: View {
     @AppStorage(SetupFlow.cardClosedKey) private var closed = false
     @State private var status = SetupStatus.shared
     let close: () -> Void
 
     var body: some View {
-        if let checklist = status.checklist, !checklist.isComplete {
+        if !closed, let checklist = status.checklist, !checklist.isComplete {
             VStack(alignment: .leading, spacing: Spacing.xs) {
                 HStack(spacing: Spacing.s) {
                     SetupRing(done: checklist.doneCount, total: checklist.items.count)
@@ -180,7 +166,6 @@ struct SetupChecklistCard: View {
                     .buttonStyle(PressableStyle())
                     .padding(.trailing, -Spacing.m)
                     .accessibilityLabel("Close")
-                    .accessibilityHint("Finish Setup stays in the profile menu")
                     .accessibilityIdentifier("setupChecklistClose")
                 }
                 SetupChecklistRows(checklist: checklist)
@@ -206,10 +191,13 @@ struct SetupChecklistCard: View {
     }
 }
 
-/// The list from the profile menu's Finish Setup.
+/// The checklist is still available on demand in Advanced settings.
 struct SetupChecklistSheet: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(AppModel.self) private var app
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var status = SetupStatus.shared
+    @State private var destination: SetupItem.ID?
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.m) {
@@ -222,14 +210,21 @@ struct SetupChecklistSheet: View {
                     .keyboardShortcut(.cancelAction)
             }
             if let c = status.checklist {
-                SetupChecklistRows(checklist: c, willOpen: { dismiss() })
+                SetupChecklistRows(checklist: c, openInSettings: { destination = $0 })
             }
         }
         .padding(Spacing.xl)
-        .frame(minWidth: 420)
-        #if !os(tvOS)
-        .presentationDetents([.medium])
-        #endif
+        .frame(maxWidth: 560)
         .background(Palette.chrome)
+        .task { await status.refresh(app, reduceMotion: reduceMotion) }
+        .navigationDestination(item: $destination) { step in
+            switch step {
+            case .profile: SettingsRouteView(route: .editProfile(app.currentProfileID))
+            case .taste: TasteStep { destination = nil }
+            case .catalog: SettingsPageView(page: .catalog)
+            case .streams: SettingsPageView(page: .torrents)
+            case .sync: SettingsPageView(page: .account)
+            }
+        }
     }
 }

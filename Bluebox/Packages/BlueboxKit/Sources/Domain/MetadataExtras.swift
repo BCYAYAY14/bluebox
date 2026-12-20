@@ -346,6 +346,8 @@ public protocol MetadataExtras: Sendable {
     func searchPeople(_ query: String) async throws -> [Person]
     /// A film collection by its TMDB ID.
     func collection(id: Int) async throws -> FilmCollection
+    /// Collaborative recommendations for a movie or series (TMDB `/recommendations`).
+    func recommendations(for key: MediaKey, page: Int) async throws -> Page<Title>
 }
 
 public extension MetadataExtras {
@@ -358,4 +360,5 @@ public extension MetadataExtras {
     /// No people search: an empty answer, not a failure.
     func searchPeople(_ query: String) async throws -> [Person] { [] }
     func collection(id: Int) async throws -> FilmCollection { throw MetadataError.notFound }
+    func recommendations(for key: MediaKey, page: Int) async throws -> Page<Title> { Page(items: [], page: 1, totalPages: 1) }
 }

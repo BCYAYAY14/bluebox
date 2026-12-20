@@ -347,6 +347,7 @@ extension CachedMetadataProvider: MetadataExtras {
     static let videosLifetime: TimeInterval = 6 * 3600
     static let airingLifetime: TimeInterval = 3600
     static let peopleLifetime: TimeInterval = 24 * 3600
+    static let recommendationsLifetime: TimeInterval = 24 * 3600
 
     public func videos(for key: MediaKey, season: Int?) async throws -> [TitleVideo] {
         guard let extras else { throw MetadataError.notFound }
@@ -420,6 +421,21 @@ extension CachedMetadataProvider: MetadataExtras {
         return FilmCollection(id: c.id, name: c.name, overview: c.overview, poster: c.poster, backdrop: c.backdrop,
                               parts: c.parts.filter { filter.allows($0, certification: known[$0.key]) })
     }
+
+    public func recommendations(for key: MediaKey, page: Int = 1) async throws -> Page<Title> {
+        guard let extras, !(base is CinemetaMetadataProvider) else {
+            return Page(items: [], page: page, totalPages: 1)
+        }
+        if let native = await nativeKey(for: key) { return try await recommendations(for: native, page: page) }
+        let raw: Page<Title> = try await store.value("recs:\(key.rawValue):\(page)", lifetime: Self.recommendationsLifetime) {
+            try await extras.recommendations(for: key, page: page)
+        }
+        return filtered(raw)
+    }
+
+    public func cachedRecommendations(for key: MediaKey, page: Int = 1) async -> Page<Title>? {
+        await store.peek("recs:\(key.rawValue):\(page)", lifetime: Self.recommendationsLifetime)
+    }
 }
 
 extension TitleDetail {
@@ -427,7 +443,8 @@ extension TitleDetail {
     func rekeyed(to key: MediaKey) -> TitleDetail {
         let t = title
         let renamed = Title(key: key, kind: t.kind, name: t.name, overview: t.overview, releaseDate: t.releaseDate,
-                            genreIDs: t.genreIDs, voteAverage: t.voteAverage, voteCount: t.voteCount, poster: t.poster, backdrop: t.backdrop)
+                            genreIDs: t.genreIDs, voteAverage: t.voteAverage, voteCount: t.voteCount, poster: t.poster,
+                            backdrop: t.backdrop, originalLanguage: t.originalLanguage)
         return TitleDetail(title: renamed, tagline: tagline, runtimeMinutes: runtimeMinutes, genres: genres, cast: cast,
                            crew: crew, logo: logo, seasons: seasons, related: related, certification: certification,
                            imdbID: imdbID ?? key.imdbID, collection: collection, originalLanguage: originalLanguage,

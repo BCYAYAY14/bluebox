@@ -43,6 +43,8 @@ struct AppearanceSettingsPage: View {
                 Text("Colours highlights, progress, the Bluebox logo and the app icon on your Home Screen.")
                 #endif
             }
+            // Poster rating badges (Off / Native Badges / RPDB).
+            PosterBadgesSection()
             // The app's own language is the device's; audio and subtitle languages are each profile's.
             AppLanguageSection()
         }
@@ -246,6 +248,81 @@ public enum ThemeIcon {
         return image
     }
     #endif
+}
+
+// MARK: - Poster rating badges
+
+/// Settings › Appearance › Poster Rating Badges: choose between clean posters,
+/// native corner score badges, or Rating Poster Database (RPDB) artwork.
+private struct PosterBadgesSection: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var rpdbKey = ""
+    @State private var rpdbError: String?
+    @State private var savingRPDB = false
+
+    var body: some View {
+        Section {
+            HStack(spacing: Spacing.chipGap) {
+                ForEach(PosterBadgeMode.allCases) { mode in
+                    CategoryChip(mode.title, selected: app.settings.posterBadgeMode == mode) {
+                        withAnimation(Motion.snappy(reduceMotion)) {
+                            app.settings.posterBadgeMode = mode
+                        }
+                    }
+                }
+            }
+            .padding(.vertical, Spacing.xs)
+            .settingsRow("Poster Rating Badges")
+
+            if app.settings.posterBadgeMode == .rpdb {
+                if app.hasRPDBKey {
+                    LabeledContent("RPDB API Key", value: "Connected")
+                        .settingsRow("RPDB API Key")
+                    Button("Remove Key", role: .destructive) {
+                        app.removeRPDBKey()
+                        rpdbError = nil
+                    }
+                } else {
+                    SettingsKeyField(label: "RPDB API key", text: $rpdbKey, working: savingRPDB, error: rpdbError) {
+                        await saveRPDBKey()
+                    }
+                    .settingsRow("RPDB API Key")
+                    .accessibilityIdentifier("rpdbKeyField")
+                }
+            }
+        } header: {
+            Text("Poster Rating Badges")
+        } footer: {
+            Text(footerText)
+        }
+    }
+
+    private var footerText: String {
+        switch app.settings.posterBadgeMode {
+        case .off:
+            "Show clean posters without rating overlays."
+        case .native:
+            "Shows a compact score badge in the corner of each poster using catalog ratings."
+        case .rpdb:
+            "Loads posters with baked-in ratings from ratingposterdb.com and falls back to standard artwork if unavailable. Your API key stays in your Keychain."
+        }
+    }
+
+    private func saveRPDBKey() async {
+        guard !savingRPDB, !rpdbKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        savingRPDB = true
+        defer { savingRPDB = false }
+        do {
+            try await app.saveRPDBKey(rpdbKey)
+            rpdbKey = ""
+            rpdbError = nil
+        } catch MetadataError.unauthorized {
+            rpdbError = "RPDB rejected that key. Check it at ratingposterdb.com."
+        } catch {
+            rpdbError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+        }
+    }
 }
 
 // MARK: - App language

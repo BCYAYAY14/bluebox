@@ -11,6 +11,40 @@ import SystemConfiguration
 import UIKit
 #endif
 
+/// Only the unsent end of a burst may change. A tap, a lift or a change of
+/// destination seals everything before it, even on a slow connection.
+@MainActor final class RemotePacket {
+    private var message: RemoteMessage
+    private var sent = false
+    var retry = false
+
+    init(_ message: RemoteMessage) { self.message = message }
+
+    func take() -> RemoteMessage {
+        sent = true
+        return message
+    }
+
+    func append(_ next: RemoteMessage) -> Bool {
+        guard !sent, case .command(let old) = message, case .command(var new) = next,
+              old.target == new.target, old.from == new.from else { return false }
+        switch (old.action, new.action) {
+        case (.pointer(let a), .pointer(let b)):
+            new.action = .pointer(RemotePointerMove(dx: a.dx + b.dx, dy: a.dy + b.dy,
+                                                     dt: (a.dt ?? 0.05) + (b.dt ?? 0.05)))
+        case (.scroll(let a), .scroll(var b)) where !a.ends:
+            b.dx += a.dx
+            b.dy += a.dy
+            new.action = .scroll(b)
+        case (.scrub, .scrub), (.volume, .volume):
+            break  // Absolute values. Only the last one matters.
+        default: return false
+        }
+        message = .command(new)
+        return true
+    }
+}
+
 /// What a controlled device does with the remote's app commands: go somewhere,
 /// move or press its highlight, play. `AppModel` on the Mac; a fake in tests.
 @MainActor public protocol RemoteAppHandler: AnyObject {
@@ -105,7 +139,31 @@ public final class RemoteControl {
     /// Bumped to open the remote (Play went to another device).
     public private(set) var presentRequest = 0
     /// The remote screen is open: keep the Mac publishing often.
-    public var screenOpen = false { didSet { if screenOpen, !oldValue { wake(); sayHello() } } }
+    public var screenOpen = false {
+        didSet {
+            if screenOpen, !oldValue { wake(); sayHello() }
+            if !screenOpen {
+                requestedTitle = nil
+                cancelKeyboardRetries()
+            }
+            if !controllable { announce() }
+        }
+    }
+    var acceptsRequests = false {
+        didSet {
+            if !acceptsRequests { requestedTitle = nil }
+            if acceptsRequests != oldValue { announce() }
+        }
+    }
+    private(set) var requestPhones: [RemoteDevice] = []
+    var requestedTitle: String?
+
+    func offerRequest(_ title: String, to phone: RemoteDevice) -> Bool {
+        guard controllable, channelState == .joined, requestPhones.contains(phone),
+              let last = heard[phone.id], now().timeIntervalSince(last.at) < RemoteDevice.goneAfter else { return false }
+        enqueue(.requestTitle(from: deviceID, to: phone.id, title: String(title.prefix(300))))
+        return true
+    }
 
     public var connection: Connection {
         switch channelState {
@@ -151,10 +209,29 @@ public final class RemoteControl {
         var predictionHold: TimeInterval = 1.5
     }
 
+    /// Both values can change while the signed-in flag stays true.
+    struct AccountIdentity: Hashable {
+        let server: URL
+        let userID: String
+
+        init(server: URL, userID: String) {
+            self.server = server
+            self.userID = userID
+        }
+
+        @MainActor init?(_ account: AccountModel) {
+            guard account.isSignedIn, let server = account.server, let userID = account.userID else { return nil }
+            self.init(server: server, userID: userID)
+        }
+    }
+    @ObservationIgnored private var identity: AccountIdentity?
     @ObservationIgnored private var channel: (any RemoteTransport)?
+    @ObservationIgnored private let local = RemoteLocalLink()
+    @ObservationIgnored private var supportsLocal = false
     /// Counts the channels made, so only the current one's state counts.
     @ObservationIgnored private var channelGeneration = 0
-    @ObservationIgnored private var outbox: AsyncStream<RemoteMessage>.Continuation?
+    @ObservationIgnored private var outbox: AsyncStream<RemotePacket>.Continuation?
+    @ObservationIgnored private weak var tail: RemotePacket?
     @ObservationIgnored private var outboxTask: Task<Void, Never>?
     @ObservationIgnored private var reconciler = RemoteReconciler()
     @ObservationIgnored private var ticker: Task<Void, Never>?
@@ -166,7 +243,8 @@ public final class RemoteControl {
     /// Every device heard from (phones too, for the Mac to name its driver), and when.
     @ObservationIgnored private var heard: [String: (device: RemoteDevice, at: Date)] = [:]
     /// Commands the Mac hasn't acknowledged yet, with their retry loops.
-    @ObservationIgnored private var unacked: [UUID: (action: RemoteCommand.Action, retry: Task<Void, Never>)] = [:]
+    @ObservationIgnored private var unacked: [UUID: (action: RemoteCommand.Action, retry: Task<Void, Never>, sent: ContinuousClock.Instant)] = [:]
+    @ObservationIgnored private var lastRoute: DiagnosticTrail.Step?
     @ObservationIgnored private var lastScrubSent: Date?
     /// The last time anything came from the controlled device (`Timing.heardRecently`).
     @ObservationIgnored private var lastHeardFromMac: Date?
@@ -184,6 +262,8 @@ public final class RemoteControl {
     /// Takes app commands: Allow Remote Control is on here.
     @ObservationIgnored private var controllable = false
     @ObservationIgnored public weak var handler: (any RemoteAppHandler)?
+    @ObservationIgnored let playerBridge = RemotePlayerBridge()
+    @ObservationIgnored private var trackAliases = RemoteTrackAliases()
     @ObservationIgnored private weak var player: PlayerSession?
     @ObservationIgnored private var lastRemoteSeen: Date?
     @ObservationIgnored private var lastPublished: (state: RemoteNowPlaying, at: Date)?
@@ -248,22 +328,40 @@ public final class RemoteControl {
     /// `away`: not wanted only because the app is in the background, so what
     /// the remote showed is kept for its return (`disconnect`).
     func update(wanted: Bool, away: Bool = false, controllable: Bool, account: AccountModel, player: PlayerSession?) {
-        update(wanted: wanted, away: away, controllable: controllable, player: player) { onMessage, onState in
+        #if os(tvOS) || os(iOS)
+        supportsLocal = true
+        #endif
+        let identity = AccountIdentity(account)
+        update(wanted: wanted && identity != nil, away: away && identity != nil, controllable: controllable,
+               player: player, identity: identity) { onMessage, onState in
             account.makeRemoteChannel(onMessage: onMessage, onState: onState)
         }
     }
 
     func update(wanted: Bool, away: Bool = false, controllable: Bool = false, player: PlayerSession?,
+                identity: AccountIdentity? = nil,
                 makeChannel: (_ onMessage: @escaping @Sendable (RemoteMessage) -> Void,
                               _ onState: @escaping @Sendable (RemoteChannel.State) -> Void) -> (any RemoteTransport)?) {
         #if DEBUG
         if seededForReview { return }
         #endif
+        if identity != self.identity {
+            disconnect()
+            target = nil
+            lastRemoteSeen = nil
+            lastHeardFromMac = nil
+            applied.removeAll()
+            self.identity = identity
+        }
         // The player closed: tell remotes now rather than letting them time out.
         if self.player != nil, player == nil || !wanted, channel != nil {
             enqueue(.stopped(deviceID: deviceID))
         }
         let playerChanged = self.player !== player
+        if playerChanged || !controllable {
+            playerBridge.invalidate()
+            trackAliases = RemoteTrackAliases()
+        }
         self.player = player
         self.controllable = controllable
         lastPublished = nil
@@ -273,7 +371,10 @@ public final class RemoteControl {
             channelGeneration += 1
             let generation = channelGeneration
             channel = makeChannel({ [weak self] message in
-                Task { @MainActor in self?.receive(message) }
+                Task { @MainActor in
+                    guard let self, self.channelGeneration == generation, self.channel != nil else { return }
+                    self.receive(message)
+                }
             }, { [weak self] state in
                 Task { @MainActor in
                     guard let self, self.channelGeneration == generation else { return }
@@ -281,10 +382,26 @@ public final class RemoteControl {
                 }
             })
             guard let channel else { return }
-            let (stream, continuation) = AsyncStream<RemoteMessage>.makeStream()
+            let (stream, continuation) = AsyncStream<RemotePacket>.makeStream()
             outbox = continuation
-            outboxTask = Task {
-                for await message in stream { await channel.send(message) }
+            outboxTask = Task { [weak self, local] in
+                for await packet in stream {
+                    let message = packet.take()
+                    if case .command(let command) = message {
+                        // An old outbox can finish draining after a new local
+                        // connection opens. It must not use that new route.
+                        guard self?.channelGeneration == generation else { continue }
+                        if packet.retry, self?.unacked[command.id] == nil { continue }
+                        let direct = !packet.retry && local.send(command)
+                        let route: DiagnosticTrail.Step = direct ? .local : .relay
+                        if self?.lastRoute != route {
+                            self?.lastRoute = route
+                            DiagnosticTrail.shared.record(.remote, route, .started)
+                        }
+                        if direct { continue }
+                    }
+                    await channel.send(message)
+                }
             }
             Task { await channel.start() }
         } else if playerChanged, channelState == .joined {
@@ -318,6 +435,21 @@ public final class RemoteControl {
     /// its devices, screen and player, drawn as reconnecting, so coming back
     /// it has its Mac at once; switched off or signed out, it forgets them.
     private func disconnect(keep: Bool = false) {
+        channelGeneration += 1
+        applying?.cancel()
+        applying = nil
+        lastApplied = nil
+        screenPending?.cancel()
+        screenPending = nil
+        lastScreen = nil
+        lastScreenAt = nil
+        local.stop()
+        playerBridge.invalidate()
+        trackAliases = RemoteTrackAliases()
+        tail = nil
+        lastScrubSent = nil
+        requestPhones = []
+        requestedTitle = nil
         ticker?.cancel(); ticker = nil
         tickingIdle = false
         for (_, u) in unacked { u.retry.cancel() }
@@ -356,8 +488,16 @@ public final class RemoteControl {
 
     private func channelChanged(_ state: RemoteChannel.State) {
         guard channel != nil || state == .stopped else { return }
+        if state != channelState {
+            lastRoute = nil
+            switch state {
+            case .connecting: DiagnosticTrail.shared.record(.remote, .connect, .started)
+            case .joined: DiagnosticTrail.shared.record(.remote, .joined, .ok)
+            case .stopped: DiagnosticTrail.shared.record(.remote, .stopped, .ok)
+            }
+        }
         channelState = state
-        guard state == .joined else { return }
+        guard state == .joined else { local.stop(); return }
         joinedAt = now()
         heardSinceJoin = false
         if !controllable {
@@ -374,7 +514,13 @@ public final class RemoteControl {
         if controllable { publishScreen(force: true) } else { sayHello() }
     }
 
-    private func enqueue(_ message: RemoteMessage) { outbox?.yield(message) }
+    private func enqueue(_ message: RemoteMessage, retry: Bool = false) {
+        guard let outbox, retry || tail?.append(message) != true else { return }
+        let packet = RemotePacket(message)
+        packet.retry = retry
+        tail = packet
+        outbox.yield(packet)
+    }
 
     /// Once a second: the phone runs its clock forward; the Mac publishes when
     /// due. A Mac nobody is using (`isIdle`) ticks only every `timing.idleTick`,
@@ -477,6 +623,11 @@ public final class RemoteControl {
     private func receive(_ message: RemoteMessage) {
         if !controllable, let from = message.sender, from == (target ?? controlled?.id) { lastHeardFromMac = now() }
         switch message {
+        case .requestTitle(let from, let to, let title):
+            guard acceptsRequests, screenOpen, !controllable, to == deviceID,
+                  from == controlled?.id, controlled?.kind == .appleTV, !title.isEmpty,
+                  title.count <= 300, requestedTitle == nil else { return }
+            requestedTitle = title
         case .state(let s):
             guard player == nil, !controllable else { return }
             if let target, s.deviceID != target { return }  // the remote follows the device chosen
@@ -488,7 +639,12 @@ public final class RemoteControl {
             refreshDisplayed()
         case .ack(let ack):
             guard !controllable else { return }
-            unacked.removeValue(forKey: ack.commandID)?.retry.cancel()
+            if let pending = unacked.removeValue(forKey: ack.commandID) {
+                pending.retry.cancel()
+                if pending.sent.duration(to: .now) >= .milliseconds(300) {
+                    DiagnosticTrail.shared.record(.remote, .acknowledge, .ok, since: pending.sent, count: unacked.count)
+                }
+            }
             macNotAnswering = false
             macLagging = false
             reconciler.acknowledged(ack, at: now())
@@ -535,6 +691,9 @@ public final class RemoteControl {
             publishScreen(force: true)
         case .command(let command):
             guard command.target == deviceID, controllable || player != nil else { return }
+            if case .playerTool = command.action {
+                guard let sender = command.from, acceptsPlayerTools(from: sender) else { return }
+            }
             heardRemote()
             // A scroll or pointer move is never retried, so it needs no ack.
             if !command.action.isContinuous { enqueue(.ack(RemoteAck(commandID: command.id, deviceID: deviceID, seq: seq))) }
@@ -542,9 +701,19 @@ public final class RemoteControl {
             applied.append(command.id)
             if applied.count > 64 { applied.removeFirst(applied.count - 64) }
             let driver = command.from.flatMap { heard[$0]?.device.name } ?? String(localized: "Remote")
+            let generation = channelGeneration
+            let session = player.map(ObjectIdentifier.init)
             let run = { [weak self] in
-                guard let self else { return }
-                await self.apply(command.action, driver: driver)
+                guard let self, !Task.isCancelled, self.channelGeneration == generation, self.channel != nil,
+                      self.controllable || self.player != nil, self.player.map(ObjectIdentifier.init) == session else { return }
+                if case .playerTool(let tool) = command.action {
+                    guard let sender = command.from, self.acceptsPlayerTools(from: sender),
+                          let app = self.handler as? AppModel, let player = self.player else { return }
+                    self.playerBridge.apply(tool, from: sender, app: app, player: player)
+                } else {
+                    await self.apply(command.action, driver: driver)
+                }
+                guard self.channelGeneration == generation else { return }
                 self.lastApplied = command.id
                 self.answer(command.action)
             }
@@ -569,12 +738,14 @@ public final class RemoteControl {
     private func answer(_ action: RemoteCommand.Action) {
         if action.isContinuous { return }
         let settle = timing.settle
+        let generation = channelGeneration
         switch action {
         case .move, .jump, .focus, .setPointer, .repeatMove, .text:
             // Under the player a move seeks: that still goes out (no walk of the window under it).
             guard player != nil else { return }
             Task { [weak self] in
                 try? await Task.sleep(for: settle)
+                guard self?.channelGeneration == generation else { return }
                 self?.publish(force: true)
                 self?.publishScreen(force: false)
             }
@@ -585,13 +756,14 @@ public final class RemoteControl {
             if !action.isAppCommand {
                 let deadline = ContinuousClock.now + settle
                 while ContinuousClock.now < deadline {
-                    guard let self else { return }
+                    guard let self, self.channelGeneration == generation else { return }
                     if let player = self.player, let state = self.makeState(player), RemoteReconciler.confirms(state, action) { break }
                     try? await Task.sleep(for: .milliseconds(15))
                 }
             } else {
                 try? await Task.sleep(for: settle)
             }
+            guard self?.channelGeneration == generation else { return }
             self?.publish(force: true)
             self?.publishScreen(force: false)
         }
@@ -599,21 +771,76 @@ public final class RemoteControl {
 
     // MARK: Devices
 
+    // The account still decides which phone may control this TV. Merely
+    // seeing the Bonjour service doesn't create a pairing or keep one alive.
+    private func updateLocalRoute() {
+        guard supportsLocal, channelState == .joined else { return }
+        #if os(tvOS)
+        guard controllable, heard.keys.contains(where: { acceptsPlayerTools(from: $0) }) else {
+            local.stop()
+            return
+        }
+        local.receive = { [weak self] command in
+            guard let self, let sender = command.from, self.acceptsPlayerTools(from: sender) else { return }
+            self.receive(.command(command))
+        }
+        local.changed = { [weak self] in self?.announce() }
+        local.listen()
+        #elseif os(iOS)
+        guard screenOpen, !controllable, let device = controlled, device.kind == .appleTV,
+              let offer = device.localOffer else { local.stop(); return }
+        local.connect(to: device.id, offer: offer)
+        #endif
+    }
+
     private func announce() {
         guard channel != nil, channelState == .joined else { return }
+        updateLocalRoute()
         lastAnnounced = now()
-        enqueue(.device(RemoteDevice(id: deviceID, name: Self.deviceName, kind: Self.deviceKind, controllable: controllable,
-                                     playing: player?.item?.title)))
+        var device = RemoteDevice(id: deviceID, name: Self.deviceName, kind: Self.deviceKind, controllable: controllable,
+                                  playing: player?.item?.title)
+        if acceptsRequests, screenOpen, controlled?.kind == .appleTV { device.requestTarget = controlled?.id }
+        if !controllable, screenOpen { device.playerTarget = controlled?.id }
+        if controllable { device.localOffer = local.offer }
+        enqueue(.device(device))
     }
+
+    func acceptsPlayerTools(from sender: String) -> Bool {
+        guard controllable, channelState == .joined, let source = heard[sender],
+              now().timeIntervalSince(source.at) < RemoteDevice.goneAfter else { return false }
+        return source.device.version >= 6 && !source.device.controllable && source.device.playerTarget == deviceID
+            && (source.device.kind == .iPhone || source.device.kind == .iPad)
+    }
+
+    func playerToolsChanged() { publish(force: true) }
 
     private func pruneDevices(at date: Date) {
         heard = heard.filter { date.timeIntervalSince($0.value.at) < RemoteDevice.goneAfter }
+        let phones = heard.values.map(\.device).filter { $0.kind == .iPhone && $0.requestTarget == deviceID }
+            .sorted { ($0.name, $0.id) < ($1.name, $1.id) }
+        if requestPhones != phones { requestPhones = phones }
         let online = heard.values.map(\.device).filter(\.controllable)
             .sorted { ($0.playing == nil ? 1 : 0, $0.name) < ($1.playing == nil ? 1 : 0, $1.name) }
-        if online != devices { devices = online }
+        if online != devices {
+            let previous = controlled?.id
+            devices = online
+            if !controllable, screenOpen, previous != controlled?.id {
+                requestedTitle = nil
+                announce()
+            }
+        }
+        updateLocalRoute()
     }
 
     private func targetChanged() {
+        // Don't replay an unanswered tap on the previous screen after switching devices.
+        for (_, pending) in unacked { pending.retry.cancel() }
+        unacked.removeAll()
+        lastScrubSent = nil
+        macLagging = false
+        macNotAnswering = false
+        requestedTitle = nil
+        if screenOpen, !controllable { announce() }
         // The remote follows the chosen device: forget what another one published.
         if let target, let shown = reconciler.published, shown.deviceID != target { reconciler.clear() }
         screen = nil
@@ -645,10 +872,29 @@ public final class RemoteControl {
         enqueue(.hello(from: deviceID))
     }
 
+    /// A lost search must not reopen the page after Back or replace newer
+    /// typing. The last complete value already includes all earlier edits.
+    private func cancelKeyboardRetries() {
+        for (id, pending) in unacked {
+            switch pending.action {
+            case .text, .go(.search):
+                pending.retry.cancel()
+                unacked[id] = nil
+            default: break
+            }
+        }
+    }
+
     /// Sends a command to the controlled device. Player commands draw at once,
     /// and so do the moves the strip can show (`predict`).
     public func send(_ action: RemoteCommand.Action) {
         guard channel != nil, let device = controlled else { return }
+        if case .playerTool(let tool) = action {
+            guard device.version >= 6, screenOpen, nowPlaying?.deviceID == device.id,
+                  nowPlaying?.tools?.session == tool.session else { return }
+            // The remote can switch between two hosts without closing.
+            announce()
+        }
         if action.isAppCommand, device.version < 3 { return }  // a build without app commands
         if action.needsVersion4, device.version < 4 {
             // A Mac from before the better remote: a jump becomes single steps; the rest it can't do.
@@ -656,7 +902,20 @@ public final class RemoteControl {
             return
         }
         if action.needsVersion5, device.version < 5 { return }  // the views send what such a Mac knows instead
+        switch action {
+        case .go, .focus, .move, .jump, .select, .play, .text: cancelKeyboardRetries()
+        default: break
+        }
         let command = RemoteCommand(target: device.id, action: action, from: deviceID)
+        // A lost start retried after the finger lifted would restart a hold.
+        // Only the newest hold or release still needs an answer.
+        if case .repeatMove = action {
+            for (id, pending) in unacked {
+                guard case .repeatMove = pending.action else { continue }
+                pending.retry.cancel()
+                unacked[id] = nil
+            }
+        }
         if action.isAppCommand {
             // On the strip at once; the Mac's screen answering this command settles it.
             // Anything else the strip can't foresee lets the Mac's next screen through.
@@ -687,14 +946,15 @@ public final class RemoteControl {
                 try? await Task.sleep(for: wait)
                 guard let self, !Task.isCancelled, self.unacked[command.id] != nil else { return }
                 // Sent and resent with no answer: amber now, rather than only once every retry has gone.
+                if i == 0 { DiagnosticTrail.shared.record(.remote, .retry, .started, count: self.unacked.count) }
                 if i >= 1 { self.macLagging = true }
-                self.enqueue(.command(command))
+                self.enqueue(.command(command), retry: true)
             }
             try? await Task.sleep(for: waits.last ?? .seconds(1))
             guard let self, !Task.isCancelled, self.unacked[command.id] != nil else { return }
             self.gaveUp(on: command.id)
         }
-        unacked[command.id] = (action, retry)
+        unacked[command.id] = (action, retry, .now)
     }
 
     /// No ack after every retry: show the Mac's word again and say so. The
@@ -702,6 +962,7 @@ public final class RemoteControl {
     /// Mac means the channel works, and otherwise a heartbeat finds out
     /// (`RemoteTransport.checkAlive`), rather than dropping a good socket.
     private func gaveUp(on id: UUID) {
+        DiagnosticTrail.shared.record(.remote, .acknowledge, .timeout, since: unacked[id]?.sent, count: unacked.count)
         unacked[id] = nil
         reconciler.abandon(id)
         refreshDisplayed()
@@ -813,6 +1074,13 @@ public final class RemoteControl {
         case .select: handler?.remoteSelect(driver: driver)
         case .play(let p): await handler?.remotePlay(p)
         case .closePlayer: await handler?.remoteClosePlayer()
+        case .audio(let id):
+            guard let player, let actual = trackAliases.original(id),
+                  player.snapshot.audioTracks.contains(where: { $0.id == actual }) else { return }
+            player.selectAudio(actual)
+        case .subtitle(.some(let id)):
+            guard let player, let actual = trackAliases.original(id) else { return }
+            await Self.apply(.subtitle(actual), to: player)
         case .jump, .scroll, .setPointer, .pointer, .click, .menu, .menuPick, .acceptSkip, .text, .repeatMove:
             handler?.remote4(action, driver: driver)
         default:
@@ -838,8 +1106,8 @@ public final class RemoteControl {
     public func screenChanged() {
         guard screenPending == nil else { return }
         screenPending = Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(30))
-            guard let self else { return }
+            try? await Task.sleep(for: .milliseconds(16))
+            guard let self, !Task.isCancelled else { return }
             self.screenPending = nil
             self.publishScreen(force: false)
         }
@@ -913,16 +1181,25 @@ public final class RemoteControl {
         let validChapters = s.snapshot.chapters.filter { $0.start.isFinite }
         let chapters = validChapters.map(\.start)
         let chapterTitles = validChapters.map(\.title)
-        return RemoteNowPlaying(deviceID: deviceID, deviceName: Self.deviceName, title: item.title, subtitle: item.subtitle,
+        let tracks = s.allSubtitleTracks
+        trackAliases.retain(Set(tracks.map(\.id) + s.snapshot.audioTracks.map(\.id)))
+        let audioTracks = s.snapshot.audioTracks.map { trackAliases.track($0.id, label: $0.label) }
+        let subtitleTracks = tracks.map { trackAliases.track($0.id, label: $0.label) }
+        let selectedAudio = s.snapshot.selectedAudioID.map { trackAliases.alias($0) }
+        let selectedSubtitle = subtitleID.map { trackAliases.alias($0) }
+        var state = RemoteNowPlaying(deviceID: deviceID, deviceName: Self.deviceName, title: item.title, subtitle: item.subtitle,
                                 position: s.displayPosition.isFinite ? max(s.displayPosition, 0) : 0, duration: duration,
                                 paused: !s.appearsPlaying,
-                                audioTracks: s.snapshot.audioTracks.map { RemoteTrack(id: $0.id, label: $0.label) },
-                                subtitleTracks: s.allSubtitleTracks.map { RemoteTrack(id: $0.id, label: $0.label) },
-                                audioID: s.snapshot.selectedAudioID, subtitleID: subtitleID,
+                                audioTracks: audioTracks, subtitleTracks: subtitleTracks,
+                                audioID: selectedAudio, subtitleID: selectedSubtitle,
                                 volume: s.isMuted || !s.volume.isFinite ? 0 : s.volume, hasNext: item.key.episodeNumbers != nil,
                                 skipOffer: handler?.remoteSkipOffer(),
                                 chapters: chapters.isEmpty ? nil : chapters,
                                 chapterTitles: chapterTitles.isEmpty ? nil : chapterTitles)
+        if controllable, let app = handler as? AppModel {
+            state.tools = playerBridge.state(app: app, player: s)
+        }
+        return state
     }
 
     /// The bridge to the player: only `PlayerSession`'s public controls.
@@ -946,7 +1223,7 @@ public final class RemoteControl {
             if s.isMuted, v > 0 { s.setMuted(false) }
             s.setVolume(v)
         case .closePlayer, .go, .focus, .move, .select, .play, .jump, .scroll, .setPointer, .pointer, .click, .menu,
-             .menuPick, .acceptSkip, .text, .repeatMove:
+             .menuPick, .acceptSkip, .text, .repeatMove, .playerTool:
             break  // the app's, not the player's
         }
     }
@@ -959,12 +1236,14 @@ public final class RemoteControl {
         // `-showcase` (README graphics): Blender Studio's open films instead of the usual titles.
         let showcase = SampleMetadataProvider.showcase
         let playing = showcase ? "Cosmos Laundromat" : "Severance"
-        let mac = RemoteDevice(id: "review-mac", name: "Studio", kind: .mac, controllable: true, playing: playing)
+        let television = ProcessInfo.processInfo.arguments.contains("-remote-tv")
+        let mac = RemoteDevice(id: "review-mac", name: television ? "Living Room" : "Studio",
+                               kind: television ? .appleTV : .mac, controllable: true, playing: playing)
         let other = RemoteDevice(id: "review-other", name: "Living Room Mac", kind: .mac, controllable: true)
         heard = [mac.id: (mac, .distantFuture), other.id: (other, .distantFuture)]
         devices = [mac, other]
         target = mac.id
-        screen = RemoteScreen(deviceID: mac.id, title: "Home", focusedID: "title:severance", focusedLabel: playing,
+        screen = RemoteScreen(deviceID: mac.id, title: "Home", focusedID: television ? "resume:tmdb:movie:358332" : "title:severance", focusedLabel: playing,
                               focused: RemoteScreenItem(label: playing, kind: .poster),
                               before: RemoteScreenItem(label: showcase ? "Sintel" : "Under Blue Ice", kind: .poster),
                               after: RemoteScreenItem(label: showcase ? "Tears of Steel" : "Harbor Lights", kind: .poster),
@@ -974,14 +1253,23 @@ public final class RemoteControl {
             refreshDisplayed()
             return
         }
-        reconciler.receive(RemoteNowPlaying(
-            deviceID: mac.id, deviceName: "Studio", title: playing, subtitle: showcase ? nil : "S1·E2 · Half Loop",
+        var state = RemoteNowPlaying(
+            deviceID: mac.id, deviceName: mac.name, title: playing, subtitle: showcase ? nil : "S1·E2 · Half Loop",
             position: showcase ? 41 : 1_312, duration: showcase ? 730 : 3_240, paused: false,
             audioTracks: [RemoteTrack(id: "a1", label: "English · 5.1"), RemoteTrack(id: "a2", label: "Español · Stereo")],
             subtitleTracks: [RemoteTrack(id: "s1", label: "English"), RemoteTrack(id: "s2", label: "English (SDH)"),
                              RemoteTrack(id: "s3", label: "Français")],
             audioID: "a1", subtitleID: "s1", volume: 0.7, hasNext: true, skipOffer: "Skip Intro",
-            chapters: showcase ? [0, 160, 410, 600] : [0, 95, 1_260, 2_410], seq: 1), at: now())
+            chapters: showcase ? [0, 160, 410, 600] : [0, 95, 1_260, 2_410], seq: 1)
+        if television {
+            var tools = RemotePlayerTools()
+            tools.canCompare = true
+            tools.canSearch = true
+            tools.canShowPanels = true
+            tools.offset = 0.25
+            state.tools = tools
+        }
+        reconciler.receive(state, at: now())
         // Never stale while the screenshot is taken.
         reconciler.staleAfter = .infinity
         refreshDisplayed()
@@ -1024,6 +1312,7 @@ private extension RemoteMessage {
         case .ack(let a): a.deviceID
         case .device(let d): d.id
         case .screen(let s): s.deviceID
+        case .requestTitle(let from, _, _): from
         }
     }
 }

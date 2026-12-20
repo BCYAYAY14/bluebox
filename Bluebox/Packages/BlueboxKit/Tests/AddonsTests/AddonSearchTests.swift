@@ -354,7 +354,7 @@ actor Gate {
         #expect(manifest.name == "Torrentio")
         #expect(transport.requests.last?.url?.absoluteString == "https://addon.example/cfg/manifest.json")
         #expect(try await s.inspectAddon(link: "https://lists.example/manifest.json").manifest.homeCatalogs.map(\.catalogID) == ["top"])
-        await #expect(throws: AddonError.noStreams("Just Channels")) { try await s.inspectAddon(link: "https://channels.example/manifest.json") }
+        #expect(try await s.inspectAddon(link: "https://channels.example/manifest.json").manifest.liveCatalogs.map(\.catalogID) == ["live"])
         await #expect(throws: AddonError.invalidManifest) { try await s.inspectAddon(link: "https://broken.example") }
         await #expect(throws: AddonError.invalidAddonURL) { try await s.inspectAddon(link: "hello there") }
     }

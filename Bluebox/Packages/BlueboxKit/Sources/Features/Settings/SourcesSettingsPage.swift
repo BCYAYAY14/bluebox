@@ -19,6 +19,10 @@ struct SourcesSettingsPage: View {
     #if os(tvOS)
     /// The row whose actions are open (Apple TV, where a row is pressed for them).
     @State private var actionsFor: String?
+    @FocusState private var focusedSource: SourceID?
+    @State private var selectedSource: SourceID?
+    @State private var testing = Set<SourceID>()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     #endif
     @State private var confirmRemoveServer: SourceRow?
 
@@ -29,23 +33,65 @@ struct SourcesSettingsPage: View {
         let capabilities: SourceCapabilities
         var enabled: Bool
         var health: SourceHealth?
+        var checkedAt: Date?
         /// Sources this row also switches: your own torrents and add-on releases share one "Torrents" row.
         var merged: [SourceID] = []
+
+        /// Connection errors can include addresses, account names and URLs.
+        /// Keep those out of the living room, including VoiceOver.
+        var tvStatus: String {
+            guard let health else { return "Not tested" }
+            return health.ok ? "Test passed" : "Test failed"
+        }
+
+        /// Servers without a friendly name fall back to their hostname.
+        var tvName: String {
+            guard name.contains(":") || (name.contains(".") && !name.contains(" ")) else { return name }
+            switch kind {
+            case .webdav: return "WebDAV"
+            case .plex: return "Plex"
+            case .jellyfin: return "Jellyfin"
+            case .emby: return "Emby"
+            default: return name
+            }
+        }
     }
 
     var body: some View {
+        #if os(tvOS)
+        HStack(alignment: .top, spacing: Spacing.xxxl) {
+            form.focusSection()
+            if let row = sources.first(where: { $0.id == selectedSource }) ?? sources.first {
+                healthCard(row)
+                    .padding(.top, Spacing.xxxl)
+                    .frame(width: 610)
+                    .focusSection()
+            }
+        }
+        .onChange(of: focusedSource) { _, id in
+            // Don't change the card as the remote moves right to Test Again.
+            if let id { selectedSource = id }
+        }
+        #else
+        form
+        #endif
+    }
+
+    private var form: some View {
         SettingsForm(.sources) {
             Section {
                 ForEach($sources) { $row in
                     VStack(alignment: .leading, spacing: 4) {
                         #if os(tvOS)
                         // One thing to aim at: the row says On or Off and opens its actions.
-                        tvRow(row.name, detail: capabilitySummary(row), value: row.enabled ? "On" : "Off", id: "source.\(row.id.rawValue)") {
+                        tvRow(row.tvName, detail: capabilitySummary(row), value: row.enabled ? "On" : "Off",
+                              id: "source.\(row.id.rawValue)", health: row.health, checking: testing.contains(row.id)) {
                             BlueboxMenuButton(row.enabled ? "Turn Off" : "Turn On", systemImage: row.enabled ? "pause.circle" : "play.circle") {
                                 setEnabled(!row.enabled, row: $row)
                             }
                             sourceActions(row)
                         }
+                        .focused($focusedSource, equals: row.id)
                         #else
                         HStack(spacing: Spacing.s) {
                             Toggle(isOn: Binding(get: { row.enabled }, set: { on in
@@ -60,14 +106,15 @@ struct SourcesSettingsPage: View {
                             // After the switch, outside the row's toggle.
                             rowMenu(row.name) { sourceActions(row) }
                         }
-                        #endif
                         if let h = row.health {
                             Label(h.message, systemImage: h.ok ? "checkmark.circle" : "exclamationmark.triangle")
                                 .font(.caption).foregroundStyle(h.ok ? Palette.brand : Palette.warning)
                         }
+                        #endif
                     }
                     .settingsRow(row.name)  // "Open Movies" and other sources by name
                     // A folder comes back with Undo; a server needs signing in again, so it asks first.
+                    #if !os(tvOS)
                     .contextMenu {
                         Button("Test Connection") { Task { await test(row.id) } }
                         if row.kind == .localFolder {
@@ -76,6 +123,7 @@ struct SourcesSettingsPage: View {
                             Button("Remove…", role: .destructive) { confirmRemoveServer = row }
                         }
                     }
+                    #endif
                 }
                 #if os(tvOS)
                 // Apple TV: no folders to pick; servers and add-ons come from the iPhone.
@@ -130,7 +178,7 @@ struct SourcesSettingsPage: View {
             Section {
                 ForEach(links, id: \.url) { item in
                     #if os(tvOS)
-                    tvRow(item.title, detail: Redactor.redact(item.url), value: nil, id: "link.\(item.url.absoluteString)") {
+                    tvRow(item.title, detail: item.url.pathExtension.uppercased(), value: nil, id: "link.\(item.url.hashValue)") {
                         BlueboxMenuButton("Remove", systemImage: "trash", role: .destructive) { removeLink(item) }
                     }
                     #else
@@ -190,6 +238,9 @@ struct SourcesSettingsPage: View {
         #if os(tvOS)
         .sheet(isPresented: $receivingSources) {
             ScrollView { KeyHandoffReceiveCard().padding(Spacing.xxl) }
+                .onChange(of: app.pendingConnect) { _, pending in
+                    if pending != nil { receivingSources = false }
+                }
         }
         #endif
         .confirmationDialog("Remove \(confirmRemoveServer?.name ?? "this server")?",
@@ -220,17 +271,74 @@ struct SourcesSettingsPage: View {
     }
 
     #if os(tvOS)
+    private func healthCard(_ row: SourceRow) -> some View {
+        let busy = testing.contains(row.id)
+        return VStack(alignment: .leading, spacing: Spacing.xl) {
+            Text(row.tvName).font(.title2.bold()).lineLimit(2).accessibilityAddTraits(.isHeader)
+            VStack(alignment: .leading, spacing: Spacing.s) {
+                if busy {
+                    Label("Checking…", systemImage: "clock")
+                } else {
+                    Label {
+                        Text(ui: row.tvStatus)
+                    } icon: {
+                        Image(systemName: row.health.map { $0.ok ? "checkmark.circle" : "exclamationmark.triangle" } ?? "questionmark.circle")
+                            .foregroundStyle(row.health?.ok == false ? Palette.warning : Palette.brandBright)
+                    }
+                }
+                if let date = row.checkedAt {
+                    HStack {
+                        Text("Last checked")
+                        Text(date.formatted(date: .abbreviated, time: .shortened))
+                    }
+                    .font(.caption).foregroundStyle(Palette.textSecondary)
+                }
+                if [.webdav, .jellyfin, .emby, .plex, .addons].contains(row.kind), row.health?.ok == false && !busy {
+                    Text("Check the server and network, or send the source again from your iPhone.")
+                        .font(.callout).foregroundStyle(Palette.textSecondary)
+                } else if [.directURL, .torrent].contains(row.kind), row.health != nil && !busy {
+                    Text("This checks saved items. It doesn't try to play them.")
+                        .font(.callout).foregroundStyle(Palette.textSecondary)
+                }
+            }
+            .frame(maxWidth: .infinity, minHeight: 260, alignment: .topLeading)
+            .accessibilityElement(children: .combine)
+            .animation(Motion.standard(reduceMotion), value: row.health?.ok)
+            .animation(Motion.appear, value: busy)
+            Button {
+                if !busy { Task { await test(row.id) } }
+            } label: {
+                Label(row.health == nil ? "Test Connection" : "Test Again", systemImage: "arrow.clockwise")
+            }
+            .buttonStyle(TVSourceRowStyle())
+            .accessibilityIdentifier("source.testAgain")
+            Button { receivingSources = true } label: {
+                Label("Send Sources from iPhone…", systemImage: "iphone")
+            }
+            .buttonStyle(TVSourceRowStyle())
+        }
+        .padding(Spacing.xxl)
+        .background(Palette.surface, in: RoundedRectangle(cornerRadius: Radius.hero, style: .continuous))
+    }
+
     /// A source or link on the TV: the whole row is pressed for its actions,
     /// with no small switch or ⋯ to aim at (the Apple TV polish page, question 3).
     private func tvRow(_ name: String, detail: String, value: LocalizedStringKey?, id: String,
+                       health: SourceHealth? = nil, checking: Bool = false,
                        @BlueboxMenuBuilder _ entries: @escaping @MainActor () -> [BlueboxMenuEntry]) -> some View {
         Button { actionsFor = id } label: {
             HStack(spacing: Spacing.l) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(verbatim: name)
-                    Text(verbatim: detail).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    if !detail.isEmpty { Text(verbatim: detail).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
                 }
                 Spacer(minLength: Spacing.l)
+                if checking {
+                    Image(systemName: "clock").accessibilityLabel("Checking…")
+                } else if let health {
+                    Image(systemName: health.ok ? "checkmark.circle" : "exclamationmark.triangle")
+                        .accessibilityLabel(health.ok ? "Test passed" : "Test failed")
+                }
                 if let value { Text(value).foregroundStyle(.secondary) }
                 Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(.tertiary)
             }
@@ -303,7 +411,7 @@ struct SourcesSettingsPage: View {
     private func capabilitySummary(_ row: SourceRow) -> String {
         var parts: [String] = []
         if row.capabilities.contains(.play) { parts.append("Streams") }
-        if row.capabilities.contains(.download) { parts.append("Downloads") }
+        if DeviceAbilities.downloads && row.capabilities.contains(.download) { parts.append("Downloads") }
         if row.capabilities.contains(.externalSubtitles) { parts.append("Subtitles") }
         return parts.joined(separator: " · ")
     }
@@ -320,8 +428,26 @@ struct SourcesSettingsPage: View {
             rows.append(SourceRow(id: s.id, name: s.displayName, kind: s.kind, capabilities: s.capabilities,
                                   enabled: await app.registry.isEnabled(s.id)))
         }
+        guard !Task.isCancelled else { return }
+        #if os(tvOS)
+        sources = Self.tvRows(rows, retaining: sources)
+        #else
         sources = Self.mergingTorrents(rows)
+        #endif
         links = await app.directLinkItems()
+    }
+
+    /// Test each service separately. Counting saved torrents says
+    /// nothing about whether the configured add-ons can be reached.
+    static func tvRows(_ rows: [SourceRow], retaining sources: [SourceRow]) -> [SourceRow] {
+        rows.map { row in
+            var row = row
+            if let previous = sources.first(where: { $0.id == row.id && $0.name == row.name && $0.kind == row.kind && $0.enabled == row.enabled }) {
+                row.health = previous.health
+                row.checkedAt = previous.checkedAt
+            }
+            return row
+        }
     }
 
     /// Your own torrents and add-on releases ("Torrents & Debrid") are both
@@ -339,9 +465,17 @@ struct SourcesSettingsPage: View {
     }
 
     private func test(_ id: SourceID) async {
+        #if os(tvOS)
+        guard testing.insert(id).inserted else { return }
+        defer { testing.remove(id) }
+        #endif
+        let revision = app.sourcesRevision
         guard let source = await app.registry.source(id) else { return }
         let health = await source.testConnection()
-        if let i = sources.firstIndex(where: { $0.id == id }) { sources[i].health = health }
+        guard !Task.isCancelled, revision == app.sourcesRevision,
+              let i = sources.firstIndex(where: { $0.id == id }) else { return }
+        sources[i].health = health
+        sources[i].checkedAt = Date()
     }
 }
 

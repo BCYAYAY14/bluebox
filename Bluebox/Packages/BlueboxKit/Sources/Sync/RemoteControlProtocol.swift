@@ -31,6 +31,8 @@ public struct RemoteNowPlaying: Codable, Hashable, Sendable {
     public var audioID: String?
     /// nil: subtitles off.
     public var subtitleID: String?
+    /// Absent on older players and when remote tools are unavailable.
+    public var tools: RemotePlayerTools?
     /// 0…1
     public var volume: Float
     /// An episode with a next one: the remote shows Next Episode.
@@ -186,6 +188,7 @@ public struct RemoteCommand: Codable, Hashable, Sendable {
         case text(String)
         /// Held at the pad's edge: keep stepping that way on the Mac until nil (the finger lifted or moved off).
         case repeatMove(RemoteDirection?)
+        case playerTool(RemotePlayerCommand)
     }
 
     public var id: UUID
@@ -229,6 +232,7 @@ extension RemoteCommand.Action: Codable {
         case "acceptSkip": self = .acceptSkip
         case "text": self = .text(try c.decode(String.self, forKey: .value))
         case "repeatMove": self = .repeatMove(try c.decodeIfPresent(RemoteDirection.self, forKey: .value))
+        case "playerTool": self = .playerTool(try c.decode(RemotePlayerCommand.self, forKey: .value))
         case let other:
             throw DecodingError.dataCorruptedError(forKey: .kind, in: c, debugDescription: "unknown remote action \(other)")
         }
@@ -260,6 +264,7 @@ extension RemoteCommand.Action: Codable {
         case .acceptSkip: try c.encode("acceptSkip", forKey: .kind)
         case .text(let t): try c.encode("text", forKey: .kind); try c.encode(t, forKey: .value)
         case .repeatMove(let d): try c.encode("repeatMove", forKey: .kind); try c.encodeIfPresent(d, forKey: .value)
+        case .playerTool(let command): try c.encode("playerTool", forKey: .kind); try c.encode(command, forKey: .value)
         }
     }
 
@@ -267,6 +272,7 @@ extension RemoteCommand.Action: Codable {
     /// only sent to a device that takes app commands (`RemoteDevice.version` 3).
     public var isAppCommand: Bool {
         switch self {
+        case .playerTool: true
         case .go, .focus, .move, .select, .play: true
         case .jump, .scroll, .setPointer, .pointer, .click, .menu, .menuPick, .acceptSkip: true
         case .text, .repeatMove: true
@@ -341,16 +347,32 @@ public struct RemoteDevice: Codable, Hashable, Sendable, Identifiable {
     public var controllable: Bool
     /// What it's playing, if anything.
     public var playing: String?
+    /// The TV a phone with a request site is controlling. Its URL stays on the phone.
+    public var requestTarget: String?
+    /// The open phone remote`s chosen host, independent of request-site setup.
+    public var playerTarget: String?
+    /// Ephemeral, sent only on the account's private remote channel.
+    public struct LocalOffer: Codable, Hashable, Sendable {
+        public let service: UUID
+        public let secret: Data
+
+        public init(service: UUID, secret: Data) {
+            self.service = service
+            self.secret = secret
+        }
+    }
+    public var localOffer: LocalOffer?
     /// 3: takes app commands (go, focus, move, select, play) as well as the player's.
     /// 4: also jumps, scrolls, the pointer, menus and the skip button.
     /// 5: also typing into a field (`text`) and holding at the edge (`repeatMove`).
+    /// 6: also per-stream subtitle, panel and release actions.
     public var version: Int
 
     public static let announceInterval: TimeInterval = 20
     /// Not heard from for this long: off the list.
     public static let goneAfter: TimeInterval = 50
 
-    public static let currentVersion = 5
+    public static let currentVersion = 6
 
     public init(id: String, name: String, kind: Kind, controllable: Bool, playing: String? = nil, version: Int = RemoteDevice.currentVersion) {
         self.id = id; self.name = name; self.kind = kind; self.controllable = controllable; self.playing = playing; self.version = version
@@ -450,6 +472,7 @@ public struct RemoteScreen: Codable, Hashable, Sendable {
 
 /// Everything sent on the remote channel.
 public enum RemoteMessage: Hashable, Sendable {
+    case requestTitle(from: String, to: String, title: String)
     /// The Mac's player, published every couple of seconds while a remote is listening.
     case state(RemoteNowPlaying)
     case command(RemoteCommand)
@@ -466,7 +489,7 @@ public enum RemoteMessage: Hashable, Sendable {
 }
 
 extension RemoteMessage: Codable {
-    private enum CodingKeys: String, CodingKey { case type, state, command, device, ack, info, screen }
+    private enum CodingKeys: String, CodingKey { case type, state, command, device, ack, info, screen, to, title }
 
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -474,6 +497,9 @@ extension RemoteMessage: Codable {
         case "state": self = .state(try c.decode(RemoteNowPlaying.self, forKey: .state))
         case "command": self = .command(try c.decode(RemoteCommand.self, forKey: .command))
         case "hello": self = .hello(from: try c.decode(String.self, forKey: .device))
+        case "requestTitle":
+            self = .requestTitle(from: try c.decode(String.self, forKey: .device),
+                                 to: try c.decode(String.self, forKey: .to), title: try c.decode(String.self, forKey: .title))
         case "stopped": self = .stopped(deviceID: try c.decode(String.self, forKey: .device))
         case "ack": self = .ack(try c.decode(RemoteAck.self, forKey: .ack))
         case "device": self = .device(try c.decode(RemoteDevice.self, forKey: .info))
@@ -489,6 +515,11 @@ extension RemoteMessage: Codable {
         case .state(let s): try c.encode("state", forKey: .type); try c.encode(s, forKey: .state)
         case .command(let cmd): try c.encode("command", forKey: .type); try c.encode(cmd, forKey: .command)
         case .hello(let device): try c.encode("hello", forKey: .type); try c.encode(device, forKey: .device)
+        case .requestTitle(let from, let to, let title):
+            try c.encode("requestTitle", forKey: .type)
+            try c.encode(from, forKey: .device)
+            try c.encode(to, forKey: .to)
+            try c.encode(title, forKey: .title)
         case .stopped(let device): try c.encode("stopped", forKey: .type); try c.encode(device, forKey: .device)
         case .ack(let ack): try c.encode("ack", forKey: .type); try c.encode(ack, forKey: .ack)
         case .device(let d): try c.encode("device", forKey: .type); try c.encode(d, forKey: .info)
@@ -561,7 +592,7 @@ public struct RemoteReconciler: Sendable {
         pending.removeAll { Self.kind($0.action) == Self.kind(action) }
         switch action {
         case .nextEpisode, .closePlayer, .go, .focus, .move, .select, .play, .jump, .scroll, .setPointer, .pointer,
-             .click, .menu, .menuPick, .acceptSkip, .text, .repeatMove: return  // nothing to draw on the player
+             .click, .menu, .menuPick, .acceptSkip, .text, .repeatMove, .playerTool: return  // nothing to draw on the player
         default: break
         }
         pending.append(Pending(id: id, action: action, at: now, deadline: now.addingTimeInterval(timeout)))
@@ -618,7 +649,7 @@ public struct RemoteReconciler: Sendable {
             case .subtitle(let id): s.subtitleID = id
             case .volume(let v): s.volume = v
             case .nextEpisode, .closePlayer, .go, .focus, .move, .select, .play, .jump, .scroll, .setPointer, .pointer,
-                 .click, .menu, .menuPick, .acceptSkip, .text, .repeatMove: break
+                 .click, .menu, .menuPick, .acceptSkip, .text, .repeatMove, .playerTool: break
             }
         }
         var position = fix.position + (playing ? max(now.timeIntervalSince(fix.at), 0) : 0)
@@ -638,7 +669,7 @@ public struct RemoteReconciler: Sendable {
         case .closePlayer: 6
         // Each press counts: never replaced by the next one.
         case .go, .focus, .move, .select, .play, .jump, .scroll, .setPointer, .pointer, .click, .menu, .menuPick, .acceptSkip,
-             .text, .repeatMove: 100
+             .text, .repeatMove, .playerTool: 100
         }
     }
 
@@ -649,7 +680,7 @@ public struct RemoteReconciler: Sendable {
         case .setPaused(let p): s.paused == p
         case .seek(let t), .scrub(let t): abs(s.position - t) < 3
         case .nextEpisode, .closePlayer, .go, .focus, .move, .select, .play, .jump, .scroll, .setPointer, .pointer,
-             .click, .menu, .menuPick, .acceptSkip, .text, .repeatMove: true
+             .click, .menu, .menuPick, .acceptSkip, .text, .repeatMove, .playerTool: true
         case .audio(let id): s.audioID == id
         case .subtitle(let id): s.subtitleID == id
         case .volume(let v): abs(s.volume - v) < 0.02

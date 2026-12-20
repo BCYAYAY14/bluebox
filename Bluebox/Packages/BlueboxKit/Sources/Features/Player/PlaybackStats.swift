@@ -175,6 +175,13 @@ enum PlaybackStats {
         }
         let errors = i.events.filter { $0.kind == .error }
         lines.append("")
+        let recent = DiagnosticTrail.shared.snapshot().filter { [.playback, .sources, .subtitles, .network].contains($0.area) }
+        if !recent.isEmpty {
+            lines.append("\nRecent diagnostics (UTC)")
+            for e in recent.suffix(30) {
+                lines.append("\(e.date.formatted(.iso8601)) [\(e.area.rawValue)] \(e.message)")
+            }
+        }
         lines.append(errors.isEmpty ? "Errors: none" : "Errors: \(errors.count)")
         return redact(lines.joined(separator: "\n"))
     }

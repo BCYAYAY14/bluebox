@@ -90,12 +90,18 @@ public actor SupabaseAuth {
     }
 
     /// Refresh this long before the access token expires.
-    static let refreshMargin: TimeInterval = 60
+    public static let refreshMargin: TimeInterval = 60
 
     public init(config: SupabaseConfig, http: any HTTPClient, secrets: any SecretStore,
                 now: @escaping @Sendable () -> Date = { Date() }) {
         self.config = config; self.http = http; self.secrets = secrets; self.now = now
-        session = (try? secrets.read(SecretAccount.supabaseSession))
+        session = Self.savedSession(in: secrets)
+    }
+
+    /// Reads the saved session from Keychain synchronously so callers can
+    /// reflect signed-in state before any async actor hop completes.
+    public nonisolated static func savedSession(in secrets: any SecretStore) -> AuthSession? {
+        (try? secrets.read(SecretAccount.supabaseSession))
             .flatMap { $0 }
             .flatMap { try? JSONDecoder().decode(AuthSession.self, from: Data($0.utf8)) }
     }
@@ -175,11 +181,22 @@ public actor SupabaseAuth {
         }
     }
 
-    /// A valid access token, refreshing first if it is about to expire.
-    public func accessToken() async throws -> String {
+    /// A valid access token, refreshing first if it has less than `minValidity` remaining.
+    public func accessToken(minValidity: TimeInterval = SupabaseAuth.refreshMargin) async throws -> String {
         guard let s = session else { throw SyncError.signedOut }
-        if s.expiresAt.timeIntervalSince(now()) > Self.refreshMargin { return s.accessToken }
+        if s.expiresAt.timeIntervalSince(now()) > minValidity { return s.accessToken }
         return try await refresh().accessToken
+    }
+
+    /// Refreshes the session, skipping a second rotation if another caller
+    /// already replaced `rejectedToken`.
+    @discardableResult
+    public func refresh(ifMatching rejectedToken: String) async throws -> AuthSession {
+        if let current = session, current.accessToken != rejectedToken,
+           current.expiresAt.timeIntervalSince(now()) > Self.refreshMargin {
+            return current
+        }
+        return try await refresh()
     }
 
     /// Refreshes the session. Concurrent callers share one request, because
@@ -215,16 +232,25 @@ public actor SupabaseAuth {
 
     /// Signs out locally, and on the server when reachable.
     public func signOut() async {
-        if let token = session?.accessToken {
+        let token = session?.accessToken
+        // Clear locally first so concurrent tasks stop using the old session
+        // immediately and a new sign-in during logout can't be wiped afterward.
+        try? setSession(nil)
+        if let token {
             var req = request("auth/v1/logout", query: [URLQueryItem(name: "scope", value: "local")])
             req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
             _ = try? await send(req)
         }
-        try? setSession(nil)
     }
 
     /// Drops the session after the server rejected it outright.
     func invalidate() {
+        try? setSession(nil)
+    }
+
+    /// Drops the session only if it still holds `rejectedToken`.
+    func invalidate(ifMatching rejectedToken: String) {
+        guard session?.accessToken == rejectedToken else { return }
         try? setSession(nil)
     }
 

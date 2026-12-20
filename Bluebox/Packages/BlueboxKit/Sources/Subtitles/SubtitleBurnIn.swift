@@ -147,16 +147,22 @@ public struct SubtitleBurnIn: Equatable, Sendable {
             kCTFontTraitsAttribute: [kCTFontSymbolicTrait: traits.rawValue],
         ] as CFDictionary)
         let font = CTFontCreateWithFontDescriptor(descriptor, size, nil)
-        var alignment: CTTextAlignment = switch style.alignment { case .leading: .left; case .center: .center; case .trailing: .right }
-        var spacing = CGFloat(size * style.lineSpacing)
-        let settings = [
-            CTParagraphStyleSetting(spec: .alignment, valueSize: MemoryLayout<CTTextAlignment>.size, value: &alignment),
-            CTParagraphStyleSetting(spec: .lineSpacingAdjustment, valueSize: MemoryLayout<CGFloat>.size, value: &spacing),
-        ]
+        let alignment: CTTextAlignment = switch style.alignment { case .leading: .left; case .center: .center; case .trailing: .right }
+        let spacing = CGFloat(size * style.lineSpacing)
+        // The settings borrow their values until Core Text creates the paragraph.
+        let paragraph = withUnsafePointer(to: alignment) { align in
+            withUnsafePointer(to: spacing) { gap in
+                let settings = [
+                    CTParagraphStyleSetting(spec: .alignment, valueSize: MemoryLayout<CTTextAlignment>.size, value: align),
+                    CTParagraphStyleSetting(spec: .lineSpacingAdjustment, valueSize: MemoryLayout<CGFloat>.size, value: gap),
+                ]
+                return CTParagraphStyleCreate(settings, settings.count)
+            }
+        }
         var attrs: [NSAttributedString.Key: Any] = [
             NSAttributedString.Key(kCTFontAttributeName as String): font,
             NSAttributedString.Key(kCTForegroundColorAttributeName as String): fill,
-            NSAttributedString.Key(kCTParagraphStyleAttributeName as String): CTParagraphStyleCreate(settings, settings.count),
+            NSAttributedString.Key(kCTParagraphStyleAttributeName as String): paragraph,
         ]
         if let (color, width) = stroke {
             attrs[NSAttributedString.Key(kCTStrokeColorAttributeName as String)] = color

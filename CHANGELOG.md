@@ -1,6 +1,49 @@
 # Changelog
 
-What changed in each Bluebox release, newest first. Each version ships as one build for iPhone, iPad and Mac, on the [Releases](https://github.com/BCYAYAY14/bluebox/releases) page and through the AltStore source.
+Find downloads for iPhone, iPad, Mac and Apple TV on the [Releases](https://github.com/BCYAYAY14/bluebox/releases) page. The AltStore source carries the iPhone and iPad app.
+
+## 1.4.0 (20 December 2026)
+
+### Home and discovery
+- Drag rows in Edit Home to reorder them on iPhone, iPad and Mac. On Apple TV, use the row menu to move them. Each profile can hide rows and rename add-on and list rows.
+- Dismiss Finish Setup once and the reminder stays out of Home and the profile menu. Find the checklist again under Settings → Advanced.
+- Pin lists from Trakt and MDBList, tune your recommendations, pick something at random and check upcoming releases on the calendar.
+- Choose poster ratings, import a Letterboxd history and browse the add-on directory or import add-ons from Stremio.
+
+### Live TV, add-ons and watch parties
+- Browse channels and sports from compatible live add-ons, switch feeds and jump back to the live edge.
+- Add a Nuvio repository and choose which plugins to enable on this device. Repositories start disabled. Only enable repositories you trust because their JavaScript can contact websites with title identifiers.
+- Watch parties have updated invitations, reconnection and playback synchronization. The backend setup includes an update for private sync and remote access.
+
+### Backups and troubleshooting
+- Export and restore a backup or transfer it from an iPhone. You can include keys and add-on links protected by a passphrase.
+- Settings → Advanced → App Log keeps recent events across restarts and can filter errors. Export Logs on iPhone, iPad or Mac includes a timeline of playback, source, connection and subtitle issues with timings and error codes.
+
+### Apple TV (beta)
+- Continue Watching shows time left, and the picture and synopsis follow the title you settle on. Missing artwork gets a landscape of its own.
+- Browse a season with episode details alongside the list. The Resume badge stays on the episode you left, even while you browse another one.
+- The player shows the current release, subtitle language and when you'll finish. Hold left or right to seek faster.
+- Compare releases with the one playing and see why a match is recommended. If switching fails, return to the previous release at the same point.
+- Larger search results, a preview of the selected Settings section and clearer focus make it easier to navigate from the sofa. Back returns to the button that opened a menu.
+
+### Your iPhone remote
+- Jump to Library, New & Hot or Settings on Apple TV and type into supported search and name fields from the phone.
+- Preview online subtitles, adjust their timing, compare releases and open player controls on a paired device. Update both devices for the new controls.
+- A phone and Apple TV on the same account can send commands directly over the local network. The account connection stays available for retries.
+- Check a source from the TV, test it again or finish setup on your phone. Send a title to the phone to finish a request on your configured request site.
+
+### Subtitles
+- Search Online shows matches as each site answers. Preview a nearby line before changing tracks, retry one site or correct the search for this title.
+- Each profile can choose which add-ons to use for subtitles. Bluebox explains which title details go to the add-on and labels its results.
+- On Apple TV, pick the line you just heard to bring text subtitles back into sync. Check the offset and undo the adjustment if needed.
+- Save a language and a preference for hearing-impaired captions for one show. When that variant is missing, Bluebox can use the regular track in the same language.
+- Choose a softer white for HDR subtitles while keeping your usual style for SDR.
+- Check downloads for missing subtitles, retry eligible searches together and review uncertain matches before saving.
+
+### Library and Wrapped
+- Put a show On Hold to clear it from Continue Watching without losing your place. Restore it from the profile's library.
+- Wrapped adapts to shorter Mac windows and iPad rotation so the story controls and sharing options stay in reach.
+- Undo stays available for eight seconds when routine updates arrive. Urgent errors still appear immediately.
 
 ## 1.3.2 (11 December 2026)
 

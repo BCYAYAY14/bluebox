@@ -155,6 +155,20 @@ import Testing
         #expect(one.topLeft.y < 720 * 0.1)
     }
 
+    @Test func multilineCaptionsKeepTheRequestedSpacingAndAlignment() throws {
+        let frame = CGSize(width: 1280, height: 720)
+        var burn = SubtitleBurnIn(primary: "Just one minute.\nWait!", secondary: nil, style: SubtitleStyle())
+        burn.style.lineSpacing = 0
+        burn.style.alignment = .leading
+        let first = try #require(burn.render(frame: frame))
+        burn.style.lineSpacing = 0.4
+        burn.style.alignment = .trailing
+        let last = try #require(burn.render(frame: frame))
+        #expect(last.image.height > first.image.height)
+        #expect(last.origin.x > first.origin.x)
+        #expect(last.origin.x + CGFloat(last.image.width) <= frame.width)
+    }
+
     @Test func nothingToDraw() {
         #expect(SubtitleBurnIn(primary: nil, secondary: "", style: SubtitleStyle()).render(frame: CGSize(width: 100, height: 100)) == nil)
     }

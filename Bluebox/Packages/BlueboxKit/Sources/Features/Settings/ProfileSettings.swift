@@ -20,6 +20,8 @@ public enum ProfileSettingKey {
     public static func showSkipRules(_ profileID: String) -> String { "bluebox.profile.\(profileID).showSkipRules" }
     /// `ShowTrackMemory` JSON: the audio and subtitles (or Off) this profile chose for each show.
     public static func showTracks(_ profileID: String) -> String { "bluebox.profile.\(profileID).showTracks" }
+    /// `HomeLayoutConfig` JSON: ordered Home rows, visibility and custom titles for this profile.
+    public static func homeLayout(_ profileID: String) -> String { "bluebox.profile.\(profileID).homeLayout" }
     /// Bool: set once the shared values were copied into every profile.
     public static let migrated = "bluebox.profileSettings.migrated"
 }

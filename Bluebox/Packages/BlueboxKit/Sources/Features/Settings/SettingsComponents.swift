@@ -19,6 +19,13 @@ enum SettingsMetrics {
     static let pageInset: CGFloat = 40
     static let titleFont = Font.system(size: 30, weight: .heavy)
     static let rowFont = Font.system(size: 14)
+    #elseif os(tvOS)
+    static let rowHeight: CGFloat = 74
+    static let rowPadding: CGFloat = 22
+    static let sectionGap: CGFloat = 48
+    static let pageInset: CGFloat = 32
+    static let titleFont = Font.title.weight(.bold)
+    static let rowFont = Font.body
     #else
     static let rowHeight: CGFloat = 50
     static let rowPadding: CGFloat = 12
@@ -210,6 +217,10 @@ final class SettingsRowFrames {
     var minY: [String: CGFloat] = [:]
 }
 
+private extension EnvironmentValues {
+    @Entry var remoteSettingName: String? = nil
+}
+
 struct SettingsSections<Content: View>: View {
     var highlighted: String?
     var frames: SettingsRowFrames?
@@ -234,6 +245,7 @@ struct SettingsSections<Content: View>: View {
                         VStack(spacing: 0) {
                             if row.id != first { Rectangle().fill(SettingsMetrics.hairline).frame(height: 1) }
                             row
+                                .environment(\.remoteSettingName, id)
                                 .font(SettingsMetrics.rowFont)
                                 .frame(maxWidth: .infinity, minHeight: SettingsMetrics.rowHeight, alignment: .leading)
                                 .padding(.vertical, SettingsMetrics.rowPadding / 2)
@@ -306,11 +318,14 @@ struct SettingsSwitchStyle: ToggleStyle {
 
     private struct SettingsSwitch: View {
         let configuration: ToggleStyleConfiguration
+        @Environment(\.remoteSettingName) private var name
         @Environment(\.isEnabled) private var isEnabled
         @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
         #if os(macOS)
         private let size = CGSize(width: 38, height: 22)
+        #elseif os(tvOS)
+        private let size = CGSize(width: 78, height: 44)
         #else
         private let size = CGSize(width: 51, height: 31)
         #endif
@@ -337,6 +352,9 @@ struct SettingsSwitchStyle: ToggleStyle {
                 .contentShape(Rectangle())
             }
             .buttonStyle(PressableStyle(scale: 1))
+            .tvRemoteAction("setting:\(name ?? "")", label: name ?? String(localized: "Settings")) {
+                configuration.isOn.toggle()
+            }
             .accessibilityRepresentation {
                 Toggle(isOn: configuration.$isOn) { configuration.label }
             }
@@ -430,6 +448,7 @@ struct SettingsPageLink: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(SettingsRowPressStyle())
+        .tvRemoteAction("settings.link:\(page.rawValue)", label: title) { select(page) }
     }
 }
 
@@ -598,6 +617,7 @@ struct SettingsPicker<Value: Hashable>: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(SettingsRowPressStyle())
+        .tvRemoteAction("settings.picker:\(title)", label: title) { open.toggle() }
         .accessibilityLabel(title)
         .accessibilityValue(current?.title ?? "")
         .accessibilityHint("Opens a menu")
@@ -693,9 +713,14 @@ struct SettingsSearchField: View {
 
     var body: some View {
         HStack(spacing: Spacing.s) {
+            #if !os(tvOS)
             Image(systemName: "magnifyingglass").foregroundStyle(Palette.textTertiary).accessibilityHidden(true)
+            #endif
             TextField(prompt, text: $text, prompt: Text(prompt).foregroundStyle(Palette.textTertiary))
                 .textFieldStyle(.plain)
+                #if os(tvOS)
+                .foregroundStyle(focused ? Color.black : .white)
+                #endif
                 .focused($focused)
                 .autocorrectionDisabled()
                 #if os(iOS)
@@ -703,6 +728,7 @@ struct SettingsSearchField: View {
                 .submitLabel(.search)
                 #endif
                 .accessibilityIdentifier("settings.search")
+                .tvRemoteField("settings.search", label: prompt, text: $text)
             if !text.isEmpty {
                 Button { text = "" } label: {
                     Image(systemName: "xmark.circle.fill").foregroundStyle(Palette.textTertiary)
@@ -711,18 +737,23 @@ struct SettingsSearchField: View {
                 }
                 .buttonStyle(PressableStyle(scale: 1))
                 .accessibilityLabel("Clear search")
+                .tvRemoteAction("settings.clear", label: String(localized: "Clear search")) { text = "" }
             }
         }
         .font(SettingsMetrics.rowFont)
+        #if os(tvOS)
+        .frame(minHeight: 88)
+        #else
         .padding(.horizontal, 10)
         #if os(macOS)
         .frame(height: 30)
         #else
         .frame(height: 40)
         #endif
-        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Palette.surface))
-        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
+        .background(RoundedRectangle(cornerRadius: Radius.control, style: .continuous).fill(Palette.surface))
+        .overlay(RoundedRectangle(cornerRadius: Radius.control, style: .continuous)
             .strokeBorder(focused ? Color.white.opacity(0.35) : Palette.edge))
+        #endif
     }
 }
 

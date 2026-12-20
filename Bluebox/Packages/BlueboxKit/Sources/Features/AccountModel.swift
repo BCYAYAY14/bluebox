@@ -168,6 +168,10 @@ public final class AccountModel {
         setupCheck = .idle
         lastSynced = config.flatMap { prefs.value(Date.self, for: Self.lastSyncedKey($0)) }
         guard let config else { auth = nil; engine = nil; return }
+        if let saved = SupabaseAuth.savedSession(in: secrets) {
+            email = saved.email ?? "Signed in"
+            setUser(saved.userID)
+        }
         let auth = SupabaseAuth(config: config, http: http, secrets: secrets)
         self.auth = auth
         if let profileID {
@@ -213,7 +217,7 @@ public final class AccountModel {
         guard let auth else { throw SyncError.notConfigured }
         let session = try await auth.signIn(username: username, password: password)
         guard self.auth === auth else { return }
-        didSignIn(session.email ?? username)
+        didSignIn(session.email ?? username, userID: session.userID)
         await syncNow()
     }
 
@@ -224,7 +228,7 @@ public final class AccountModel {
         let session = try await auth.signUp(username: username, password: password)
         guard self.auth === auth else { return }
         onAccountCreated()  // before didSignIn, which lets automatic setup forget its token
-        didSignIn(session.email ?? username)
+        didSignIn(session.email ?? username, userID: session.userID)
         await syncNow()
     }
 
@@ -232,13 +236,14 @@ public final class AccountModel {
         guard let auth else { throw SyncError.notConfigured }
         let session = try await auth.signInWithApple(idToken: idToken, nonce: nonce)
         guard self.auth === auth else { return }
-        didSignIn(session.email ?? "Apple ID")
+        didSignIn(session.email ?? "Apple ID", userID: session.userID)
         await syncNow()
     }
 
-    private func didSignIn(_ address: String) {
+    private func didSignIn(_ address: String, userID: String) {
         signedOutOnPurpose = false
         email = address
+        setUser(userID)
         onSignedIn()
         if inForeground { setInForeground(true) }
     }
@@ -260,7 +265,7 @@ public final class AccountModel {
             await syncNow()
         case .useAccountLibrary:
             let oldProfileIDs = profiles.allIDs()
-            SettingsSync.resetLedger(prefs: prefs)
+            if let settingsSync { settingsSync.resetLedger() } else { SettingsSync.resetLedger(prefs: prefs) }
             await onUseAccountLibrary()
             SyncEngine.adopt(user: userID, profileIDs: Array(Set(oldProfileIDs + profiles.allIDs())), prefs: prefs)
             await syncNow()
@@ -452,13 +457,17 @@ public final class AccountModel {
         }
     }
 
+    @ObservationIgnored private var realtimeID = 0
+
     private func startRealtime() {
         guard usesRealtime, realtime == nil, let auth, let config, isSignedIn else { return }
+        realtimeID += 1
+        let id = realtimeID
         let listener = RealtimeListener(config: config, auth: auth, onChange: { [weak self] signal in
             Task { @MainActor in self?.realtimeSignal(signal) }
         }, onState: { [weak self] state in
             Task { @MainActor in
-                guard let self, self.realtime != nil || state == .stopped else { return }
+                guard let self, self.realtimeID == id, self.realtime != nil else { return }
                 self.realtimeState = state
             }
         })
@@ -483,17 +492,50 @@ public final class AccountModel {
     /// This device's own server, for a party code typed without a link.
     var partyConfig: SupabaseConfig? { config }
 
+    /// Cached anonymous guest sign-ins keyed by normalized server URL + key,
+    /// so peeking or retrying an invite doesn't mint a fresh `auth.users` row each time.
+    @ObservationIgnored private var guestAuths: [String: SupabaseAuth] = [:]
+
     /// How to reach a Watch Party room on `project` (nil: this device's own
     /// server): this account's sign-in when it's the same project, otherwise
-    /// a guest sign-in kept in memory for the party's length.
+    /// a guest sign-in kept in memory for the app run.
     func partyAccess(project: SupabaseConfig?) async throws -> (SupabaseConfig, @Sendable () async throws -> String) {
         guard let target = project ?? config else { throw SyncError.notConfigured }
-        if let auth, let config, target.url == config.url, await auth.currentSession != nil {
-            return (config, { try await auth.accessToken() })
+        if let auth, let config, Self.sameServer(target.url, config.url), await auth.currentSession != nil {
+            return (config, { try await auth.accessToken(minValidity: 20 * 60) })
         }
-        let guest = SupabaseAuth(config: target, http: http, secrets: MemorySecretStore())
-        try await guest.signInAnonymously()
-        return (target, { try await guest.accessToken() })
+        let cacheKey = "\(Self.normalizedServerKey(target.url))|\(target.publishableKey)"
+        let guest: SupabaseAuth
+        if let existing = guestAuths[cacheKey] {
+            guest = existing
+            if (try? await existing.accessToken()) == nil {
+                try await existing.signInAnonymously()
+            }
+        } else {
+            let fresh = SupabaseAuth(config: target, http: http, secrets: MemorySecretStore())
+            try await fresh.signInAnonymously()
+            guestAuths[cacheKey] = fresh
+            guest = fresh
+        }
+        return (target, {
+            do {
+                return try await guest.accessToken(minValidity: 20 * 60)
+            } catch SyncError.signedOut {
+                return try await guest.signInAnonymously().accessToken
+            }
+        })
+    }
+
+    private static func normalizedServerKey(_ url: URL) -> String {
+        let scheme = (url.scheme ?? "https").lowercased()
+        let host = (url.host ?? "").lowercased()
+        let port = url.port ?? (scheme == "http" ? 80 : 443)
+        let path = url.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        return "\(scheme)://\(host):\(port)/\(path)"
+    }
+
+    private static func sameServer(_ a: URL, _ b: URL) -> Bool {
+        normalizedServerKey(a) == normalizedServerKey(b)
     }
 
     private func stopRealtime() {
@@ -507,13 +549,15 @@ public final class AccountModel {
     @ObservationIgnored private var syncAgain = false
 
     private func run() async {
-        guard let engine, let auth, let config, await auth.currentSession != nil else { return }
+        guard let auth, self.engine != nil, self.config != nil, await auth.currentSession != nil else { return }
         // Coalesce overlapping triggers (e.g. rapid list/progress edits) into one follow-up pass.
         if syncingNow { syncAgain = true; return }
         syncingNow = true
         defer { syncingNow = false }
         repeat {
             syncAgain = false
+            // Re-read engine/config each iteration so a profile switch mid-pass syncs the new profile.
+            guard self.auth === auth, let engine = self.engine, let config = self.config else { break }
             echoFilter.passStarted()
             let report = await pass(engine: engine, auth: auth, config: config)
             // A change signalled during a pass that pushed nothing wasn't our echo: follow it.
@@ -523,9 +567,11 @@ public final class AccountModel {
 
     /// One sync pass and its status; the report, or nil if it failed.
     private func pass(engine: SyncEngine, auth: SupabaseAuth, config: SupabaseConfig) async -> SyncEngine.Report? {
+        let started = ContinuousClock.now
         status = .syncing
         do {
             let report = try await engine.sync()
+            DiagnosticTrail.shared.record(.sync, .sync, .ok, since: started, count: report.applied)
             if !report.settingsChanged.isEmpty { onSettingsChanged(report.settingsChanged) }
             if report.applied > 0 { onRemoteChanges() }
             guard self.auth === auth else { return report }  // switched projects meanwhile
@@ -542,11 +588,18 @@ public final class AccountModel {
             if accountChange != change { accountChange = change }
         } catch SyncError.signedOut {
             guard self.auth === auth else { return nil }
+            if !signedOutOnPurpose { DiagnosticTrail.shared.record(.sync, .sync, .unauthorized, since: started) }
             // Signing out on purpose while a sync was running isn't an error.
             status = signedOutOnPurpose ? .idle : .failed(SyncError.signedOut.localizedDescription)
             email = nil
         } catch {
             guard self.auth === auth else { return nil }
+            switch error {
+            case SyncError.server(let status, _): DiagnosticTrail.shared.record(.sync, .sync, .failed, since: started, code: status)
+            case SyncError.offline: DiagnosticTrail.shared.record(.sync, .sync, .offline, since: started)
+            case SyncError.rateLimited: DiagnosticTrail.shared.record(.sync, .sync, .quota, since: started)
+            default: DiagnosticTrail.shared.record(.sync, .sync, .classify(error), since: started)
+            }
             status = .failed(Self.describe(error))
         }
         return nil

@@ -12,6 +12,8 @@ public enum Route: Hashable {
     case genre(Genre, TitleKind)
     /// One of an add-on's catalogs, from its Home row's See All.
     case addonCatalog(addonID: String, catalogID: String)
+    /// A pinned or browsed MDBList / Trakt custom list (See All from Home or My Library › Lists).
+    case externalList(PinnedExternalList)
     /// A person's page (TMDB person ID).
     case person(Int)
     /// A film collection's page ("Part of …" on a film's page).
@@ -97,6 +99,7 @@ struct RouteDestination: View {
         case .genre(let g, let kind): GenreView(genre: g, kind: kind)
         case .mood(let mood): MoodView(mood: mood)
         case .addonCatalog(let addonID, let catalogID): AddonCatalogView(addonID: addonID, catalogID: catalogID)
+        case .externalList(let list): ExternalListDetailView(list: list)
         case .person(let id): PersonView(personID: id)
         case .collection(let ref): CollectionView(ref: ref)
         case .castCrew(let credits): CastCrewListView(credits: credits)
@@ -111,7 +114,7 @@ struct RouteDestination: View {
 
 /// Everything the top bar (iPad, Mac) or tab bar (iPhone, Apple TV) can show.
 public enum AppTab: Hashable {
-    case home, shows, movies, newHot, search, library, myList, watching, downloads
+    case home, shows, movies, live, newHot, search, library, myList, watching, downloads
     /// Apple TV only: Settings is a tab there, not a sheet.
     case settings
     case source(SourceID)
@@ -133,12 +136,18 @@ struct TabLayoutMapping: Equatable {
             case .myList, .watching, .source: out.tab = .library
             case .shows: out.tab = .home; out.homeCategory = .series
             case .movies: out.tab = .home; out.homeCategory = .movies
+            case .live: out.tab = .home; out.homeCategory = .live
             default: break
             }
         } else {
             if tab == .library { out.tab = .myList }
             if tab == .home && homeCategory != .all {
-                out.tab = homeCategory == .series ? .shows : .movies
+                out.tab = switch homeCategory {
+                case .series: .shows
+                case .movies: .movies
+                case .live: .live
+                case .all: .home
+                }
                 out.homeCategory = .all
             }
         }
@@ -236,6 +245,9 @@ public struct RootView: View {
         Group {
             #if os(tvOS)
             tvTabs
+                .environment(\.televisionControl, { view, kind, title, action in
+                    AnyView(view.tvRemoteAction("\(kind):\(title)", label: title, action: action))
+                })
             #elseif os(iOS)
             if sizeClass == .compact { compactTabs } else { topNavLayout }
             #else
@@ -380,7 +392,9 @@ public struct RootView: View {
         #endif
         .wrappedStory($app.wrappedRequest)  // Home's Wrapped banner
         // Releases… from an alert (a debrid link that led to a notice clip).
-        .sheet(item: $app.releasePickerRequest) { request in ReleasePickerSheet(item: request.item, canOpenSettings: true).remoteModal() }
+        .sheet(item: $app.releasePickerRequest) { request in
+            ReleasePickerSheet(item: request.item, canOpenSettings: true, startAt: request.startAt).remoteModal()
+        }
         // A magnet, .torrent or video opened from outside: one sheet with Play.
         .modifier(ExternalOpenPresenter())
         // Join a Party…, and a party being joined before its player opens (WatchPartyViews.swift).
@@ -455,6 +469,15 @@ public struct RootView: View {
             await app.closePlayer()
             if request.destination == .back { return }
         }
+        #if os(tvOS)
+        switch request.televisionTab {
+        case "tab:newHot": tab = .newHot
+        case "tab:library": tab = .library
+        case "tab:settings": tab = .settings
+        default: break
+        }
+        if request.televisionTab != nil { return }
+        #endif
         switch request.destination {
         case .home:
             tab = .home
@@ -465,10 +488,13 @@ public struct RootView: View {
             app.remoteSearchText = query
         case .title(let key):
             guard let title = await app.title(for: key) else { return }
-            if tab == .search || tab == .downloads { tab = .home }
+            if tab == .search || tab == .downloads || tab == .settings { tab = .home }
             if case .title(let shown) = paths[tab]?.last, shown.key == title.key { return }
             paths[tab, default: []].append(.title(title))
         case .back:
+            #if os(tvOS)
+            if tab == .settings { app.settingsBackRequest = UUID(); return }
+            #endif
             if !(paths[tab] ?? []).isEmpty { paths[tab]?.removeLast() }
         }
     }
@@ -479,8 +505,11 @@ public struct RootView: View {
         if case .episode(let t, _) = paths[tab]?.last { return t.name }
         return switch tab {
         case .search: String(localized: "Search")
+        case .live: String(localized: "Live")
         case .downloads: String(localized: "Downloads")
         case .home: String(localized: "Home")
+        case .settings: String(localized: "Settings")
+        case .newHot: String(localized: "New & Hot")
         default: String(localized: "Library")
         }
     }
@@ -654,6 +683,7 @@ public struct RootView: View {
             }
             Tab("Settings", systemImage: "gearshape.fill", value: AppTab.settings) {
                 SettingsView(target: settingsTarget).id(settingsTarget?.id)
+                    .environment(\.isTabVisible, tab == .settings)
             }
         }
         .overlay {
@@ -724,6 +754,7 @@ public struct RootView: View {
     private var topNavBar: some View {
         TopNavBar(tab: $tab, scrolled: topBarScrolled[tab]?[paths[tab]?.count ?? 0] ?? false,
                   sources: sources, downloads: activeDownloads,
+                  hasLive: app.hasLiveAddons,
                   canGoBack: !(paths[tab] ?? []).isEmpty,
                   back: { if !(paths[tab] ?? []).isEmpty { paths[tab]?.removeLast() } },
                   debridLibraryName: app.debridLibraryName,
@@ -789,6 +820,42 @@ public struct RootView: View {
         func value(_ flag: String) -> String? { args.firstIndex(of: flag).flatMap { args.indices.contains($0 + 1) ? args[$0 + 1] : nil } }
         try? await Task.sleep(for: .milliseconds(300))
         if let t = value("-open-tab").flatMap(AppTab.init(memoryValue:)) { tab = t }
+        #if !os(tvOS)
+        if args.contains("-ui-testing"), args.contains("-open-wrapped") {
+            app.wrappedRequest = WrappedRequest(year: Calendar.current.component(.year, from: .now))
+        }
+        #endif
+        #if os(tvOS)
+        if args.contains("-ui-testing"), let text = value("-phone-type") {
+            app.featureSwitches.allowRemoteControl = true
+            let id = tab == .settings ? "settings.search" : "search.query"
+            for _ in 0..<100 {
+                guard !Task.isCancelled else { return }
+                if app.remoteFocus.candidates().contains(where: { $0.id == id }) {
+                    app.remoteFocus(id, driver: "iPhone")
+                    app.remote4(.text(text), driver: "iPhone")
+                    break
+                }
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+        }
+        if args.contains("-ui-testing"), args.contains("-phone-swipe") {
+            // Exercise the phone's actual command handlers without a signed-in account.
+            app.featureSwitches.allowRemoteControl = true
+            for _ in 0..<100 {
+                guard !Task.isCancelled else { return }
+                let cards = app.remoteFocus.candidates().filter { $0.id.hasPrefix("resume:") }
+                if let first = cards.first(where: { $0.id == "resume:tmdb:tv:9100002" }),
+                   let second = cards.first(where: { $0.id == "resume:tmdb:tv:9100001" }),
+                   first.frame.midX < second.frame.midX {
+                    app.remoteFocus("resume:tmdb:tv:9100001", driver: "iPhone")
+                    app.remoteMove(.left, driver: "iPhone")
+                    break
+                }
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+        }
+        #endif
         if let raw = value("-open-title"), let title = await app.title(for: MediaKey(rawValue: raw)) {
             paths[tab, default: []].append(.title(title))
         }
@@ -801,12 +868,14 @@ public struct RootView: View {
         }
         if args.contains("-open-debrid-library") { openDebridLibrary() }
         if let raw = value("-open-settings") { openSettings(SettingsPage(rawValue: raw)) }
-        if args.contains("-show-alert") {
+        if args.contains("-show-alert") || args.contains("-show-switch-failure") {
             // Screenshots: the Bluebox alert, with Try Again.
             try? await Task.sleep(for: .seconds(1))
-            app.alert = AppAlert(title: "Not available to play",
+            let failure = AppAlert(title: "Not available to play",
                                  message: "None of your sources has “Inception”. Add a folder, a direct link, or a media server in Settings.",
                                  retry: {})
+            app.alert = args.contains("-show-switch-failure")
+                ? failure.afterSwitchFailure(resume: {}, tryAgain: {}) : failure
         }
     }
     #endif
@@ -825,6 +894,7 @@ public struct RootView: View {
         case .home: HomeView()
         case .shows: HomeView(category: .series)
         case .movies: HomeView(category: .movies)
+        case .live: LiveView()
         case .newHot: NewHotView()
         case .search: SearchView()
         case .library, .myList: LibraryView(section: .myList, fixed: false)
@@ -884,6 +954,9 @@ public struct RootView: View {
                         .modifier(PushTransition(sourceID: zoomSources[tab]?[depth], namespace: zoomNamespace))
                 }
         }
+        #if os(tvOS)
+        .environment(\.isTabVisible, self.tab == tab)
+        #endif
         .environment(\.pushRoute, PushRouteAction { route, zoomFrom in
             paths[tab, default: []].append(route)
             zoomSources[tab, default: [:]][paths[tab]?.count ?? 0] = zoomFrom
@@ -1174,12 +1247,6 @@ private struct ProfileMenuPanel: ViewModifier {
                 }
             }
             BlueboxMenuSection {
-                // Where Finish Setting Up goes once Home's card is closed, until it's all done.
-                if SetupStatus.shared.offersMenuItem, let left = SetupStatus.shared.checklist?.remaining {
-                    BlueboxMenuButton("Finish Setup", systemImage: "checklist", subtitle: left == 1 ? "1 thing left" : "\(left) things left") {
-                        SetupStatus.shared.showingList = true
-                    }
-                }
                 if profiles.count > 1 {
                     BlueboxMenuButton("Who's Watching?", systemImage: "person.2.crop.square.stack") { showProfilePicker() }
                 }
@@ -1271,9 +1338,16 @@ struct AppAlertPresenter: ViewModifier {
     func body(content: Content) -> some View {
         let shown = shows ? app.alert : nil
         content
+            #if os(tvOS)
+            // A dimming layer blocks taps, but doesn't stop the remote
+            // moving focus to a poster or a settings row behind the alert.
+            .disabled(shown != nil)
+            .accessibilityHidden(shown != nil)
+            #endif
             .overlay {
                 if let shown {
                     AppAlertDialog(alert: shown) { app.alert = nil }
+                        .id(shown.id)
                         .transition(.opacity)
                         .zIndex(10)
                 }
@@ -1289,7 +1363,10 @@ struct AppAlertPresenter: ViewModifier {
 struct AppAlertDialog: View {
     let alert: AppAlert
     let dismiss: () -> Void
-    @FocusState private var focused: Bool
+    #if os(tvOS)
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @FocusState private var selected: Int?
+    #endif
 
     var body: some View {
         ZStack {
@@ -1298,20 +1375,13 @@ struct AppAlertDialog: View {
                 .contentShape(Rectangle())
                 .onTapGesture {}  // blocks the page underneath
                 .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: Spacing.xl) {
-                VStack(alignment: .leading, spacing: Spacing.s) {
-                    Text(ui: alert.title)
-                        .font(.title3.weight(.heavy))
-                        .foregroundStyle(Palette.textPrimary)
-                        .accessibilityAddTraits(.isHeader)
-                    Text(ui: alert.message)
-                        .font(.callout)
-                        .foregroundStyle(Palette.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                buttons
+            #if os(tvOS)
+            tvCard
+            #else
+            ViewThatFits(in: .vertical) {
+                cardContents.fixedSize(horizontal: false, vertical: true)
+                ScrollView { cardContents }
             }
-            .padding(Spacing.xl)
             .frame(maxWidth: 420, alignment: .leading)
             .background(Palette.surface, in: RoundedRectangle(cornerRadius: Radius.sheet, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: Radius.sheet, style: .continuous).strokeBorder(Palette.edge))
@@ -1319,10 +1389,122 @@ struct AppAlertDialog: View {
             .padding(Spacing.xl)
             .accessibilityElement(children: .contain)
             .accessibilityAddTraits(.isModal)
+            #endif
         }
         .environment(\.colorScheme, .dark)
         .accessibilityIdentifier("appAlert")
     }
+
+    #if !os(tvOS)
+    private var cardContents: some View {
+        VStack(alignment: .leading, spacing: Spacing.xl) {
+            VStack(alignment: .leading, spacing: Spacing.s) {
+                Text(ui: alert.title)
+                    .font(.title3.weight(.heavy))
+                    .foregroundStyle(Palette.textPrimary)
+                    .accessibilityAddTraits(.isHeader)
+                Text(ui: alert.message)
+                    .font(.callout)
+                    .foregroundStyle(Palette.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            buttons
+        }
+        .padding(Spacing.xl)
+    }
+    #else
+    private var tvActions: [AppAlert.Action] {
+        if alert.actions.contains(where: { $0.role != nil }) { return alert.actions }
+        var actions = alert.actions
+        if let retry = alert.retry { actions.append(.init("Try Again", perform: retry)) }
+        actions.append(.init("OK", role: .cancel))
+        return actions
+    }
+
+    private var tvCard: some View {
+        let actions = tvActions
+        let cancel = actions.firstIndex { $0.role == .cancel }
+        return ViewThatFits(in: .vertical) {
+            tvContents(actions, overflow: false).fixedSize(horizontal: false, vertical: true)
+            ScrollView {
+                tvContents(actions, overflow: true)
+            }
+        }
+        .frame(maxWidth: 1000)
+        .background(Palette.surface, in: RoundedRectangle(cornerRadius: Radius.sheet, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: Radius.sheet, style: .continuous).strokeBorder(Palette.edge))
+        .padding(64)
+        .focusSection()
+        .defaultFocus($selected, 0, priority: .userInitiated)
+        .remoteModal(layer: 3) {
+            dismiss()
+            if let cancel { actions[cancel].perform() }
+        }
+        .task {
+            // An overlay can arrive while the focus engine is still on the tab bar.
+            // Give the card a layout pass before asking for its first action.
+            try? await Task.sleep(for: .milliseconds(250))
+            guard !Task.isCancelled, selected == nil, !actions.isEmpty else { return }
+            selected = 0
+        }
+        .onExitCommand {
+            dismiss()
+            if let cancel { actions[cancel].perform() }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(.isModal)
+    }
+
+    // The label draws focus. The system halo would cover the next action.
+    private struct AlertActionStyle: ButtonStyle {
+        func makeBody(configuration: Configuration) -> some View {
+            configuration.label.opacity(configuration.isPressed ? 0.8 : 1)
+        }
+    }
+
+    private func tvContents(_ actions: [AppAlert.Action], overflow: Bool) -> some View {
+        VStack(alignment: .leading, spacing: Spacing.xl) {
+            Text(ui: alert.title)
+                .font(.title3.weight(.bold))
+                .foregroundStyle(Palette.textPrimary)
+                .accessibilityAddTraits(.isHeader)
+            Text(ui: alert.message)
+                .font(.callout)
+                .lineSpacing(5)
+                .foregroundStyle(Palette.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .focusable(overflow)
+            VStack(spacing: Spacing.l) {
+                ForEach(actions.indices, id: \.self) { index in
+                    let active = selected == index
+                    Button {
+                        dismiss()
+                        actions[index].perform()
+                    } label: {
+                        Text(ui: actions[index].title)
+                            .font(.callout.weight(.semibold))
+                            .multilineTextAlignment(.center)
+                            .padding(Spacing.m)
+                            .frame(maxWidth: .infinity, minHeight: 80)
+                            .foregroundStyle(active ? Color.black : Palette.textPrimary)
+                            .background(active ? .white : Palette.glassFill, in: RoundedRectangle(cornerRadius: Radius.control))
+                    }
+                    .buttonStyle(AlertActionStyle())
+                    .focused($selected, equals: index)
+                    .tvRemoteAction("alert:\(index)", label: actions[index].title, layer: 3) {
+                        dismiss()
+                        actions[index].perform()
+                    }
+                    .animation(Motion.focus(reduceMotion), value: active)
+                    .accessibilityIdentifier(actions[index].title == "Try Again" ? "appAlertRetry" : "appAlertAction\(index)")
+                }
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("appAlertButtons")
+        }
+        .padding(52)
+    }
+    #endif
 
     @ViewBuilder private var buttons: some View {
         if alert.actions.contains(where: { $0.role != nil }) {

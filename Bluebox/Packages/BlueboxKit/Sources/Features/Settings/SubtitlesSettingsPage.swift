@@ -48,6 +48,21 @@ struct SubtitlesSettingsPage: View {
             }
 
             Section {
+                Toggle("Softer White for HDR", isOn: $app.subtitleStyle.softerHDRWhite)
+                    .settingsRow("Softer White for HDR")
+                if app.subtitleStyle.softerHDRWhite {
+                    HStack(spacing: Spacing.s) {
+                        comparison(hdr: false)
+                        comparison(hdr: true)
+                    }
+                }
+            } header: {
+                Text(verbatim: "HDR")
+            } footer: {
+                Text("Softens white text drawn by Bluebox during HDR playback. Colours stay the same. If HDR is uncertain, Bluebox uses your regular style.")
+            }
+
+            Section {
                 SubtitlePositionPad(style: $app.subtitleStyle)
                     .padding(.vertical, 4)
                 Toggle("Move Up for Player Controls", isOn: $app.subtitleStyle.avoidControls)
@@ -118,7 +133,28 @@ struct SubtitlesSettingsPage: View {
             SubdlSection()
 
             SubtitleSitesSection()
+
+            SubtitleAddonsSection()
         }
+    }
+
+    private func comparison(hdr: Bool) -> some View {
+        #if os(tvOS)
+        let height = 720.0
+        #else
+        let height = 450.0
+        #endif
+        return VStack(spacing: Spacing.s) {
+            Text(verbatim: hdr ? "HDR" : "SDR").font(.caption.weight(.medium))
+                .foregroundStyle(.white.opacity(0.75))
+            SubtitleText(text: String(localized: "Subtitles"), style: app.subtitleStyle.forDisplay(hdr: hdr),
+                         videoHeight: height)
+                .lineLimit(1).minimumScaleFactor(0.5)
+        }
+        .padding(Spacing.s)
+        .frame(maxWidth: .infinity)
+        .background(.black, in: RoundedRectangle(cornerRadius: Radius.control))
+        .foregroundStyle(.white)
     }
 
     private func resetStyle() {

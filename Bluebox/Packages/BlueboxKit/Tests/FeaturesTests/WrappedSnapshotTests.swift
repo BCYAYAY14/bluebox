@@ -80,19 +80,42 @@ import Testing
         return out
     }
 
-    func shoot<V: View>(_ view: V, size: CGSize, wait: Int, name: String, app: AppModel) async throws {
+    func shoot<V: View>(_ view: V, size: CGSize, wait: Int, name: String, app: AppModel, directory: String? = nil) async throws {
         let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless], backing: .buffered, defer: false)
         window.appearance = NSAppearance(named: .darkAqua)
         let host = NSHostingView(rootView: view.environment(app))
+        if directory != nil { host.sizingOptions = [] }
         window.contentView = host
         window.orderBack(nil)
         try await Task.sleep(for: .milliseconds(wait))
         host.layoutSubtreeIfNeeded()
         if let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) {
             host.cacheDisplay(in: host.bounds, to: rep)
-            try rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: "\(Self.folder)/\(name).png"))
+            try rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: "\(directory ?? Self.folder)/\(name).png"))
         }
         window.orderOut(nil)
+    }
+
+    /// The earlier portrait-only snapshots could never catch a short laptop sheet.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["BLUEBOX_WRAPPED_REVIEW_DIR"] != nil))
+    func laptopWindows() async throws {
+        let folder = try #require(ProcessInfo.processInfo.environment["BLUEBOX_WRAPPED_REVIEW_DIR"])
+        let app = AppModel.demo()
+        await app.bootstrap()
+        let data = Self.sample
+        let slides = WrappedSlide.slides(for: data.wrapped)
+        for (i, slide) in slides.enumerated() {
+            let story = WrappedStoryView(data: data, images: [:], startAt: i) {}
+            // Count-ups and the ranked titles finish entering after the first second.
+            try await shoot(story, size: CGSize(width: 860, height: 580), wait: 2500,
+                            name: "laptop-\(slide)", app: app, directory: folder)
+        }
+        for slide in [WrappedSlide.intro, .guessShow, .finale] {
+            let index = try #require(slides.firstIndex(of: slide))
+            let story = WrappedStoryView(data: data, images: [:], startAt: index) {}
+            try await shoot(story, size: CGSize(width: 540, height: 470), wait: 2100,
+                            name: "small-\(slide)", app: app, directory: folder)
+        }
     }
 
     @Test(.enabled(if: FileManager.default.fileExists(atPath: WrappedSnapshotTests.folder)))

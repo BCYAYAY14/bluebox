@@ -9,7 +9,7 @@ import VLCPlayback
 
 struct LibraryView: View {
     enum Section: String, CaseIterable, Identifiable {
-        case myList = "My List", lists = "Lists", watching = "Continue Watching", history = "History", onDevice = "My Sources"
+        case myList = "My List", lists = "Lists", watching = "Continue Watching", held = "On Hold", history = "History", onDevice = "My Sources"
         var id: String { rawValue }
 
         var identifier: String {
@@ -17,6 +17,7 @@ struct LibraryView: View {
             case .myList: "myList"
             case .lists: "lists"
             case .watching: "watching"
+            case .held: "held"
             case .history: "history"
             case .onDevice: "sources"
             }
@@ -65,7 +66,16 @@ struct LibraryView: View {
     @State private var rowGate = QuickActionGate()
     @State private var listFilter: MyListFilter = .all
     @State private var listSort: MyListSort = .recentlyAdded
+    @State private var listsTab: ListsTab = .myLists
     @State private var scrolled = false
+
+    private enum ListsTab: String, CaseIterable, Identifiable {
+        case myLists = "My Lists"
+        case mdblist = "MDBList"
+        case trakt = "Trakt Lists"
+        var id: String { rawValue }
+    }
+    @State private var showingRandomPicker = false
     /// Details from a Continue Watching card's menu.
     @Environment(\.pushRoute) private var pushRoute
     @Environment(\.selectTab) private var selectTab
@@ -122,6 +132,7 @@ struct LibraryView: View {
                     case .myList: myList(metrics: metrics, inset: inset, width: geo.size.width)
                     case .lists: lists(inset: inset, width: geo.size.width)
                     case .watching: continueWatching(metrics: metrics, inset: inset, width: geo.size.width)
+                    case .held: heldShows(inset: inset)
                     case .history: historyList(inset: inset)
                     case .onDevice: sources(inset: inset)
                     }
@@ -175,6 +186,11 @@ struct LibraryView: View {
         }
         .reloadsWhenBackOnline(!unreachableSources.isEmpty) { await load(force: true) }
         .fixMatchSheet($fixingMatch)
+        .sheet(isPresented: $showingRandomPicker) {
+            RandomPickerView(initialSource: section == .onDevice ? .readyToPlay : .myList) { title in
+                pushRoute(.title(title), zoomFrom: nil)
+            }
+        }
     }
 
     /// My List, Continue Watching and My Sources as Bluebox chips, like New &
@@ -189,6 +205,11 @@ struct LibraryView: View {
                     }
                     .accessibilityIdentifier("library.\(s.identifier)")
                 }
+                ChipDivider()
+                CategoryChip("Surprise Me", systemImage: "sparkles", selected: false) {
+                    showingRandomPicker = true
+                }
+                .accessibilityIdentifier("library.surpriseMe")
             }
             .padding(.horizontal, inset)
         }
@@ -215,6 +236,7 @@ struct LibraryView: View {
         case .myList: worked = await loadMyList()
         case .lists: worked = await loadLists()
         case .watching: worked = await loadWatching()
+        case .held: worked = true
         case .history: worked = await loadHistory()
         case .onDevice: worked = await loadSources()
         }
@@ -268,7 +290,7 @@ struct LibraryView: View {
     /// Titles looked up side by side (each may be a catalogue request).
     private func loadWatching() async -> Bool {
         do {
-            let progress = try await app.store.continueWatching(limit: 50)
+            let progress = try await app.watchingProgress(limit: 50)
             let titles = await app.titles(for: progress.map { $0.key.seriesKey ?? $0.key })
             guard !Task.isCancelled else { return false }
             let entries = zip(progress, titles).compactMap { p, t in t.map { WatchEntry(progress: p, title: $0) } }
@@ -423,7 +445,7 @@ struct LibraryView: View {
                     LazyVGrid(columns: grid.columns, alignment: .leading, spacing: Spacing.cardGap) {
                         ForEach(shown) { t in
                             TitleCardLink(t) {
-                                PosterCard(title: t.name, url: app.imageURL(t.poster, width: grid.itemWidth), width: grid.itemWidth)
+                                PosterCard(title: t, app: app, width: grid.itemWidth)
                             }
                             .accessibilityAction(named: "Remove from My List") { removeFromMyList(t) }
                         }
@@ -443,6 +465,13 @@ struct LibraryView: View {
                     withAnimation(Motion.snappy(reduceMotion)) { listFilter = f }
                 }
                 .accessibilityIdentifier("myList.filter.\(f.rawValue)")
+            }
+            if fixed {
+                ChipDivider()
+                CategoryChip("Surprise Me", systemImage: "sparkles", selected: false) {
+                    showingRandomPicker = true
+                }
+                .accessibilityIdentifier("library.surpriseMe")
             }
             Spacer(minLength: Spacing.s)
             BlueboxMenu("Sort") {
@@ -493,25 +522,47 @@ struct LibraryView: View {
 
     // MARK: Lists
 
-    /// My List, your lists and smart lists as mosaic tiles, with + for a new list.
+    /// My List, your lists, smart lists, plus pinned/browsable MDBList & Trakt custom lists.
     @ViewBuilder private func lists(inset: CGFloat, width: CGFloat) -> some View {
-        if loaded && libraryFailed && summaries.isEmpty {
-            libraryFailure(hasContent: false)
-        } else {
-            VStack(alignment: .leading, spacing: Spacing.m) {
-                HStack {
-                    Text("Your lists sync to your other devices. Smart lists fill themselves.")
-                        .font(.footnote).foregroundStyle(Palette.textTertiary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Spacer(minLength: Spacing.s)
-                    Button { app.listEditor = ListEditorRequest(list: nil, adding: nil) } label: {
-                        Label("New List", systemImage: "plus")
+        VStack(alignment: .leading, spacing: Spacing.m) {
+            ScrollView(.horizontal) {
+                HStack(spacing: Spacing.chipGap) {
+                    ForEach(ListsTab.allCases) { tab in
+                        CategoryChip(tab.rawValue, selected: listsTab == tab) {
+                            withAnimation(Motion.snappy(reduceMotion)) { listsTab = tab }
+                        }
+                        .accessibilityIdentifier("lists.tab.\(tab.rawValue)")
                     }
-                    .buttonStyle(SecondaryButtonStyle())
-                    .accessibilityIdentifier("lists.new")
                 }
                 .padding(.horizontal, inset)
-                ListsGrid(summaries: summaries, loaded: loaded, inset: inset, width: width)
+            }
+            .scrollIndicators(.hidden)
+            .scrollClipDisabled()
+            .selectionHaptic(listsTab)
+
+            switch listsTab {
+            case .myLists:
+                if loaded && libraryFailed && summaries.isEmpty {
+                    libraryFailure(hasContent: false)
+                } else {
+                    HStack {
+                        Text("Your lists sync to your other devices. Smart lists fill themselves.")
+                            .font(.footnote).foregroundStyle(Palette.textTertiary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: Spacing.s)
+                        Button { app.listEditor = ListEditorRequest(list: nil, adding: nil) } label: {
+                            Label("New List", systemImage: "plus")
+                        }
+                        .buttonStyle(SecondaryButtonStyle())
+                        .accessibilityIdentifier("lists.new")
+                    }
+                    .padding(.horizontal, inset)
+                    ListsGrid(summaries: summaries, loaded: loaded, inset: inset, width: width)
+                }
+            case .mdblist:
+                ExternalListsBrowserView(source: .mdblist, inset: inset)
+            case .trakt:
+                ExternalListsBrowserView(source: .trakt, inset: inset)
             }
         }
     }
@@ -549,6 +600,35 @@ struct LibraryView: View {
                 }
             }
             .padding(.horizontal, inset)
+        }
+    }
+
+    @ViewBuilder private func heldShows(inset: CGFloat) -> some View {
+        let shows = app.heldShows.filter { app.maturityBlock(for: $0.key) == nil }
+        if shows.isEmpty {
+            StateMessage(systemImage: "pause.circle", title: "Nothing on hold",
+                         message: "Put a show on hold from Continue Watching to keep your place without showing it there.")
+        } else {
+            LazyVStack(alignment: .leading, spacing: Spacing.l) {
+                ForEach(shows) { show in
+                    HStack(spacing: Spacing.m) {
+                        Button { pushRoute(.title(show)) } label: {
+                            HStack(spacing: Spacing.m) {
+                                ArtworkView(url: app.imageURL(show.backdrop, width: 300), fallbackTitle: show.name,
+                                            kind: .backdrop, pixelWidth: 300, showsFallbackTitle: false)
+                                    .frame(width: 96, height: 54).clipShape(RoundedRectangle(cornerRadius: Radius.thumbnail))
+                                Text(show.name).multilineTextAlignment(.leading)
+                            }
+                        }
+                        .buttonStyle(PressableStyle())
+                        Spacer()
+                        Button("Move to Watching") { app.setOnHold(show, held: false) }
+                            .buttonStyle(SecondaryButtonStyle())
+                    }
+                }
+            }
+            .padding(.horizontal, inset)
+            .animation(Motion.standard(reduceMotion), value: shows.map(\.key))
         }
     }
 
@@ -761,6 +841,7 @@ struct ContinueWatchingRow: View {
             .quickActions(subject, opened: gate)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Resume \(entry.title.name)")
+            .tvRemoteAction("resume:\(entry.title.key)", label: entry.title.name) { play() }
             .accessibilityValue(entry.label)
 
             QuickActionsMoreButton(subject: subject, size: 44, filled: false)

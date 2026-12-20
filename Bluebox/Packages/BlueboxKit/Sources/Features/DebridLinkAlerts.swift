@@ -13,13 +13,13 @@ import AppKit
 // another release.
 
 extension AppModel {
-    func debridAlert(_ error: DebridLinkError, title: String, item: NowPlayingItem?) -> AppAlert {
+    func debridAlert(_ error: DebridLinkError, title: String, item: NowPlayingItem?, startAt: TimeInterval? = nil) -> AppAlert {
         var actions: [AppAlert.Action] = []
         let service = addonSettings.debrid
         let openAccount = service.accountURL.map { url in AppAlert.Action("Open \(service.title)") { Self.openInBrowser(url) } }
         let pickRelease = item.flatMap { item in
             (item.key.tmdbID != nil || item.key.imdbID != nil) && addonSettings.isEnabled
-                ? AppAlert.Action("Releases…") { [weak self] in self?.releasePickerRequest = .init(item: item) } : nil
+                ? AppAlert.Action("Releases…") { [weak self] in self?.releasePickerRequest = .init(item: item, startAt: startAt) } : nil
         }
         // The account is the way forward when it's the account; otherwise another release is.
         if error.problem.isPerRelease {

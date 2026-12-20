@@ -18,9 +18,16 @@ struct AccountAddDeviceRows: View {
             let layout = sizeClass == .compact
                 ? AnyLayout(VStackLayout(alignment: .leading, spacing: Spacing.l))
                 : AnyLayout(HStackLayout(alignment: .top, spacing: Spacing.xl))
+            let qrSize: CGFloat = {
+                #if os(tvOS)
+                240
+                #else
+                168
+                #endif
+            }()
             layout {
                 AccountQRCode(text: link.absoluteString)
-                    .frame(width: 168, height: 168)
+                    .frame(width: qrSize, height: qrSize)
                     .accessibilityLabel("QR code for this server's link")
                     .accessibilityIdentifier("connectQRCode")
                 VStack(alignment: .leading, spacing: Spacing.s) {
@@ -28,8 +35,10 @@ struct AccountAddDeviceRows: View {
                         .font(.subheadline)
                         .foregroundStyle(Palette.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
+                    #if !os(tvOS)
                     CopyButton("Copy Link", text: link.absoluteString)
                         .accessibilityIdentifier("copyConnectLinkButton")
+                    #endif
                     Text("The link holds only your server's address and its public key: no password or token.")
                         .font(.footnote)
                         .foregroundStyle(Palette.textTertiary)
@@ -46,13 +55,15 @@ struct AccountAddDeviceRows: View {
     }
 }
 
-/// A QR code drawn crisp at any size, black on a white tile.
+/// A QR code drawn crisp at any size, black on a white tile with a 4-module quiet zone.
 struct AccountQRCode: View {
     let text: String
+    @State private var rendered: CGImage?
+    private static let context = CIContext()
 
     var body: some View {
         Group {
-            if let image = Self.image(for: text) {
+            if let image = rendered ?? Self.image(for: text) {
                 Image(decorative: image, scale: 1)
                     .interpolation(.none)
                     .resizable()
@@ -61,8 +72,8 @@ struct AccountQRCode: View {
                 Image(systemName: "qrcode").resizable().scaledToFit().foregroundStyle(.black)
             }
         }
-        .padding(10)
-        .background(.white, in: RoundedRectangle(cornerRadius: AccountTheme.fieldRadius, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: AccountTheme.fieldRadius, style: .continuous))
+        .task(id: text) { rendered = Self.image(for: text) }
     }
 
     static func image(for text: String) -> CGImage? {
@@ -70,6 +81,9 @@ struct AccountQRCode: View {
         filter.message = Data(text.utf8)
         filter.correctionLevel = "M"
         guard let output = filter.outputImage else { return nil }
-        return CIContext(options: [.useSoftwareRenderer: false]).createCGImage(output, from: output.extent)
+        // ISO/IEC 18004 requires a 4-module white quiet zone around the symbol.
+        let paddedRect = output.extent.insetBy(dx: -4, dy: -4)
+        let padded = output.composited(over: CIImage(color: .white).cropped(to: paddedRect))
+        return context.createCGImage(padded, from: paddedRect)
     }
 }

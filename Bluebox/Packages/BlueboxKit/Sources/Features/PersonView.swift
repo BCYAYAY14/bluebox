@@ -154,7 +154,7 @@ public struct PersonView: View {
                     ForEach(credits) { c in
                         TitleCardLink(c.title) {
                             VStack(alignment: .leading, spacing: 4) {
-                                PosterCard(title: c.title.name, url: app.imageURL(c.title.poster, width: 130), width: 130)
+                                PosterCard(title: c.title, app: app, width: 130)
                                 Text(c.roleText).font(Typography.caption).foregroundStyle(Palette.textSecondary)
                                     .lineLimit(1).frame(width: 130, alignment: .leading)
                             }

@@ -40,6 +40,9 @@ struct AddonsSettingsPage: View {
     nonisolated static let title = "Add-ons"
     @Environment(AppModel.self) private var app
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    #if !os(tvOS)
+    @Environment(\.openURL) private var openURL
+    #endif
     @State private var health: [String: AddonHealth] = [:]
     /// The profiles for each add-on's "Used by" row: none when there's only one.
     private var profiles: [Profile] {
@@ -49,6 +52,7 @@ struct AddonsSettingsPage: View {
     @State private var link = ""
     @State private var adding = false
     @State private var addResult: (ok: Bool, message: String)?
+    @State private var configureURL: URL?
     /// An add-on whose link is being pasted (it came from another device without it).
     @State private var linkFor: InstalledAddon?
     @State private var pastedLink = ""
@@ -115,6 +119,40 @@ struct AddonsSettingsPage: View {
                 }
             }
 
+            if !settings.nuvioRepositories.isEmpty {
+                Section {
+                    ForEach(settings.nuvioRepositories) { repo in
+                        let enabledCount = repo.enabledScrapers.count
+                        SettingsLink(repo.name, value: "\(enabledCount) of \(repo.scrapers.count)") {
+                            NuvioRepositoryPage(repoID: repo.id)
+                        }
+                        .contextMenu {
+                            Button { app.setNuvioRepository(repo.id, enabled: !repo.isEnabled) } label: {
+                                Label(repo.isEnabled ? "Turn Off" : "Turn On", systemImage: repo.isEnabled ? "pause.circle" : "play.circle")
+                            }
+                            Button(role: .destructive) { app.removeNuvioRepository(repo.id) } label: {
+                                Label("Remove", systemImage: "trash")
+                            }
+                        }
+                    }
+                } header: {
+                    Text("Nuvio Plugins")
+                } footer: {
+                    Text("Enable only repositories you trust. Their JavaScript runs on this device and can send title IDs to websites.")
+                }
+            }
+
+            Section {
+                SettingsLink("Add-on Directory", value: nil) { AddonDirectoryView() }
+                    .settingsRow("Add-on Directory")
+                SettingsLink("Import from Stremio", value: nil) { StremioImportView() }
+                    .settingsRow("Import from Stremio")
+            } header: {
+                Text("Discover & Import")
+            } footer: {
+                Text("Browse community add-ons or bring over your existing Stremio add-ons and library.")
+            }
+
             Section {
                 TextField("Add-on link", text: $link, prompt: Text("stremio://… or https://…/manifest.json"))
                     .autocorrectionDisabled()
@@ -134,10 +172,17 @@ struct AddonsSettingsPage: View {
                 }
                 .disabled(adding || link.trimmingCharacters(in: .whitespaces).isEmpty)
                 if let addResult { SettingsStatus(ok: addResult.ok, message: addResult.message) }
+                #if !os(tvOS)
+                if let configureURL {
+                    Button { openURL(configureURL) } label: {
+                        Label("Open Configure Page", systemImage: "safari")
+                    }
+                }
+                #endif
             } header: {
                 Text("Add by Link")
             } footer: {
-                Text("Paste the link an add-on's configure page gives you (Install, or Copy Link). Bluebox reads its manifest and adds it if it offers streams for movies or series. The link can contain your settings for that add-on, often a debrid key, so it's kept in the Keychain and only shown by its host.")
+                Text("Paste the link an add-on's configure page gives you (Install, or Copy Link). Bluebox reads its manifest and adds it if it offers streams or catalogs for movies, series, or live TV & sports. The link can contain your settings for that add-on, often a debrid key, so it's kept in the Keychain and only shown by its host.")
             }
 
             if !settings.availablePresets.isEmpty {
@@ -195,6 +240,13 @@ struct AddonsSettingsPage: View {
         Button { app.setAddon(addon.id, enabled: !addon.isEnabled) } label: {
             Label(addon.isEnabled ? "Turn Off" : "Turn On", systemImage: addon.isEnabled ? "pause.circle" : "play.circle")
         }
+        #if !os(tvOS)
+        if addon.configurable == true, let url = app.addonSettings.configureURL(for: addon.id) {
+            Button { openURL(url) } label: {
+                Label("Configure…", systemImage: "slider.horizontal.3")
+            }
+        }
+        #endif
         if health[addon.id]?.state() == .skipped || health[addon.id]?.state() == .failing {
             Button { Task { await app.retryAddon(addon.id); health = await app.addonHealth() } } label: {
                 Label("Try Again Now", systemImage: "arrow.clockwise")
@@ -208,11 +260,17 @@ struct AddonsSettingsPage: View {
         guard !text.isEmpty, !adding else { return }
         adding = true
         addResult = nil
+        configureURL = nil
         defer { adding = false }
         do {
-            let addon = try await app.addAddon(link: text)
+            let addedName = try await app.addAddonOrNuvioPlugin(link: text)
             link = ""
-            addResult = (true, "Added \(addon.name).")
+            addResult = (true, "Added \(addedName).")
+        } catch let error as AddonError {
+            if case .needsConfiguration = error, let base = try? AddonURL.base(from: text) {
+                configureURL = base.appending(path: "configure")
+            }
+            addResult = (false, error.errorDescription ?? UserFacingError.message(for: error, context: .addons))
         } catch {
             addResult = (false, (error as? LocalizedError)?.errorDescription ?? UserFacingError.message(for: error, context: .addons))
         }
@@ -271,7 +329,9 @@ struct AddonSettingsRow: View {
     private var subtitle: String {
         var parts = [addon.hostLabel]
         if addon.preset?.requiresDebrid == true { parts.append("Debrid only") }
-        if addon.catalogsOnly == true { parts.append("Catalogs only") }
+        if !(addon.liveCatalogs ?? []).isEmpty { parts.append("Live TV") }
+        if addon.offersSubtitles == true { parts.append("Subtitles") }
+        if addon.catalogsOnly == true && (addon.liveCatalogs ?? []).isEmpty && addon.offersSubtitles != true { parts.append("Catalogs only") }
         if addon.isEnabled, let health { parts.append(health.summary()) }
         return parts.joined(separator: " · ")
     }
@@ -367,5 +427,54 @@ private struct AddonOrderPage: View {
         .scrollContentBackground(.hidden)
         .blueboxScreen()
         .navigationTitle("Add-on Order")
+    }
+}
+
+/// Settings › Torrents & Debrid › Add-ons › (a Nuvio repository): toggle
+/// individual local JS scrapers on or off, or remove the repository.
+private struct NuvioRepositoryPage: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.dismiss) private var dismiss
+    let repoID: String
+
+    var body: some View {
+        let repo = app.addonSettings.nuvioRepositories.first { $0.id == repoID }
+        List {
+            if let repo {
+                Section {
+                    Toggle("Enabled", isOn: Binding { repo.isEnabled } set: { app.setNuvioRepository(repoID, enabled: $0) })
+                        .listRowBackground(Palette.background)
+                } footer: {
+                    Text(verbatim: repo.hostLabel)
+                }
+                Section {
+                    ForEach(repo.scrapers) { scraper in
+                        Toggle(isOn: Binding { scraper.enabled } set: { app.setNuvioScraper(scraper.id, in: repoID, enabled: $0) }) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(verbatim: scraper.name).lineLimit(1)
+                                if let desc = scraper.description, !desc.isEmpty {
+                                    Text(verbatim: desc).font(.caption).foregroundStyle(Palette.textSecondary).lineLimit(2)
+                                }
+                            }
+                        }
+                        .disabled(!repo.isEnabled)
+                        .listRowBackground(Palette.background)
+                    }
+                } header: {
+                    Text("Scrapers")
+                }
+                Section {
+                    Button("Remove Repository", role: .destructive) {
+                        app.removeNuvioRepository(repoID)
+                        dismiss()
+                    }
+                    .listRowBackground(Palette.background)
+                }
+            }
+        }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .blueboxScreen()
+        .navigationTitle(repo?.name ?? "Nuvio Plugins")
     }
 }

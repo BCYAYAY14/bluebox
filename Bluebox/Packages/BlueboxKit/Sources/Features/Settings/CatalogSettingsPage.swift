@@ -11,6 +11,9 @@ struct CatalogSettingsPage: View {
     @State private var omdbKey = ""
     @State private var omdbError: String?
     @State private var savingOMDb = false
+    @State private var mdblistKey = ""
+    @State private var mdblistError: String?
+    @State private var savingMDBList = false
 
     var body: some View {
         SettingsForm(.catalog) {
@@ -54,6 +57,26 @@ struct CatalogSettingsPage: View {
             } footer: {
                 Text("A free key from omdbapi.com adds IMDb, Rotten Tomatoes and Metacritic scores to title pages. Keys stay in your Keychain.")
             }
+
+            Section {
+                LabeledContent("MDBList", value: app.hasMDBListKey ? "Connected" : "Public lists only")
+                    .settingsRow("MDBList")
+                if app.hasMDBListKey {
+                    Button("Remove MDBList Key", role: .destructive) {
+                        app.removeMDBListKey()
+                        mdblistError = nil
+                    }
+                } else {
+                    SettingsKeyField(label: "MDBList API key (optional)", text: $mdblistKey, working: savingMDBList, error: mdblistError) {
+                        await saveMDBListKey()
+                    }
+                    .accessibilityIdentifier("mdblistKeyField")
+                }
+            } header: {
+                Text("External Lists")
+            } footer: {
+                Text("Public mdblist.com/lists/user/slug URLs work without a key. Add a free MDBList API key from mdblist.com/preferences to browse your own lists, search public lists, and pin lists by numeric ID. Keys stay in your Keychain.")
+            }
         }
     }
 
@@ -77,6 +100,21 @@ struct CatalogSettingsPage: View {
             omdbError = "OMDb rejected that key. Check it, and make sure you activated it from the email OMDb sent."
         } catch {
             omdbError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+        }
+    }
+
+    private func saveMDBListKey() async {
+        guard !savingMDBList, !mdblistKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        savingMDBList = true
+        defer { savingMDBList = false }
+        do {
+            try await app.saveMDBListKey(mdblistKey)
+            mdblistKey = ""
+            mdblistError = nil
+        } catch MetadataError.unauthorized {
+            mdblistError = "MDBList rejected that API key. Check it in mdblist.com › Preferences."
+        } catch {
+            mdblistError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
         }
     }
 

@@ -32,10 +32,25 @@ enum HomeRowTitles {
 
 // MARK: - Taste
 
-/// A rating with when it was given.
+/// A rating with when it was given. Supports both 3-state thumbs (stored as 1–10)
+/// and fine-grained 0.5–5.0★ imported ratings (Letterboxd, Trakt, SIMKL).
 struct RatingEntry: Hashable, Sendable {
     let rating: Int
     let date: Date
+    let stars: Double?
+
+    init(rating: Int, date: Date, stars: Double? = nil) {
+        self.rating = rating
+        self.date = date
+        self.stars = stars.map { min(max($0, 0.5), 5.0) }
+    }
+
+    init(stars: Double, date: Date) {
+        let clamped = min(max(stars, 0.5), 5.0)
+        self.rating = max(1, min(10, Int((clamped * 2.0).rounded())))
+        self.date = date
+        self.stars = clamped
+    }
 }
 
 /// One title in your history, as Top Picks sees it.
@@ -97,6 +112,14 @@ enum TasteRules {
         }
     }
 
+    /// Unified weight supporting both 3-state thumbs and fine-grained 0.5–5.0★ ratings.
+    static func weight(base: Double, entry: RatingEntry?) -> Double {
+        if let stars = entry?.stars {
+            return TasteSignals.starWeight(stars)
+        }
+        return weight(base: base, rating: entry?.rating)
+    }
+
     /// 0.5^(days ago / 30).
     static func decay(since date: Date, now: Date) -> Double {
         pow(0.5, max(0, now.timeIntervalSince(date)) / halfLife)
@@ -115,10 +138,10 @@ enum TasteRules {
         }
         for w in watched {
             seen.insert(w.key)
-            add(w.key, weight: weight(base: w.base, rating: ratings[w.key]?.rating), date: w.lastWatched)
+            add(w.key, weight: weight(base: w.base, entry: ratings[w.key]), date: w.lastWatched)
         }
         for (key, r) in ratings where !seen.contains(key) && (key.isMovie || key.isSeries) {
-            add(key, weight: weight(base: 0, rating: r.rating), date: r.date)
+            add(key, weight: weight(base: 0, entry: r), date: r.date)
         }
         return out
     }
@@ -127,8 +150,8 @@ enum TasteRules {
     /// watched or liked without watching (the first-run taste picks are likes).
     static func hasEnoughHistory(_ watched: [WatchedTitle], ratings: [MediaKey: RatingEntry]) -> Bool {
         let seen = Set(watched.map(\.key))
-        let liked = ratings.filter { !seen.contains($0.key) && weight(base: 0, rating: $0.value.rating) > 0 }.count
-        return watched.filter { weight(base: $0.base, rating: ratings[$0.key]?.rating) > 0 }.count + liked >= 2
+        let liked = ratings.filter { !seen.contains($0.key) && weight(base: 0, entry: $0.value) > 0 }.count
+        return watched.filter { weight(base: $0.base, entry: ratings[$0.key]) > 0 }.count + liked >= 2
     }
 }
 
@@ -503,6 +526,8 @@ struct PersonalHomeSnapshot: Codable, Equatable, Sendable {
     struct Recommendations: Codable, Equatable, Sendable {
         var fetchedAt: Date
         var titles: [Title]
+        /// Content filter context active when these recommendations were fetched (nil for legacy snapshots).
+        var filterKey: String? = nil
     }
 
     /// The hero and the editorial rows (lists and genres) as last shown, so a
@@ -551,8 +576,9 @@ struct PersonalHomeSnapshot: Codable, Equatable, Sendable {
         return r
     }
 
-    func freshRecommendations(for key: MediaKey, now: Date) -> [Title]? {
+    func freshRecommendations(for key: MediaKey, filterKey: String? = nil, now: Date) -> [Title]? {
         guard let r = recommendations[key.rawValue], now.timeIntervalSince(r.fetchedAt) < Self.recommendationsLifetime else { return nil }
+        if let filterKey, r.filterKey != filterKey { return nil }
         return r.titles
     }
 
@@ -601,16 +627,41 @@ struct HomeHistory: Sendable {
     let records: [WatchProgress]
     let ratings: [MediaKey: RatingEntry]
     let watched: [WatchedTitle]
+    let watchlist: [TasteSignals.WatchlistEntry]
+    let notInterested: Set<MediaKey>
+    let rewatchCounts: [MediaKey: Int]
     /// Settings › Features › Personal Recommendations. Off: no Top Picks, no
     /// Because You Watched, and genre rows in the usual order. Discovery rows
     /// still leave out what you've watched (that's not taste, just not repeating).
     let tasteRows: Bool
 
-    init(records: [WatchProgress], ratings: [MediaKey: RatingEntry], tasteRows: Bool = true, now: Date = Date()) {
+    init(
+        records: [WatchProgress],
+        ratings: [MediaKey: RatingEntry],
+        watchlist: [TasteSignals.WatchlistEntry] = [],
+        notInterested: Set<MediaKey> = [],
+        rewatchCounts: [MediaKey: Int] = [:],
+        tasteRows: Bool = true,
+        now: Date = Date()
+    ) {
         self.records = records
         self.ratings = ratings
+        self.watchlist = watchlist
+        self.notInterested = notInterested
+        self.rewatchCounts = rewatchCounts
         self.tasteRows = tasteRows
         watched = TasteRules.watched(records, now: now)
+    }
+
+    /// Stage 1 signal bundle ready for profile building and collaborative seed selection.
+    var signals: TasteSignals {
+        TasteSignals(
+            records: records,
+            ratings: ratings,
+            watchlist: watchlist,
+            notInterested: notInterested,
+            rewatchCounts: rewatchCounts
+        )
     }
 
     /// Enough history for the personal rows, and they're wanted.
@@ -626,13 +677,24 @@ struct HomeHistory: Sendable {
         Array(watched.filter { $0.base > 0 && RatingThumb(ratings[$0.key]?.rating) != .down }.prefix(2).map(\.key))
     }
 
-    /// Changes whenever you watch (or rate) something, so the personal rows rebuild.
-    func fingerprint(_ category: HomeCategory) -> String {
+    /// Changes whenever you watch, rate, save to My List, hide, or change maturity filter, so personal rows rebuild.
+    func fingerprint(_ category: HomeCategory, contentFilter: ContentFilter? = nil) -> String {
         var h = FNV()
         for p in records.prefix(400) {
             h.add(p.key.rawValue); h.add("\(Int(p.updatedAt.timeIntervalSince1970))"); h.add(p.isCompleted ? "1" : "0")
         }
         for (k, r) in ratings.sorted(by: { $0.key.rawValue < $1.key.rawValue }) { h.add(k.rawValue); h.add("\(r.rating)") }
+        if !watchlist.isEmpty {
+            h.add("wl")
+            for w in watchlist.sorted(by: { $0.key.rawValue < $1.key.rawValue }) { h.add(w.key.rawValue) }
+        }
+        if !notInterested.isEmpty {
+            h.add("ni")
+            for k in notInterested.sorted(by: { $0.rawValue < $1.rawValue }) { h.add(k.rawValue) }
+        }
+        if let contentFilter {
+            h.add("cf"); h.add(String(describing: contentFilter))
+        }
         // Off never matches a file built while it was on (so its rows aren't shown).
         return "\(category.rawValue):\(records.count):\(String(h.value, radix: 16))" + (tasteRows ? "" : ":plain")
     }

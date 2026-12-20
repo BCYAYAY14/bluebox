@@ -223,15 +223,18 @@ final class StubHTTP: HTTPClient, @unchecked Sendable {
         #expect(SupabaseSetupFiles.accountSettingsMigrationSQL == (try file("migrations/20261029000000_account_settings.sql")))
         #expect(SupabaseSetupFiles.listsMigrationSQL == (try file("migrations/20261029100000_lists.sql")))
         #expect(SupabaseSetupFiles.realtimePrivateMigrationSQL == (try file("migrations/20261030000000_realtime_private.sql")))
+        #expect(SupabaseSetupFiles.watchTogetherMigrationSQL == (try file("migrations/20261031000000_watch_together.sql")))
+        #expect(SupabaseSetupFiles.blockAnonymousSyncMigrationSQL == (try file("migrations/20261213000000_block_anonymous_sync.sql")))
     }
 
-    /// setup.sql is the five migrations in order, so a project with only the
+    /// setup.sql is the migrations in order, so a project with only the
     /// first ones gets exactly the rest from the later migrations.
     @Test func setupSQLIsTheMigrationsInOrder() throws {
         let setup = SupabaseSetupFiles.setupSQL
-        #expect(setup.hasSuffix(SupabaseSetupFiles.realtimePrivateMigrationSQL))
+        #expect(setup.hasSuffix(SupabaseSetupFiles.blockAnonymousSyncMigrationSQL))
         #expect(setup.contains(SupabaseSetupFiles.profilesMigrationSQL + "\n\n" + SupabaseSetupFiles.accountSettingsMigrationSQL
-                               + "\n\n" + SupabaseSetupFiles.listsMigrationSQL + "\n\n" + SupabaseSetupFiles.realtimePrivateMigrationSQL))
+                               + "\n\n" + SupabaseSetupFiles.listsMigrationSQL + "\n\n" + SupabaseSetupFiles.realtimePrivateMigrationSQL
+                               + "\n\n" + SupabaseSetupFiles.watchTogetherMigrationSQL + "\n\n" + SupabaseSetupFiles.blockAnonymousSyncMigrationSQL))
         #expect(setup.contains(try file("migrations/20261027000000_library_sync.sql")))
     }
 }

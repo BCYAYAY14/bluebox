@@ -110,12 +110,15 @@ import Testing
 
     @Test func skipsWhatCantPlayAndReadsLenientNumbers() throws {
         let response = try parse(StreamFixtures.mixedKinds, addon: "x")
-        #expect(response.releases.count == 2)
-        let base32 = response.releases[0]
+        #expect(response.releases.count == 3)
+        let proxy = response.releases[0]
+        #expect(proxy.url?.absoluteString == "https://cdn.example.com/needs-headers.mp4")
+        #expect(proxy.requestHeaders == ["Referer": "https://x"])
+        let base32 = response.releases[1]
         #expect(base32.infoHash == "6162636465666768696a6b6c6d6e6f7071727374")
         #expect(base32.fileIndex == 2)                     // "2" as a string
         #expect(base32.seeders == 7)
-        let direct = response.releases[1]
+        let direct = response.releases[2]
         #expect(direct.isDebrid && direct.cache == .unknown)
         #expect(direct.sizeBytes == 642_000_000)           // videoSize as a string
         #expect(direct.resolution == "1080p")
@@ -149,9 +152,11 @@ import Testing
     }
 
     @Test func rejectsAddonsThatCantFindReleases() throws {
-        // Lists alone are fine now (rows on Home); TV channels alone aren't.
+        // Lists alone (Home) and TV channel catalogs (Live) are accepted; anime-only with no catalogs isn't.
         try AddonClient.validate(try manifest(StreamFixtures.catalogOnlyManifest))
-        #expect(throws: AddonError.noStreams("Just Channels")) { try AddonClient.validate(try manifest(StreamFixtures.channelsOnlyManifest)) }
+        let channels = try manifest(StreamFixtures.channelsOnlyManifest)
+        try AddonClient.validate(channels)
+        #expect(channels.liveCatalogs.map(\.catalogID) == ["live"])
         #expect(throws: AddonError.noStreams("Anime Only")) { try AddonClient.validate(try manifest(StreamFixtures.animeOnlyManifest)) }
         #expect(throws: AddonError.needsConfiguration("Needs Setup")) { try AddonClient.validate(try manifest(StreamFixtures.needsConfigManifest)) }
     }

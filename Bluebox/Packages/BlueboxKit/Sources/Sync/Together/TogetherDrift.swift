@@ -56,6 +56,10 @@ public struct DriftCorrector: Sendable {
         return .nudge(rate: Float(Double(rate) * (1 + change)))
     }
 
+    /// Marks that an external rate nudge (such as an immediate post-command nudge)
+    /// is active so the next in-tolerance check restores the room's rate.
+    public mutating func markNudging() { nudging = true }
+
     /// Forget any nudge (after a seek, a pause or a new title).
     public mutating func reset() { nudging = false }
 }

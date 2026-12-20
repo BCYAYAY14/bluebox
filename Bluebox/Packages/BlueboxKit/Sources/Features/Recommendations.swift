@@ -46,14 +46,38 @@ enum QualityBar {
 // MARK: - Taste beyond genres
 
 /// What taste reads from a title page you've opened: its genres, director,
-/// first three actors and keywords.
+/// first three actors, keywords, release date, original language, and runtime.
 struct TitleTraits: Hashable, Sendable {
     var genres: [Int]
     var people: [CreditPerson]
     var keywords: [Keyword]
+    var releaseDate: Date?
+    var originalLanguage: String?
+    var runtimeMinutes: Int?
 
-    init(genres: [Int], people: [CreditPerson] = [], keywords: [Keyword] = []) {
-        self.genres = genres; self.people = people; self.keywords = keywords
+    init(
+        genres: [Int],
+        people: [CreditPerson] = [],
+        keywords: [Keyword] = [],
+        releaseDate: Date? = nil,
+        originalLanguage: String? = nil,
+        runtimeMinutes: Int? = nil
+    ) {
+        self.genres = genres
+        self.people = people
+        self.keywords = keywords
+        self.releaseDate = releaseDate
+        self.originalLanguage = originalLanguage
+        self.runtimeMinutes = runtimeMinutes
+    }
+
+    /// Lightweight traits from a catalog `Title` (without needing a detail fetch).
+    init(_ title: Title) {
+        self.init(
+            genres: title.genreIDs,
+            releaseDate: title.releaseDate,
+            originalLanguage: title.originalLanguage
+        )
     }
 
     /// Directors (and a show's creators) and the top three billed actors.
@@ -61,7 +85,28 @@ struct TitleTraits: Hashable, Sendable {
         let makers = detail.crew.filter { $0.role == "Director" || $0.role == "Creator" }
         var seen = Set<Int>()
         let people = (makers + detail.cast.prefix(3)).filter { seen.insert($0.id).inserted }
-        self.init(genres: detail.title.genreIDs, people: people, keywords: Array((detail.keywords ?? []).prefix(12)))
+        self.init(
+            genres: detail.title.genreIDs,
+            people: people,
+            keywords: Array((detail.keywords ?? []).prefix(12)),
+            releaseDate: detail.title.releaseDate,
+            originalLanguage: detail.originalLanguage ?? detail.title.originalLanguage,
+            runtimeMinutes: detail.title.kind == .movie ? detail.runtimeMinutes : nil
+        )
+    }
+}
+
+/// Weighted movie runtime sweet-spot learnt from finished/liked films.
+struct RuntimePreference: Equatable, Sendable {
+    let meanMinutes: Double
+    let stdDevMinutes: Double
+    let sampleCount: Int
+
+    /// Gaussian match in `0...1` around `meanMinutes` (stdDev floored at 20 minutes).
+    func affinity(for runtimeMinutes: Int) -> Double {
+        let sigma = max(20.0, stdDevMinutes)
+        let z = (Double(runtimeMinutes) - meanMinutes) / sigma
+        return exp(-0.5 * z * z)
     }
 }
 
@@ -80,12 +125,28 @@ struct TasteProfile: Equatable, Sendable {
     var genres: [Int: Double] = [:]
     var people: [Int: LearntTrait] = [:]
     var keywords: [Int: LearntTrait] = [:]
+    /// Era / decade affinity keyed by decade start year (e.g. 1990, 2000, 2010, 2020).
+    var decades: [Int: Double] = [:]
+    /// Original language affinity keyed by lowercase ISO 639-1 code (e.g. "ko", "ja", "en").
+    var languages: [String: Double] = [:]
+    /// Movie runtime sweet-spot (nil until at least 2 positive movie runtimes are observed).
+    var runtimePreference: RuntimePreference? = nil
 
     var isEmpty: Bool { genres.values.allSatisfy { $0 <= 0 } }
 
     /// Genres you like, strongest first.
     var topGenres: [Int] {
         genres.filter { $0.value > 0 }.sorted { ($0.value, -$0.key) > ($1.value, -$1.key) }.map(\.key)
+    }
+
+    /// Decades you like, strongest first.
+    var topDecades: [Int] {
+        decades.filter { $0.value > 0 }.sorted { ($0.value, $0.key) > ($1.value, $1.key) }.map(\.key)
+    }
+
+    /// Original languages you like, strongest first.
+    var topLanguages: [String] {
+        languages.filter { $0.value > 0 }.sorted { ($0.value, $1.key) > ($1.value, $0.key) }.map(\.key)
     }
 
     /// People and keywords count once they've turned up in two of your
@@ -121,6 +182,7 @@ extension TasteRules {
             for g in Set(traits[key]?.genres ?? []) { out.genres[g, default: 0] += notInterestedWeight }
         }
         var seen = Set<MediaKey>()
+        var runtimeSamples: [(minutes: Double, weight: Double)] = []
         func add(_ key: MediaKey, weight w: Double, date: Date) {
             guard w != 0, let t = traits[key] else { return }
             let v = w * decay(since: date, now: now)
@@ -139,13 +201,34 @@ extension TasteRules {
                 if w > 0 { trait.titles += 1 }
                 out.keywords[k] = trait
             }
+            if let date = t.releaseDate {
+                out.decades[TFIDFWeights.decade(of: date), default: 0] += v
+            }
+            if let lang = t.originalLanguage?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(), !lang.isEmpty {
+                out.languages[lang, default: 0] += v
+            }
+            if key.isMovie, let mins = t.runtimeMinutes, mins > 0, v > 0 {
+                runtimeSamples.append((Double(mins), v))
+            }
         }
         for w in watched {
             seen.insert(w.key)
-            add(w.key, weight: weight(base: w.base, rating: ratings[w.key]?.rating), date: w.lastWatched)
+            add(w.key, weight: weight(base: w.base, entry: ratings[w.key]), date: w.lastWatched)
         }
         for (key, r) in ratings where !seen.contains(key) && (key.isMovie || key.isSeries) {
-            add(key, weight: weight(base: 0, rating: r.rating), date: r.date)
+            add(key, weight: weight(base: 0, entry: r), date: r.date)
+        }
+        if runtimeSamples.count >= 2 {
+            let totalWeight = runtimeSamples.reduce(0) { $0 + $1.weight }
+            if totalWeight > 0 {
+                let mean = runtimeSamples.reduce(0) { $0 + $1.minutes * $1.weight } / totalWeight
+                let variance = runtimeSamples.reduce(0) { $0 + pow($1.minutes - mean, 2) * $1.weight } / totalWeight
+                out.runtimePreference = RuntimePreference(
+                    meanMinutes: mean,
+                    stdDevMinutes: max(20.0, variance.squareRoot()),
+                    sampleCount: runtimeSamples.count
+                )
+            }
         }
         return out
     }

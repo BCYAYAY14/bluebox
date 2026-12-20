@@ -44,6 +44,93 @@ import Testing
 
     // MARK: Delivery
 
+    @Test func theKeyboardCanClearSearchButCannotRetargetALateEdit() {
+        let search = RemoteKeyboard(host: "tv", field: nil)
+        #expect(search.action("", sent: "", host: "tv", focus: nil) == nil)
+        #expect(search.action("", sent: "Dune", host: "tv", focus: nil) == .go(.search("")))
+        #expect(search.action("Dune", sent: "", host: "mac", focus: nil) == nil)
+        let field = RemoteKeyboard(host: "tv", field: "search")
+        #expect(field.action("Dune", sent: "", host: "tv", focus: "search") == .text("Dune"))
+        #expect(field.action("Dune", sent: "", host: "tv", focus: "other") == nil)
+        #expect(field != RemoteKeyboard(host: "tv", field: "search"))
+    }
+
+    @Test func changingAccountWhileSignedInReplacesTheChannelAndClearsTheTarget() async {
+        let server = URL(string: "https://example.invalid")!
+        let first = FakeRemoteHub(), second = FakeRemoteHub()
+        let old = first.link("old"), new = second.link("new")
+        await old.start()
+        await new.start()
+        let phone = RemoteControl(defaults: Self.defaults(), now: { Date() }, timing: Self.fast)
+        defer { phone.update(wanted: false, player: nil, makeChannel: second.link("phone").make) }
+        phone.update(wanted: true, player: nil, identity: .init(server: server, userID: "one"), makeChannel: first.link("phone").make)
+        #expect(await until { phone.channelState == .joined })
+        _ = await old.send(.device(.init(id: "old", name: "Old TV", kind: .appleTV, controllable: true)))
+        #expect(await until { phone.controlled?.id == "old" })
+        phone.target = "old"
+        phone.update(wanted: true, player: nil, identity: .init(server: server, userID: "two"), makeChannel: second.link("phone").make)
+        #expect(phone.target == nil)
+        #expect(phone.devices.isEmpty)
+        #expect(await until { phone.channelState == .joined })
+        _ = await old.send(.device(.init(id: "old", name: "Old TV", kind: .appleTV, controllable: true)))
+        _ = await new.send(.device(.init(id: "new", name: "New TV", kind: .appleTV, controllable: true)))
+        #expect(await until { phone.controlled?.id == "new" })
+        #expect(phone.devices.map(\.id) == ["new"])
+    }
+
+    @Test func aDroppedSearchCannotReopenAfterHome() async throws {
+        let p = await appPair()
+        p.hub.dropCommands = true
+        p.phone.send(.go(.search("Dune")))
+        #expect(await until { p.hub.sent.contains { if case .command = $0 { true } else { false } } })
+        p.hub.dropCommands = false
+        p.phone.send(.go(.home))
+        #expect(await until { p.handler.log.contains("go home") })
+        try await Task.sleep(for: .milliseconds(160))
+        #expect(p.handler.log == ["go home"])
+    }
+
+    @Test func disconnectDropsCommandsQueuedBehindASeek() async throws {
+        let p = try await pair()
+        #expect(await until { p.phone.nowPlaying != nil })
+        p.engine.holdSeek = true
+        p.phone.send(.seek(42))
+        #expect(await until { p.engine.seekGate != nil })
+        let gate = try #require(p.engine.seekGate)
+        p.phone.send(.audio("a2"))
+        #expect(await until { p.hub.sent.filter { if case .ack = $0 { true } else { false } }.count >= 2 })
+        p.mac.update(wanted: false, player: p.player, makeChannel: p.macLink.make)
+        gate.resume()
+        #expect(await until { p.engine.snapshot.position == 42 })
+        for _ in 0..<10 { await Task.yield() }
+        #expect(p.engine.snapshot.selectedAudioID == "a1")
+    }
+
+    @Test func requestTitlesRequireTheOpenRemoteAndTheSelectedTV() async throws {
+        let hub = FakeRemoteHub()
+        let phone = RemoteControl(defaults: Self.defaults(id: "phone"), now: { Date() }, timing: Self.fast)
+        let tv = hub.link("tv"), link = hub.link("phone")
+        await tv.start()
+        phone.acceptsRequests = true
+        phone.screenOpen = true
+        phone.update(wanted: true, player: nil, makeChannel: link.make)
+        #expect(await until { phone.channelState == .joined })
+        _ = await tv.send(.device(RemoteDevice(id: "tv", name: "TV", kind: .appleTV, controllable: true)))
+        #expect(await until { phone.controlled?.id == "tv" })
+        #expect(await until { hub.sent.contains { if case .device(let d) = $0 { d.requestTarget == "tv" } else { false } } })
+        _ = await tv.send(.requestTitle(from: "other", to: "phone", title: "Wrong TV"))
+        _ = await tv.send(.requestTitle(from: "tv", to: "other", title: "Wrong phone"))
+        _ = await tv.send(.requestTitle(from: "tv", to: "phone", title: "Sintel"))
+        #expect(await until { phone.requestedTitle != nil })
+        #expect(phone.requestedTitle == "Sintel")
+        phone.screenOpen = false
+        #expect(phone.requestedTitle == nil)
+        _ = await tv.send(.requestTitle(from: "tv", to: "phone", title: "Closed"))
+        _ = await tv.send(.device(RemoteDevice(id: "tv", name: "Renamed", kind: .appleTV, controllable: true)))
+        #expect(await until { phone.controlled?.name == "Renamed" })
+        #expect(phone.requestedTitle == nil)
+    }
+
     /// Was: a command sent while the Mac reconnected (every 40 minutes for a
     /// new token, on any network blip, after sleep) vanished, and the remote
     /// snapped back four seconds later.
@@ -584,7 +671,17 @@ final class RemoteTestEngine: PlaybackEngine {
     }
     func play() { snapshot.status = .playing }
     func pause() { snapshot.status = .paused }
-    func seek(to seconds: TimeInterval) async { seeks.append(seconds); snapshot.position = seconds }
+    var holdSeek = false
+    var seekGate: CheckedContinuation<Void, Never>?
+    func seek(to seconds: TimeInterval) async {
+        seeks.append(seconds)
+        if holdSeek {
+            holdSeek = false
+            await withCheckedContinuation { seekGate = $0 }
+            seekGate = nil
+        }
+        snapshot.position = seconds
+    }
     func scrub(to seconds: TimeInterval) { scrubs.append(seconds) }
     func setRate(_ rate: Float) { snapshot.rate = rate }
     func selectAudio(_ trackID: String?) { snapshot.selectedAudioID = trackID }

@@ -7,16 +7,21 @@ public struct SupabaseConfig: Sendable, Equatable {
     public let publishableKey: String
 
     public init?(url: String?, publishableKey: String?) {
-        guard let url = url?.trimmingCharacters(in: .whitespaces), let key = publishableKey?.trimmingCharacters(in: .whitespaces),
+        guard let url = url?.trimmingCharacters(in: .whitespacesAndNewlines),
+              let key = publishableKey?.trimmingCharacters(in: .whitespacesAndNewlines),
               !key.isEmpty, !key.hasPrefix("YOUR_"), !url.contains("YOUR-PROJECT"),
-              let parsed = URL(string: url), parsed.scheme == "https" || parsed.host == "localhost" || parsed.host == "127.0.0.1",
-              parsed.host != nil,
+              let parsed = URL(string: url),
+              let scheme = parsed.scheme?.lowercased(),
+              let host = parsed.host?.lowercased(), !host.isEmpty,
+              scheme == "https" || (scheme == "http" && Self.localHosts.contains(host)),
               // Never hold a key that bypasses row level security, wherever it came from.
               !SupabaseKeyKind(key).isPrivileged
         else { return nil }
         self.url = parsed
         self.publishableKey = key
     }
+
+    private static let localHosts: Set<String> = ["localhost", "127.0.0.1", "[::1]", "::1"]
 
     /// Reads `SupabaseURL` / `SupabasePublishableKey` from an Info.plist, which
     /// the app targets fill from `Config/Secrets.xcconfig`. Nil when unset.

@@ -3,14 +3,13 @@ import Foundation
 
 // First run (design/mockups-onboarding-2026-12-11.html, all A): a welcome
 // flow over the whole window on a fresh install, then a Finish Setting Up
-// card on Home for whatever was skipped, which moves to the profile menu when
-// it's closed and goes away for good once everything is done.
+// card on Home until it is closed or everything is done.
 
 /// Whether the welcome flow has run, and the checklist's place.
 enum SetupFlow {
     /// Bool: the welcome flow finished or was skipped on this device.
     static let doneKey = "bluebox.onboarding.done"
-    /// Bool: the Home card was closed; the list lives in the profile menu.
+    /// Bool: the Home card was closed on this device.
     static let cardClosedKey = "bluebox.setupChecklist.closed"
     /// Bool: today's welcome card was closed. A device that closed it was set
     /// up before the flow existed, so it never sees the flow.
@@ -20,7 +19,7 @@ enum SetupFlow {
     /// updating from an older version has closed the old card, seen the AI
     /// sheet, made profiles or has a library, and goes straight to Home.
     static func isFreshInstall(defaults: UserDefaults = .standard, profiles: Int, hasLibrary: Bool) -> Bool {
-        !defaults.bool(forKey: doneKey) && !defaults.bool(forKey: legacyCardKey)
+        !defaults.bool(forKey: doneKey) && !defaults.bool(forKey: legacyCardKey) && !defaults.bool(forKey: cardClosedKey)
             && defaults.integer(forKey: AINotice.seenKey) == 0 && profiles <= 1 && !hasLibrary
     }
 

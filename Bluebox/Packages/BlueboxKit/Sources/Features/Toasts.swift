@@ -62,10 +62,29 @@ public struct AppToast: Identifiable, Equatable {
     public static func == (a: AppToast, b: AppToast) -> Bool { a.id == b.id }
 }
 
+/// An action expires with its own underlying operation. Never put a new
+/// action on a waiting list where it could expire before it is shown.
+enum NoticePriority {
+    static func shouldWait(visibleAction: String?, urgent: Bool, hasAction: Bool) -> Bool {
+        visibleAction == "Undo" && !urgent && !hasAction
+    }
+}
+
 extension AppModel {
-    /// Shows a toast, replacing any on screen.
     public func showToast(_ toast: AppToast) {
+        if NoticePriority.shouldWait(visibleAction: self.toast?.actionTitle, urgent: toast.style == .error,
+                                     hasAction: toast.action != nil) {
+            waitingToast = toast
+            return
+        }
+        waitingToast = nil
         self.toast = toast
+    }
+
+    func dismissToast(_ shown: AppToast) {
+        guard toast == shown else { return }
+        toast = waitingToast
+        waitingToast = nil
     }
 
     /// Logs a failure and shows it as a toast in words the user can act on,
@@ -107,7 +126,7 @@ public struct ToastHost: ViewModifier {
                     .transition(Motion.slide(from: .bottom, reduceMotion))
                     .task(id: toast.id) {
                         AccessibilityNotification.Announcement("\(toast.title). \(toast.message ?? "")").post()
-                        try? await Task.sleep(for: toast.duration)
+                        do { try await Task.sleep(for: toast.duration) } catch { return }
                         dismiss(toast)
                     }
                     .zIndex(10)
@@ -130,7 +149,7 @@ public struct ToastHost: ViewModifier {
     }
 
     private func dismiss(_ toast: AppToast) {
-        if model.toast == toast { model.toast = nil }
+        model.dismissToast(toast)
     }
 }
 

@@ -179,6 +179,23 @@ public final class TraktModel {
         } while syncAgain && isConnected
     }
 
+    // MARK: Custom & Liked Lists (independent of Sync Lists with Trakt)
+
+    /// Fetches the user's own Trakt lists and liked Trakt lists for browsing
+    /// and pinning to Home. Does not require `syncsLists` to be enabled.
+    public func fetchCustomLists() async throws -> (own: [TraktExternalList], liked: [TraktExternalList]) {
+        guard let client, isConnected else { throw TraktError.notConnected }
+        async let own = client.userLists()
+        async let liked = client.likedLists()
+        return try await (own, liked)
+    }
+
+    /// Fetches movie and show items for a Trakt custom list.
+    public func fetchListItems(user: String, listID: String, limit: Int? = nil) async throws -> [TraktExternalListItem] {
+        guard let client, isConnected else { throw TraktError.notConnected }
+        return try await client.listItems(user: user, listID: listID, limit: limit)
+    }
+
     static func describe(_ error: Error) -> String {
         (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
     }

@@ -7,6 +7,7 @@ import SwiftUI
 /// image, the network is down, or the sample catalog is active).
 public struct ArtworkView: View {
     let url: URL?
+    let fallbackURL: URL?
     let fallbackTitle: String
     let kind: Artwork.Kind
     let pixelWidth: Int
@@ -16,16 +17,28 @@ public struct ArtworkView: View {
     /// title would otherwise keep showing the fallback's title for the new one.
     @State private var failedURL: URL?
 
+    private struct LoadKey: Equatable {
+        let url: URL?
+        let fallbackURL: URL?
+    }
+
     /// - Parameter showsFallbackTitle: false where the screen already shows the title over the art.
-    public init(url: URL?, fallbackTitle: String, kind: Artwork.Kind, pixelWidth: Int, showsFallbackTitle: Bool = true) {
-        self.url = url; self.fallbackTitle = fallbackTitle; self.kind = kind; self.pixelWidth = pixelWidth
+    public init(url: URL?, fallbackURL: URL? = nil, fallbackTitle: String, kind: Artwork.Kind, pixelWidth: Int, showsFallbackTitle: Bool = true) {
+        self.url = url; self.fallbackURL = fallbackURL; self.fallbackTitle = fallbackTitle; self.kind = kind; self.pixelWidth = pixelWidth
         self.showsFallbackTitle = showsFallbackTitle
     }
 
     public var body: some View {
         // A poster decoded before (scrolled back into view, another screen)
         // draws in this first frame, with no placeholder flash or fade.
-        let shown = url.flatMap { ImagePipeline.shared.cachedNow($0, maxPixelWidth: pixelWidth) } ?? image
+        let cachedPrimary = (failedURL == url ? nil : url).flatMap { ImagePipeline.shared.cachedNow($0, maxPixelWidth: pixelWidth) }
+        let cachedFallback = (failedURL == url || url == nil)
+            ? fallbackURL.flatMap { ImagePipeline.shared.cachedNow($0, maxPixelWidth: pixelWidth) }
+            : nil
+        let shown = cachedPrimary ?? cachedFallback ?? image
+        let allFailed = (url == nil && fallbackURL == nil)
+            || (fallbackURL == nil && failedURL == url)
+            || (fallbackURL != nil && failedURL == fallbackURL)
         ZStack {
             if let image = shown {
                 Image(decorative: image, scale: 1)
@@ -33,7 +46,7 @@ public struct ArtworkView: View {
                     .aspectRatio(contentMode: .fill)
                     .transition(.opacity)
             } else {
-                GeneratedArtwork(title: fallbackTitle, kind: kind, showsTitle: showsFallbackTitle && (url == nil || failedURL == url))
+                GeneratedArtwork(title: fallbackTitle, kind: kind, showsTitle: showsFallbackTitle && allFailed)
                     // Stays fully drawn under the arriving image until it has faded in,
                     // then goes: both fading at once let the black page show through
                     // in a dim flash on every poster.
@@ -41,23 +54,33 @@ public struct ArtworkView: View {
             }
         }
         .clipped()
-        .task(id: url) { await load() }
+        .task(id: LoadKey(url: url, fallbackURL: fallbackURL)) { await load() }
         .accessibilityHidden(true)
     }
 
     private func load() async {
-        guard let url else { image = nil; return }
-        if let hit = ImagePipeline.shared.cachedNow(url, maxPixelWidth: pixelWidth) {
-            // CGImage isn't Equatable: an unconditional write re-renders the cell.
-            if image !== hit { image = hit }
-            return
+        let candidates = [url, fallbackURL].compactMap { $0 }
+        guard !candidates.isEmpty else { image = nil; return }
+        var lastFailed: URL?
+        for candidate in candidates {
+            if let lastFailed, candidate == lastFailed { continue }
+            if let hit = ImagePipeline.shared.cachedNow(candidate, maxPixelWidth: pixelWidth) {
+                if let lastFailed { failedURL = lastFailed }
+                // CGImage isn't Equatable: an unconditional write re-renders the cell.
+                if image !== hit { image = hit }
+                return
+            }
+            do {
+                let img = try await ImagePipeline.shared.image(for: candidate, maxPixelWidth: pixelWidth)
+                if let lastFailed { failedURL = lastFailed }
+                withAnimation(Motion.appear) { image = img }
+                return
+            } catch {
+                if Task.isCancelled { return }
+                lastFailed = candidate
+            }
         }
-        do {
-            let img = try await ImagePipeline.shared.image(for: url, maxPixelWidth: pixelWidth)
-            withAnimation(Motion.appear) { image = img }
-        } catch {
-            if !Task.isCancelled { failedURL = url }
-        }
+        if let lastFailed { failedURL = lastFailed }
     }
 }
 
@@ -146,23 +169,27 @@ public struct ProgressStrip: View {
 public struct PosterCard: View {
     let title: String
     let url: URL?
+    let fallbackURL: URL?
     let width: CGFloat
     let progress: Double?
     let badge: String?
+    let ratingBadge: String?
     let isDownloaded: Bool
     @State private var hovering = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Decoded at the screen's own pixel density, not a fixed 2×.
     @Environment(\.displayScale) private var displayScale
 
-    public init(title: String, url: URL?, width: CGFloat, progress: Double? = nil, badge: String? = nil, isDownloaded: Bool = false) {
-        self.title = title; self.url = url; self.width = width; self.progress = progress; self.badge = badge
+    public init(title: String, url: URL?, fallbackURL: URL? = nil, width: CGFloat, progress: Double? = nil,
+                badge: String? = nil, ratingBadge: String? = nil, isDownloaded: Bool = false) {
+        self.title = title; self.url = url; self.fallbackURL = fallbackURL; self.width = width
+        self.progress = progress; self.badge = badge; self.ratingBadge = ratingBadge
         self.isDownloaded = isDownloaded
     }
 
     public var body: some View {
         ZStack(alignment: .bottom) {
-            ArtworkView(url: url, fallbackTitle: title, kind: .poster, pixelWidth: Int(width * displayScale))
+            ArtworkView(url: url, fallbackURL: fallbackURL, fallbackTitle: title, kind: .poster, pixelWidth: Int(width * displayScale))
                 .frame(width: width, height: width * 1.5)
             if let progress { ProgressStrip(fraction: progress) }
         }
@@ -170,7 +197,13 @@ public struct PosterCard: View {
             if let badge { BadgeView(text: badge).padding(Spacing.s) }
         }
         .overlay(alignment: .topTrailing) {
-            if isDownloaded { DownloadedBadge().padding(6).transition(Motion.pop(reduceMotion, scale: 0.6)) }
+            if ratingBadge != nil || isDownloaded {
+                VStack(alignment: .trailing, spacing: 4) {
+                    if let ratingBadge { PosterRatingBadge(text: ratingBadge) }
+                    if isDownloaded { DownloadedBadge().transition(Motion.pop(reduceMotion, scale: 0.6)) }
+                }
+                .padding(6)
+            }
         }
         // A download finishing pops its badge on rather than cutting to it.
         .animation(Motion.snappy(reduceMotion), value: isDownloaded)
@@ -179,7 +212,9 @@ public struct PosterCard: View {
         .modifier(HoverHighlight(on: $hovering))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title)
-        .accessibilityValue([progress.map { "\(Int(($0 * 100).rounded())) percent watched" }, isDownloaded ? "Downloaded" : nil]
+        .accessibilityValue([ratingBadge.map { "Rated \($0) out of 10" },
+                             progress.map { "\(Int(($0 * 100).rounded())) percent watched" },
+                             isDownloaded ? "Downloaded" : nil]
             .compactMap { $0 }.joined(separator: ", "))
     }
 }
@@ -268,6 +303,8 @@ public struct BadgeView: View {
 /// sideways, so on the Mac these are the way through a row.
 public struct ShelfRow<Item: Identifiable, Card: View>: View {
     let title: String
+    let verbatimTitle: Bool
+    let badge: RowSourceBadge?
     let items: [Item]
     let inset: CGFloat
     let itemWidth: CGFloat?
@@ -282,15 +319,17 @@ public struct ShelfRow<Item: Identifiable, Card: View>: View {
     @State private var hover = ShelfHover()
     @State private var rowWidth: CGFloat = 0
 
-    public init(_ title: String, items: [Item], inset: CGFloat, itemWidth: CGFloat? = nil, seeAll: (() -> Void)? = nil,
+    public init(_ title: String, verbatimTitle: Bool = false, badge: RowSourceBadge? = nil,
+                items: [Item], inset: CGFloat, itemWidth: CGFloat? = nil, seeAll: (() -> Void)? = nil,
                 prefetch: ((Item) -> URL?)? = nil, @ViewBuilder card: @escaping (Item) -> Card) {
-        self.title = title; self.items = items; self.inset = inset; self.itemWidth = itemWidth
+        self.title = title; self.verbatimTitle = verbatimTitle; self.badge = badge
+        self.items = items; self.inset = inset; self.itemWidth = itemWidth
         self.seeAll = seeAll; self.prefetch = prefetch; self.card = card
     }
 
     public var body: some View {
         VStack(alignment: .leading, spacing: Spacing.xs) {
-            SectionHeader(title, action: seeAll)
+            SectionHeader(title, verbatimTitle: verbatimTitle, badge: badge, action: seeAll)
                 .padding(.horizontal, inset)
             ScrollView(.horizontal) {
                 LazyHStack(alignment: .top, spacing: Spacing.cardGap) {

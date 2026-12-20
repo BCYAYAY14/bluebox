@@ -87,6 +87,11 @@ struct PrivacySettingsPage: View {
                 FeatureToggle("Use This Device as a Remote", isOn: $switches.useAsRemote,
                               detail: "Offers to control what's playing on your other devices, over your own Supabase project.")
                     .settingsRow("Use This Device as a Remote")
+                #if os(iOS)
+                if UIDevice.current.userInterfaceIdiom == .phone {
+                    RequestSiteField().settingsRow("Request Site")
+                }
+                #endif
                 #endif
             } header: {
                 Text(SettingsPage.thisDeviceTitle)

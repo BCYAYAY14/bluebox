@@ -93,13 +93,17 @@ public struct PlaybackResource: Sendable, Hashable {
     /// Security-scoped URL (e.g. a bookmarked folder) the player must hold
     /// access to while reading `url`. Nil for network and in-container files.
     public let securityScopedRoot: URL?
+    /// Add-on flagged the stream as `notWebReady` (prefer VLC over AVPlayer).
+    public let preferVLC: Bool
 
     public init(
         variant: MediaVariant, url: URL, httpHeaders: [String: String] = [:],
-        externalSubtitles: [ExternalSubtitle] = [], expiresAt: Date? = nil, securityScopedRoot: URL? = nil
+        externalSubtitles: [ExternalSubtitle] = [], expiresAt: Date? = nil, securityScopedRoot: URL? = nil,
+        preferVLC: Bool = false
     ) {
         self.variant = variant; self.url = url; self.httpHeaders = httpHeaders
         self.externalSubtitles = externalSubtitles; self.expiresAt = expiresAt; self.securityScopedRoot = securityScopedRoot
+        self.preferVLC = preferVLC
     }
 }
 
