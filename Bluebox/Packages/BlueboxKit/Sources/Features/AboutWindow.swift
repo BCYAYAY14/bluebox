@@ -59,7 +59,7 @@ public struct AboutWindowView: View {
 
     /// What Bluebox is, in a line.
     static let summary = "A personal movie and TV player for your own sources: add-ons, torrents, debrid services, Jellyfin and your files."
-    static let copyright = "© 2026 BCYAYAY14"
+    static let copyright = "© 2026 aloosely"
 }
 
 /// Raised grey pill buttons, as the rest of Bluebox draws secondary actions

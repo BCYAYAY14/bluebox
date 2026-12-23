@@ -4,15 +4,15 @@
 
 <br><br>
 
-<a href="https://bcyayay14.github.io/bluebox/add.html?to=altstore"><img src="https://img.shields.io/badge/Add_to_AltStore-3D7AFF?style=for-the-badge&logo=appstore&logoColor=white" alt="Add to AltStore"></a>
+<a href="https://aloosely.github.io/bluebox/add.html?to=altstore"><img src="https://img.shields.io/badge/Add_to_AltStore-3D7AFF?style=for-the-badge&logo=appstore&logoColor=white" alt="Add to AltStore"></a>
 &nbsp;
 <a href="#iphone-and-ipad"><img src="https://img.shields.io/badge/Add_to_FlareStore-1C1C1E?style=for-the-badge&logo=appstore&logoColor=white" alt="Add to FlareStore"></a>
 &nbsp;
-<a href="https://github.com/BCYAYAY14/bluebox/releases/latest/download/Bluebox-mac.dmg"><img src="https://img.shields.io/badge/Download_for_Mac-1C1C1E?style=for-the-badge&logo=apple&logoColor=white" alt="Download for Mac"></a>
+<a href="https://github.com/aloosely/bluebox/releases/latest/download/Bluebox-mac.dmg"><img src="https://img.shields.io/badge/Download_for_Mac-1C1C1E?style=for-the-badge&logo=apple&logoColor=white" alt="Download for Mac"></a>
 &nbsp;
 <a href="#apple-tv-beta"><img src="https://img.shields.io/badge/Apple_TV-beta-1C1C1E?style=for-the-badge&logo=appletv&logoColor=white" alt="Apple TV (beta)"></a>
 
-<sub><a href="https://github.com/BCYAYAY14/bluebox/releases/latest">Latest release</a> · iOS 18 and later · Apple silicon Macs · tvOS 18 and later (beta) · <a href="https://bcyayay14.github.io/bluebox/">Docs</a> · <a href="https://bcyayay14.github.io/bluebox/faq.html">FAQ</a> · <a href="CHANGELOG.md">Changelog</a> · <a href="LICENSE">MIT licence</a></sub>
+<sub><a href="https://github.com/aloosely/bluebox/releases/latest">Latest release</a> · iOS 18 and later · Apple silicon Macs · tvOS 18 and later (beta) · <a href="https://aloosely.github.io/bluebox/">Docs</a> · <a href="https://aloosely.github.io/bluebox/faq.html">FAQ</a> · <a href="CHANGELOG.md">Changelog</a> · <a href="LICENSE">MIT licence</a></sub>
 
 </div>
 
@@ -20,7 +20,7 @@
 
 Bluebox is a free, open-source movie and TV app for iPhone, iPad, Mac and Apple TV, styled like Netflix. It doesn't host anything: it plays what you bring, from Stremio add-ons, torrents, debrid services, Jellyfin, Emby, Plex, WebDAV and your own files.
 
-**New here?** The [documentation](https://bcyayay14.github.io/bluebox/) covers installing, adding sources, the player, the remote and Watch Party, and the [Help and FAQ](https://bcyayay14.github.io/bluebox/faq.html) page walks through what to do when something goes wrong.
+**New here?** The [documentation](https://aloosely.github.io/bluebox/) covers installing, adding sources, the player, the remote and Watch Party, and the [Help and FAQ](https://aloosely.github.io/bluebox/faq.html) page walks through what to do when something goes wrong.
 
 **On this page:** [Install](#install) · [At a glance](#at-a-glance) · [Everything it does](#everything-it-does) · [Building from source](#building-from-source) · [Good to know](#good-to-know)
 
@@ -28,25 +28,25 @@ Bluebox is a free, open-source movie and TV app for iPhone, iPad, Mac and Apple 
 
 ### iPhone and iPad
 
-**AltStore, SideStore or Feather:** tap **[Add to AltStore](https://bcyayay14.github.io/bluebox/add.html?to=altstore)** on your iPhone. The [add page](https://bcyayay14.github.io/bluebox/add.html) also has SideStore and Feather buttons.
+**AltStore, SideStore or Feather:** tap **[Add to AltStore](https://aloosely.github.io/bluebox/add.html?to=altstore)** on your iPhone. The [add page](https://aloosely.github.io/bluebox/add.html) also has SideStore and Feather buttons.
 
 **FlareStore, ESign or anything else:** add this source (use the copy button on the right of the box), then open **Bluebox** in it and tap **Get**. New versions show up there as updates.
 
 ```
-https://raw.githubusercontent.com/BCYAYAY14/bluebox/main/source.json
+https://raw.githubusercontent.com/aloosely/bluebox/main/source.json
 ```
 
-Prefer the file? [Download the latest IPA](https://github.com/BCYAYAY14/bluebox/releases/latest/download/Bluebox.ipa) and sideload it.
+Prefer the file? [Download the latest IPA](https://github.com/aloosely/bluebox/releases/latest/download/Bluebox.ipa) and sideload it.
 
 ### Mac
 
-[Download Bluebox for Mac](https://github.com/BCYAYAY14/bluebox/releases/latest/download/Bluebox-mac.dmg), open the DMG and drag **Bluebox** to **Applications**. It isn't notarized, so the first time you open it macOS says it can't check it: click **Done**, then go to **System Settings › Privacy & Security**, scroll down and click **Open Anyway** next to Bluebox. macOS only asks once per version. Needs macOS 15 or later on an Apple silicon Mac.
+[Download Bluebox for Mac](https://github.com/aloosely/bluebox/releases/latest/download/Bluebox-mac.dmg), open the DMG and drag **Bluebox** to **Applications**. It isn't notarized, so the first time you open it macOS says it can't check it: click **Done**, then go to **System Settings › Privacy & Security**, scroll down and click **Open Anyway** next to Bluebox. macOS only asks once per version. Needs macOS 15 or later on an Apple silicon Mac.
 
 ### Apple TV (beta)
 
-> **Beta: not yet tried on a real Apple TV.** It has only run on Apple's tvOS simulator so far. If you try it, please [say how it went](https://github.com/BCYAYAY14/bluebox/issues): whether it opens, plays an MKV, fills the Top Shelf and takes your sources from the iPhone.
+> **Beta: not yet tried on a real Apple TV.** It has only run on Apple's tvOS simulator so far. If you try it, please [say how it went](https://github.com/aloosely/bluebox/issues): whether it opens, plays an MKV, fills the Top Shelf and takes your sources from the iPhone.
 
-1. [Download the Apple TV IPA](https://github.com/BCYAYAY14/bluebox/releases/latest/download/Bluebox-tv.ipa).
+1. [Download the Apple TV IPA](https://github.com/aloosely/bluebox/releases/latest/download/Bluebox-tv.ipa).
 2. On the Apple TV, open **Settings › Remotes and Devices › Remote App and Devices**, so a computer on the same network can pair with it.
 3. Install the IPA with [Sideloadly](https://sideloadly.io) (Mac or Windows: choose the Apple TV, drop in the IPA, sign in with your Apple ID and click **Start**) or [atvloadly](https://github.com/bitxeno/atvloadly) (Docker on Linux, and it refreshes the app for you).
 
@@ -58,19 +58,19 @@ On the TV there are no files to open, so folders and .torrent files stay on the 
 
 <table>
 <tr>
-<td width="50%" valign="top"><a href="https://bcyayay14.github.io/bluebox/sources.html"><img src="docs/images/sources.png" alt="Settings › Sources and Torrents & Debrid on the Mac"></a><br><b>Plays what you bring.</b> Add-ons, torrents, debrid, Jellyfin, Emby, Plex, WebDAV and your own files.</td>
-<td width="50%" valign="top"><a href="https://bcyayay14.github.io/bluebox/watch-party.html"><img src="docs/images/party.png" alt="Watch Party: a friend's invitation, with who's ready and their own copy found"></a><br><b>Watch Party.</b> Watch in step with friends, with a lobby, chat and reactions.</td>
+<td width="50%" valign="top"><a href="https://aloosely.github.io/bluebox/sources.html"><img src="docs/images/sources.png" alt="Settings › Sources and Torrents & Debrid on the Mac"></a><br><b>Plays what you bring.</b> Add-ons, torrents, debrid, Jellyfin, Emby, Plex, WebDAV and your own files.</td>
+<td width="50%" valign="top"><a href="https://aloosely.github.io/bluebox/watch-party.html"><img src="docs/images/party.png" alt="Watch Party: a friend's invitation, with who's ready and their own copy found"></a><br><b>Watch Party.</b> Watch in step with friends, with a lobby, chat and reactions.</td>
 </tr>
 <tr>
-<td valign="top"><a href="https://bcyayay14.github.io/bluebox/remote.html"><img src="docs/images/remote.png" alt="The iPhone remote with Skip Intro in front of a title page"></a><br><b>Your iPhone drives the Mac.</b> Browse, play, skip and pick tracks from a touch pad.</td>
-<td valign="top"><a href="https://bcyayay14.github.io/bluebox/player.html"><img src="docs/images/stats.png" alt="Stats for nerds: the live graph, video, buffer and torrent details over a film"></a><br><b>A proper player.</b> Subtitles in your style, tracks, chapters, skip intro and stats for nerds.</td>
+<td valign="top"><a href="https://aloosely.github.io/bluebox/remote.html"><img src="docs/images/remote.png" alt="The iPhone remote with Skip Intro in front of a title page"></a><br><b>Your iPhone drives the Mac.</b> Browse, play, skip and pick tracks from a touch pad.</td>
+<td valign="top"><a href="https://aloosely.github.io/bluebox/player.html"><img src="docs/images/stats.png" alt="Stats for nerds: the live graph, video, buffer and torrent details over a film"></a><br><b>A proper player.</b> Subtitles in your style, tracks, chapters, skip intro and stats for nerds.</td>
 </tr>
 <tr>
-<td valign="top"><a href="https://bcyayay14.github.io/bluebox/profiles.html"><img src="docs/images/profiles.png" alt="Who's Watching, and Settings › Profiles"></a><br><b>Profiles and Kids.</b> Each with its own lists and progress; maturity limits and PINs.</td>
-<td valign="top"><a href="https://bcyayay14.github.io/bluebox/sources.html#downloads"><img src="docs/images/downloads.png" alt="Downloads on the Mac and iPhone"></a><br><b>Downloads.</b> Whole seasons offline; Smart Downloads keep the next episodes ready.</td>
+<td valign="top"><a href="https://aloosely.github.io/bluebox/profiles.html"><img src="docs/images/profiles.png" alt="Who's Watching, and Settings › Profiles"></a><br><b>Profiles and Kids.</b> Each with its own lists and progress; maturity limits and PINs.</td>
+<td valign="top"><a href="https://aloosely.github.io/bluebox/sources.html#downloads"><img src="docs/images/downloads.png" alt="Downloads on the Mac and iPhone"></a><br><b>Downloads.</b> Whole seasons offline; Smart Downloads keep the next episodes ready.</td>
 </tr>
 <tr>
-<td valign="top"><a href="https://bcyayay14.github.io/bluebox/"><img src="docs/images/colours.png" alt="Settings › Appearance with the ten theme colours, and Settings › Language"></a><br><b>Your colour, your language.</b> Ten theme colours, with the icon to match, and nine languages.</td>
+<td valign="top"><a href="https://aloosely.github.io/bluebox/"><img src="docs/images/colours.png" alt="Settings › Appearance with the ten theme colours, and Settings › Language"></a><br><b>Your colour, your language.</b> Ten theme colours, with the icon to match, and nine languages.</td>
 <td valign="top"><a href="#apple-tv-beta"><img src="docs/images/appletv.png" alt="Bluebox on Apple TV: a title page with its full-screen picture"></a><br><b>Apple TV (beta).</b> Tabs along the top, full-screen title pages and the Top Shelf.</td>
 </tr>
 </table>

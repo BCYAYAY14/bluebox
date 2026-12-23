@@ -5,7 +5,7 @@ import AppKit
 import UpdateVerification
 #endif
 
-/// A newer Bluebox on GitHub (BCYAYAY14/bluebox's latest release).
+/// A newer Bluebox on GitHub (aloosely/bluebox's latest release).
 public struct AvailableUpdate: Equatable, Sendable {
     public var version: String
     /// The release's page, for the notes and the downloads.
@@ -97,7 +97,7 @@ public final class AppUpdater {
     private let now: @Sendable () -> Date
     private var installTask: Task<Void, Never>?
 
-    static let repository = "BCYAYAY14/bluebox"
+    static let repository = "aloosely/bluebox"
     public static let releasesPage = URL(string: "https://github.com/\(repository)/releases/latest")!
     /// The FlareStore / AltStore source Bluebox's IPA comes from (scripts/ipa-source.py).
     static let ipaSource = URL(string: "https://raw.githubusercontent.com/\(repository)/main/source.json")!

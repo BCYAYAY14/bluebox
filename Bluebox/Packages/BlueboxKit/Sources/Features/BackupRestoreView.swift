@@ -722,9 +722,13 @@ struct SendSnapshotToAppleTVSheet: View {
                 .foregroundStyle(Palette.textSecondary)
             BackupTag(text: snapshot.diffSummary.headline, accent: true)
             if sender.tvs.isEmpty {
-                HStack(spacing: Spacing.m) {
-                    ProgressView()
-                    Text("Looking for Apple TVs…").foregroundStyle(Palette.textSecondary)
+                if let browseError = sender.browseError {
+                    AccountErrorText(text: browseError)
+                } else {
+                    HStack(spacing: Spacing.m) {
+                        ProgressView()
+                        Text("Looking for Apple TVs…").foregroundStyle(Palette.textSecondary)
+                    }
                 }
             } else {
                 VStack(spacing: 0) {
@@ -743,6 +747,7 @@ struct SendSnapshotToAppleTVSheet: View {
                     }
                 }
             }
+            KeyHandoffManualAddressSection(sender: sender)
         case .connecting:
             HStack(spacing: Spacing.m) {
                 ProgressView()

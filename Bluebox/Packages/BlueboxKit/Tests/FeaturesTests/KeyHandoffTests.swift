@@ -84,6 +84,43 @@ struct KeyHandoffTests {
         #expect(arrived == bundle)
     }
 
+    @Test func parseAddressAcceptsHostAndPortAndRejectsMalformedInput() {
+        #expect(KeyHandoffSender.parseAddress("192.168.1.20:51234")?.host == "192.168.1.20")
+        #expect(KeyHandoffSender.parseAddress("192.168.1.20:51234")?.port == 51234)
+        #expect(KeyHandoffSender.parseAddress("  apple-tv.local:8080 \n")?.host == "apple-tv.local")
+        #expect(KeyHandoffSender.parseAddress("  apple-tv.local:8080 \n")?.port == 8080)
+        #expect(KeyHandoffSender.parseAddress("[fe80::1]:51234")?.host == "fe80::1")
+        #expect(KeyHandoffSender.parseAddress("[fe80::1]:51234")?.port == 51234)
+        #expect(KeyHandoffSender.parseAddress("") == nil)
+        #expect(KeyHandoffSender.parseAddress("192.168.1.20") == nil)
+        #expect(KeyHandoffSender.parseAddress("192.168.1.20:0") == nil)
+        #expect(KeyHandoffSender.parseAddress("192.168.1.20:70000") == nil)
+        #expect(KeyHandoffSender.parseAddress(":51234") == nil)
+        #expect(KeyHandoffSender.parseAddress("fe80::1:51234") == nil)
+    }
+
+    /// Direct IP:port fallback (no Bonjour browsing): pair, compare, send, receive.
+    @MainActor @Test(.timeLimit(.minutes(1))) func anIPhoneSendsKeysDirectlyByAddressWithoutBonjour() async throws {
+        let receiver = KeyHandoffReceiver()
+        receiver.start(name: "Direct Test TV")
+        defer { receiver.stop() }
+        let port = try #require(await until { receiver.listenPort })
+
+        let sender = KeyHandoffSender()
+        defer { sender.stop() }
+        let address = "127.0.0.1:\(port)"
+        await sender.pair(address: address)
+        guard case .comparing(let phoneCode, _) = sender.phase else { Issue.record("not paired: \(sender.phase)"); return }
+        let tvCode = await until { if case .comparing(let code, _) = receiver.phase { code } else { nil } }
+        #expect(tvCode == phoneCode)
+
+        let bundle = KeyBundle(tmdb: "tmdb-direct", debridProvider: .torBox, debridKey: "tb-key")
+        await sender.send(bundle)
+        #expect(sender.phase == .sent(tv: address))
+        let arrived = await until { if case .received(let b, _) = receiver.phase { b } else { nil } }
+        #expect(arrived == bundle)
+    }
+
     @MainActor private func until<T>(seconds: Double = 20, _ value: @MainActor () -> T?) async -> T? {
         let end = Date().addingTimeInterval(seconds)
         while Date() < end {

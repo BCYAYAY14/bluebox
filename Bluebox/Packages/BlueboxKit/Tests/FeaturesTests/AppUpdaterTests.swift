@@ -79,8 +79,8 @@ import Testing
     }
 
     static let update = AvailableUpdate(
-        version: "1.0.15", page: URL(string: "https://github.com/BCYAYAY14/bluebox/releases/tag/ipa-1.0.15")!,
-        macDMG: URL(string: "https://github.com/BCYAYAY14/bluebox/releases/download/ipa-1.0.15/Bluebox-mac.dmg")!,
+        version: "1.0.15", page: URL(string: "https://github.com/aloosely/bluebox/releases/tag/ipa-1.0.15")!,
+        macDMG: URL(string: "https://github.com/aloosely/bluebox/releases/download/ipa-1.0.15/Bluebox-mac.dmg")!,
         macDMGDigest: "sha256:" + String(repeating: "ab", count: 32), macDMGSize: 100,
         notes: "### Player\n- Faster subtitles.\n", published: nil)
 
@@ -250,7 +250,7 @@ import Testing
 
     @Test func readsTheReleaseGitHubReturns() throws {
         let json = """
-        {"tag_name": "ipa-1.0.15", "html_url": "https://github.com/BCYAYAY14/bluebox/releases/tag/ipa-1.0.15",
+        {"tag_name": "ipa-1.0.15", "html_url": "https://github.com/aloosely/bluebox/releases/tag/ipa-1.0.15",
          "published_at": "2026-10-30T12:00:00Z", "body": "### Fixed\\n- A thing.",
          "assets": [{"name": "Bluebox.ipa", "browser_download_url": "https://example.com/a.ipa", "size": 5},
                     {"name": "Bluebox-mac.dmg", "browser_download_url": "https://example.com/b.dmg", "size": 74868736,
@@ -281,13 +281,13 @@ import Testing
         ### Fixed
         - The updater quits.
 
-        [Everything that changed in 1.0.15](https://github.com/BCYAYAY14/bluebox/blob/main/CHANGELOG.md#1015)
+        [Everything that changed in 1.0.15](https://github.com/aloosely/bluebox/blob/main/CHANGELOG.md#1015)
         """)
         #expect(notes.sections == [
             .init(title: "Player", points: ["Subtitles switch without a rebuffer.", "**Bold** stays inline."]),
             .init(title: "Fixed", points: ["The updater quits."]),
         ])
-        #expect(notes.fullNotes == URL(string: "https://github.com/BCYAYAY14/bluebox/blob/main/CHANGELOG.md#1015"))
+        #expect(notes.fullNotes == URL(string: "https://github.com/aloosely/bluebox/blob/main/CHANGELOG.md#1015"))
         #expect(ReleaseNotes(markdown: "").isEmpty)
         #expect(ReleaseNotes(markdown: "Just a line.").sections == [.init(title: nil, points: ["Just a line."])])
     }

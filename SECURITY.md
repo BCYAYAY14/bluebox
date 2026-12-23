@@ -4,7 +4,7 @@
 
 Please report security problems privately, not in a public issue.
 
-Use GitHub's private vulnerability reporting: on [BCYAYAY14/bluebox](https://github.com/BCYAYAY14/bluebox), open the **Security** tab and choose **Report a vulnerability**. Only the maintainer sees the report, and the fix can be discussed and credited there before anything is public.
+Use GitHub's private vulnerability reporting: on [aloosely/bluebox](https://github.com/aloosely/bluebox), open the **Security** tab and choose **Report a vulnerability**. Only the maintainer sees the report, and the fix can be discussed and credited there before anything is public.
 
 Please include:
 

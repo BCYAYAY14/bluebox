@@ -7694,6 +7694,112 @@
       "extractionState": "manual",
       "localizations": {}
     },
+    "Apple TV Address (IP:port)": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple TV-Adresse (IP:Port)"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dirección del Apple TV (IP:puerto)"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adresse de l’Apple TV (IP:port)"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Indirizzo Apple TV (IP:porta)"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple TVのアドレス（IP:ポート）"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple TV 주소 (IP:포트)"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Endereço da Apple TV (IP:porta)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple TV 地址（IP:端口）"
+          }
+        }
+      }
+    },
+    "Apple TV not showing up?": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple TV wird nicht angezeigt?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿No aparece el Apple TV?"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L’Apple TV n’apparaît pas ?"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple TV non compare?"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple TVが表示されませんか？"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple TV가 표시되지 않나요?"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A Apple TV não aparece?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有显示 Apple TV？"
+          }
+        }
+      }
+    },
     "Apple didn't return a sign-in token.": {
       "extractionState": "manual",
       "localizations": {
@@ -22436,6 +22542,59 @@
           "stringUnit": {
             "state": "translated",
             "value": "连接 Trakt 以浏览你的列表"
+          }
+        }
+      }
+    },
+    "Connect by Address": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Per Adresse verbinden"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conectar por dirección"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se connecter par adresse"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connetti tramite indirizzo"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アドレスで接続"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "주소로 연결"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conectar por endereço"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通过地址连接"
           }
         }
       }
@@ -38087,6 +38246,112 @@
           "stringUnit": {
             "state": "translated",
             "value": "请输入不含登录信息或查询参数的网址。"
+          }
+        }
+      }
+    },
+    "Enter the address shown on your Apple TV's Account & Sync screen.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gib die Adresse ein, die auf deinem Apple TV unter „Account & Sync“ angezeigt wird."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Introduce la dirección que aparece en la pantalla Cuenta y sincronización de tu Apple TV."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saisissez l’adresse affichée sur l’écran Compte et synchronisation de votre Apple TV."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inserisci l’indirizzo mostrato nella schermata Account e sincronizzazione della tua Apple TV."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple TVの「アカウントと同期」画面に表示されているアドレスを入力してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple TV의 계정 및 동기화 화면에 표시된 주소를 입력하세요."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Digite o endereço mostrado na tela Conta e Sincronização da sua Apple TV."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "输入 Apple TV 上“账户与同步”界面显示的地址。"
+          }
+        }
+      }
+    },
+    "Enter the address shown on your Apple TV, like 192.168.1.20:51234.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gib die auf deinem Apple TV angezeigte Adresse ein, z. B. 192.168.1.20:51234."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Introduce la dirección que aparece en tu Apple TV, por ejemplo 192.168.1.20:51234."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saisissez l’adresse affichée sur votre Apple TV, par exemple 192.168.1.20:51234."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inserisci l’indirizzo mostrato sulla tua Apple TV, ad esempio 192.168.1.20:51234."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple TVに表示されているアドレス（例：192.168.1.20:51234）を入力してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple TV에 표시된 주소를 입력하세요(예: 192.168.1.20:51234)."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Digite o endereço mostrado na sua Apple TV, como 192.168.1.20:51234."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "输入 Apple TV 上显示的地址，例如 192.168.1.20:51234。"
           }
         }
       }
@@ -69691,6 +69956,59 @@
           "stringUnit": {
             "state": "translated",
             "value": "Debrid 服务尚未准备好"
+          }
+        }
+      }
+    },
+    "Not showing up? Enter this address on your iPhone:": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wird nicht angezeigt? Gib diese Adresse auf deinem iPhone ein:"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿No aparece? Introduce esta dirección en tu iPhone:"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "N’apparaît pas ? Saisissez cette adresse sur votre iPhone :"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Non compare? Inserisci questo indirizzo sul tuo iPhone:"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "表示されない場合は、iPhoneでこのアドレスを入力してください："
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "표시되지 않나요? iPhone에 이 주소를 입력하세요:"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não aparece? Digite este endereço no seu iPhone:"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有显示？请在 iPhone 上输入此地址："
           }
         }
       }

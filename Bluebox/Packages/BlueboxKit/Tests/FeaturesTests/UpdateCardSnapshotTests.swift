@@ -18,7 +18,7 @@ import Testing
         let update = AvailableUpdate(
             version: "1.0.15", page: AppUpdater.releasesPage, macDMG: URL(string: "https://example.com/Bluebox-mac.dmg"),
             macDMGDigest: nil, macDMGSize: 74_868_736,
-            notes: "### Player\n- Subtitles from OpenSubtitles show in the track list as soon as they're found.\n- Switching subtitles mid-episode no longer rebuffers.\n\n### Security\n- Signing in to a different account asks what happens to this device's library.\n\n[Everything that changed in 1.0.15](https://github.com/BCYAYAY14/bluebox/blob/main/CHANGELOG.md)",
+            notes: "### Player\n- Subtitles from OpenSubtitles show in the track list as soon as they're found.\n- Switching subtitles mid-episode no longer rebuffers.\n\n### Security\n- Signing in to a different account asks what happens to this device's library.\n\n[Everything that changed in 1.0.15](https://github.com/aloosely/bluebox/blob/main/CHANGELOG.md)",
             published: Date(timeIntervalSince1970: 1_793_361_600))
         let checked = Date().addingTimeInterval(-600)
         let states: [(String, AppUpdater.State)] = [

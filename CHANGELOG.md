@@ -1,6 +1,15 @@
 # Changelog
 
-Find downloads for iPhone, iPad, Mac and Apple TV on the [Releases](https://github.com/BCYAYAY14/bluebox/releases) page. The AltStore source carries the iPhone and iPad app.
+Find downloads for iPhone, iPad, Mac and Apple TV on the [Releases](https://github.com/aloosely/bluebox/releases) page. The AltStore source carries the iPhone and iPad app.
+
+## 1.4.1 (23 December 2026)
+
+### Apple TV and handoff
+- Send to Apple TV now shows the Apple TV's local IP address and port, so iPhones running in LiveContainer or on networks that block Bonjour can connect directly by address with the same 6-digit verification code.
+- Key handoff discovery, listener and connection errors now appear in Settings → Advanced → App Log for easier troubleshooting.
+
+### Updates and links
+- Updated update checks, Watch Party invite links, AltStore source links and documentation to `aloosely/bluebox`.
 
 ## 1.4.0 (20 December 2026)
 

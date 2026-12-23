@@ -15,6 +15,16 @@
       "category": "entertainment",
       "versions": [
         {
+          "version": "1.4.1",
+          "buildVersion": "34",
+          "date": "2026-12-23T10:26:54Z",
+          "localizedDescription": "Apple TV and handoff\n• Send to Apple TV now shows the Apple TV's local IP address and port, so iPhones running in LiveContainer or on networks that block Bonjour can connect directly by address with the same 6-digit verification code.\n• Key handoff discovery, listener and connection errors now appear in Settings → Advanced → App Log for easier troubleshooting.\n\nUpdates and links\n• Updated update checks, Watch Party invite links, AltStore source links and documentation to `aloosely/bluebox`.\n\nEverything that changed: https://github.com/aloosely/bluebox/blob/main/CHANGELOG.md",
+          "downloadURL": "https://github.com/aloosely/bluebox/releases/download/ipa-1.4.1/Bluebox-1.4.1.ipa",
+          "size": 44374628,
+          "sha256": "86fb8f4279732b21f4df5f24219c8009f091c2e12952ef20165075a90c0bdc6f",
+          "minOSVersion": "18.0"
+        },
+        {
           "version": "1.4.0",
           "buildVersion": "33",
           "date": "2026-12-20T00:24:10Z",
@@ -263,11 +273,11 @@
           "NSSpeechRecognitionUsageDescription": "Bluebox listens to the film's soundtrack on this device to line subtitles up with the speech (Sync to the Audio)."
         }
       },
-      "version": "1.4.0",
-      "versionDate": "2026-12-20T00:24:10Z",
-      "versionDescription": "Home and discovery\n• Drag rows in Edit Home to reorder them on iPhone, iPad and Mac.\n• Dismiss Finish Setup once and the reminder stays out of Home and the profile menu.\n• Pin lists from Trakt and MDBList, tune your recommendations, pick something at random and check upcoming releases on the calendar.\n• Choose poster ratings, import a Letterboxd history and browse the add-on directory or import add-ons from Stremio.\n\nLive TV, add-ons and watch parties\n• Browse channels and sports from compatible live add-ons, switch feeds and jump back to the live edge.\n• Add a Nuvio repository and choose which plugins to enable on this device.\n• Watch parties have updated invitations, reconnection and playback synchronization.\n\nBackups and troubleshooting\n• Export and restore a backup or transfer it from an iPhone.\n• Settings → Advanced → App Log keeps recent events across restarts and can filter errors.\n\nApple TV (beta)\n• Continue Watching shows time left, and the picture and synopsis follow the title you settle on.\n• Browse a season with episode details alongside the list.\n• The player shows the current release, subtitle language and when you'll finish.\n• Compare releases with the one playing and see why a match is recommended.\n• Larger search results, a preview of the selected Settings section and clearer focus make it easier to navigate from the sofa.\n\nYour iPhone remote\n• Jump to Library, New & Hot or Settings on Apple TV and type into supported search and name fields from the phone.\n• Preview online subtitles, adjust their timing, compare releases and open player controls on a paired device.\n• A phone and Apple TV on the same account can send commands directly over the local network.\n• Check a source from the TV, test it again or finish setup on your phone.\n\nSubtitles\n• Search Online shows matches as each site answers.\n• Each profile can choose which add-ons to use for subtitles.\n• On Apple TV, pick the line you just heard to bring text subtitles back into sync.\n• Save a language and a preference for hearing-impaired captions for one show.\n• Choose a softer white for HDR subtitles while keeping your usual style for SDR.\n• Check downloads for missing subtitles, retry eligible searches together and review uncertain matches before saving.\n\nLibrary and Wrapped\n• Put a show On Hold to clear it from Continue Watching without losing your place.\n• Wrapped adapts to shorter Mac windows and iPad rotation so the story controls and sharing options stay in reach.\n• Undo stays available for eight seconds when routine updates arrive.\n\nEverything that changed: https://github.com/BCYAYAY14/bluebox/blob/main/CHANGELOG.md",
-      "downloadURL": "https://github.com/BCYAYAY14/bluebox/releases/download/ipa-1.4.0/Bluebox-1.4.0.ipa",
-      "size": 44364527
+      "version": "1.4.1",
+      "versionDate": "2026-12-23T10:26:54Z",
+      "versionDescription": "Apple TV and handoff\n• Send to Apple TV now shows the Apple TV's local IP address and port, so iPhones running in LiveContainer or on networks that block Bonjour can connect directly by address with the same 6-digit verification code.\n• Key handoff discovery, listener and connection errors now appear in Settings → Advanced → App Log for easier troubleshooting.\n\nUpdates and links\n• Updated update checks, Watch Party invite links, AltStore source links and documentation to `aloosely/bluebox`.\n\nEverything that changed: https://github.com/aloosely/bluebox/blob/main/CHANGELOG.md",
+      "downloadURL": "https://github.com/aloosely/bluebox/releases/download/ipa-1.4.1/Bluebox-1.4.1.ipa",
+      "size": 44374628
     }
   ],
   "news": []

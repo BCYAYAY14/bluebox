@@ -407,7 +407,7 @@ public struct TogetherInvite: Hashable, Sendable {
     }
 
     /// The join page on Bluebox's GitHub Pages, which every chat app makes
-    /// tappable: https://bcyayay14.github.io/bluebox/party.html#K7QM2XDP&p=<host>&k=<key>.
+    /// tappable: https://aloosely.github.io/bluebox/party.html#K7QM2XDP&p=<host>&k=<key>.
     /// The page shows the invitation with Open in Bluebox (`url`) and Get Bluebox.
     /// Everything after the # stays in the browser, so GitHub never sees the server or key.
     public var webURL: URL { webURL() }
@@ -430,7 +430,7 @@ public struct TogetherInvite: Hashable, Sendable {
         return c.url!
     }
 
-    static let webHost = "bcyayay14.github.io"
+    static let webHost = "aloosely.github.io"
     static let webPath = "/bluebox/party.html"
 
     /// Reads a bluebox://party link or the join page's web link.

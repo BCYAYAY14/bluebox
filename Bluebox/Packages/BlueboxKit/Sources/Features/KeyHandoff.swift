@@ -1,5 +1,8 @@
 import Addons
 import CryptoKit
+#if canImport(Darwin)
+import Darwin
+#endif
 import Domain
 import Foundation
 import Network
@@ -107,7 +110,7 @@ enum KeyHandoffMessage: Codable, Equatable, Sendable {
 }
 
 enum KeyHandoffError: LocalizedError, Equatable {
-    case closed, tooLarge, unexpected, commitmentMismatch, cantOpen, localNetworkDenied, timedOut
+    case closed, tooLarge, unexpected, commitmentMismatch, cantOpen, localNetworkDenied, timedOut, invalidAddress
 
     var errorDescription: String? {
         switch self {
@@ -116,6 +119,7 @@ enum KeyHandoffError: LocalizedError, Equatable {
         case .commitmentMismatch, .cantOpen: String(localized: "The keys couldn't be checked, so they weren't used. Try again.")
         case .localNetworkDenied: String(localized: "Allow Local Network access for Bluebox in Settings to send keys to your Apple TV.")
         case .timedOut: String(localized: "The connection timed out. Make sure both devices are on the same Wi-Fi network and try again.")
+        case .invalidAddress: String(localized: "Enter the address shown on your Apple TV, like 192.168.1.20:51234.")
         }
     }
 
@@ -123,6 +127,16 @@ enum KeyHandoffError: LocalizedError, Equatable {
         if case .dns(let code) = error, code == DNSServiceErrorType(kDNSServiceErr_PolicyDenied) { return true }
         if case .posix(let code) = error, code == .EPERM { return true }
         return false
+    }
+
+    static func errorCode(_ error: Error) -> Int? {
+        guard let nw = error as? NWError else { return nil }
+        switch nw {
+        case .dns(let code): return Int(code)
+        case .posix(let code): return Int(code.rawValue)
+        case .tls(let code): return Int(code)
+        default: return nil
+        }
     }
 }
 
@@ -252,19 +266,38 @@ final class KeyHandoffReceiver {
     }
 
     private(set) var phase: Phase = .starting
+    /// TCP port once the listener is ready (used for direct IP fallback when Bonjour is unavailable).
+    private(set) var listenPort: UInt16?
+    /// Local `ip:port` shown on Apple TV so an iPhone can connect directly without Bonjour.
+    private(set) var listenAddress: String?
     private var listener: NWListener?
     private var current: KeyHandoffConnection?
 
     func start(name: String) {
         guard listener == nil else { return }
+        DiagnosticTrail.shared.record(.network, .local, .started)
         do {
             let listener = try NWListener(using: .tcp)
             listener.service = NWListener.Service(name: name, type: KeyHandoffConnection.serviceType)
             listener.stateUpdateHandler = { [weak self] state in
                 Task { @MainActor in
+                    guard let self, self.listener === listener else { return }
                     switch state {
-                    case .ready: if self?.phase == .starting { self?.phase = .waiting }
-                    case .failed(let e): self?.phase = .failed(e.localizedDescription)
+                    case .ready:
+                        let port = listener.port?.rawValue
+                        self.listenPort = port
+                        if let port, let ip = Self.localIPv4Address() {
+                            self.listenAddress = "\(ip):\(port)"
+                        }
+                        DiagnosticTrail.shared.record(.network, .local, .ok, code: port.map(Int.init))
+                        if self.phase == .starting { self.phase = .waiting }
+                    case .waiting(let e):
+                        let result: DiagnosticTrail.Result = KeyHandoffError.isPolicyDenied(e) ? .unauthorized : .failed
+                        DiagnosticTrail.shared.record(.network, .waiting, result, code: KeyHandoffError.errorCode(e))
+                    case .failed(let e):
+                        let result: DiagnosticTrail.Result = KeyHandoffError.isPolicyDenied(e) ? .unauthorized : .failed
+                        DiagnosticTrail.shared.record(.network, .local, result, code: KeyHandoffError.errorCode(e))
+                        self.phase = .failed(e.localizedDescription)
                     default: break
                     }
                 }
@@ -275,6 +308,7 @@ final class KeyHandoffReceiver {
             listener.start(queue: .main)
             self.listener = listener
         } catch {
+            DiagnosticTrail.shared.record(.network, .local, .failed, code: KeyHandoffError.errorCode(error))
             phase = .failed(error.localizedDescription)
         }
     }
@@ -282,6 +316,36 @@ final class KeyHandoffReceiver {
     func stop() {
         listener?.cancel(); listener = nil
         current?.cancel(); current = nil
+        listenPort = nil
+        listenAddress = nil
+    }
+
+    /// Best local IPv4 address for direct LAN pairing (prefers Ethernet/Wi-Fi `en*`).
+    static func localIPv4Address() -> String? {
+        #if canImport(Darwin)
+        var ifaddr: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&ifaddr) == 0, let first = ifaddr else { return nil }
+        defer { freeifaddrs(ifaddr) }
+        var fallback: String?
+        var ptr: UnsafeMutablePointer<ifaddrs>? = first
+        while let current = ptr {
+            defer { ptr = current.pointee.ifa_next }
+            let flags = Int32(current.pointee.ifa_flags)
+            guard (flags & IFF_UP) != 0, (flags & IFF_RUNNING) != 0, (flags & IFF_LOOPBACK) == 0,
+                  let addr = current.pointee.ifa_addr, addr.pointee.sa_family == UInt8(AF_INET) else { continue }
+            var sin = addr.withMemoryRebound(to: sockaddr_in.self, capacity: 1) { $0.pointee }
+            var buffer = [CChar](repeating: 0, count: Int(INET_ADDRSTRLEN))
+            guard inet_ntop(AF_INET, &sin.sin_addr, &buffer, socklen_t(INET_ADDRSTRLEN)) != nil else { continue }
+            let ip = String(decoding: buffer.prefix { $0 != 0 }.map(UInt8.init(bitPattern:)), as: UTF8.self)
+            guard !ip.hasPrefix("169.254.") else { continue }
+            let iface = String(cString: current.pointee.ifa_name)
+            if iface == "en0" || iface == "en1" { return ip }
+            if fallback == nil { fallback = ip }
+        }
+        return fallback
+        #else
+        return nil
+        #endif
     }
 
     /// After Not Now or a failure: wait for the next iPhone.
@@ -402,26 +466,32 @@ final class KeyHandoffSender {
 
     private(set) var tvs: [FoundTV] = []
     private(set) var phase: Phase = .browsing
+    /// Non-fatal Bonjour browsing error (e.g. blocked under LiveContainer); manual IP pairing still works.
+    private(set) var browseError: String?
     private var browser: NWBrowser?
     private var connection: KeyHandoffConnection?
     private var sealingKey: SymmetricKey?
 
     func startBrowsing() {
         guard browser == nil else { return }
+        browseError = nil
+        DiagnosticTrail.shared.record(.network, .search, .started)
         let browser = NWBrowser(for: .bonjour(type: KeyHandoffConnection.serviceType, domain: nil), using: .tcp)
         browser.stateUpdateHandler = { [weak self] state in
             Task { @MainActor in
                 guard let self, self.browser === browser else { return }
                 switch state {
+                case .ready:
+                    self.browseError = nil
+                    DiagnosticTrail.shared.record(.network, .search, .ok)
                 case .failed(let e):
-                    let message = KeyHandoffError.isPolicyDenied(e)
-                        ? KeyHandoffError.localNetworkDenied.localizedDescription
-                        : e.localizedDescription
-                    if case .browsing = self.phase { self.phase = .failed(message) }
+                    let denied = KeyHandoffError.isPolicyDenied(e)
+                    DiagnosticTrail.shared.record(.network, .search, denied ? .unauthorized : .failed,
+                                                  code: KeyHandoffError.errorCode(e))
+                    self.browseError = denied ? KeyHandoffError.localNetworkDenied.localizedDescription : e.localizedDescription
                 case .waiting(let e) where KeyHandoffError.isPolicyDenied(e):
-                    if case .browsing = self.phase {
-                        self.phase = .failed(KeyHandoffError.localNetworkDenied.localizedDescription)
-                    }
+                    DiagnosticTrail.shared.record(.network, .search, .unauthorized, code: KeyHandoffError.errorCode(e))
+                    self.browseError = KeyHandoffError.localNetworkDenied.localizedDescription
                 default: break
                 }
             }
@@ -431,10 +501,51 @@ final class KeyHandoffSender {
                 guard case .service(let name, _, _, _) = result.endpoint else { return nil }
                 return FoundTV(name: name, endpoint: result.endpoint)
             }.sorted { $0.name < $1.name }
-            Task { @MainActor in self?.tvs = found }
+            Task { @MainActor in
+                guard let self, self.browser === browser else { return }
+                if self.tvs.count != found.count {
+                    DiagnosticTrail.shared.record(.network, .search, found.isEmpty ? .empty : .ok, count: found.count)
+                }
+                self.tvs = found
+            }
         }
         browser.start(queue: .main)
         self.browser = browser
+    }
+
+    /// Parses a direct `host:port` (or `[ipv6]:port`) address typed by the user.
+    nonisolated static func parseAddress(_ raw: String) -> (host: String, port: UInt16)? {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        let host: String
+        let portString: Substring
+        if trimmed.hasPrefix("[") {
+            guard let close = trimmed.firstIndex(of: "]"),
+                  let colon = trimmed[close...].firstIndex(of: ":"),
+                  colon == trimmed.index(after: close) else { return nil }
+            host = String(trimmed[trimmed.index(after: trimmed.startIndex)..<close])
+            portString = trimmed[trimmed.index(after: colon)...]
+        } else {
+            guard let colon = trimmed.lastIndex(of: ":") else { return nil }
+            let hostPart = trimmed[..<colon]
+            guard !hostPart.contains(":") else { return nil }
+            host = String(hostPart)
+            portString = trimmed[trimmed.index(after: colon)...]
+        }
+        guard !host.isEmpty, let port = UInt16(portString), port > 0 else { return nil }
+        return (host, port)
+    }
+
+    /// Connects directly to an Apple TV by `ip:port`, bypassing Bonjour discovery.
+    func pair(address raw: String) async {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let parsed = Self.parseAddress(trimmed),
+              let port = NWEndpoint.Port(rawValue: parsed.port) else {
+            phase = .failed(KeyHandoffError.invalidAddress.localizedDescription)
+            return
+        }
+        let endpoint = NWEndpoint.hostPort(host: NWEndpoint.Host(parsed.host), port: port)
+        await pair(with: FoundTV(name: trimmed, endpoint: endpoint))
     }
 
     func stop() {
@@ -447,6 +558,7 @@ final class KeyHandoffSender {
         connection?.cancel()
         sealingKey = nil
         phase = .connecting(tv.name)
+        DiagnosticTrail.shared.record(.network, .connect, .started)
         let connection = KeyHandoffConnection(to: tv.endpoint)
         self.connection = connection
         do {
@@ -461,6 +573,7 @@ final class KeyHandoffSender {
             let shared = try mine.sharedSecretFromKeyAgreement(with: .init(rawRepresentation: theirs))
             guard self.connection === connection else { return }
             sealingKey = KeyHandoffCrypto.sealingKey(shared, phone: myPublic, tv: theirs)
+            DiagnosticTrail.shared.record(.network, .connect, .ok)
             phase = .comparing(code: KeyHandoffCrypto.comparisonCode(shared, phone: myPublic, tv: theirs), tv: tv.name)
         } catch {
             fail(error, on: connection)
@@ -535,6 +648,12 @@ final class KeyHandoffSender {
         guard self.connection === connection else { return }
         self.connection = nil
         sealingKey = nil
+        let result: DiagnosticTrail.Result = switch error {
+        case KeyHandoffError.localNetworkDenied: .unauthorized
+        case KeyHandoffError.timedOut: .timeout
+        default: .failed
+        }
+        DiagnosticTrail.shared.record(.network, .connect, result, code: KeyHandoffError.errorCode(error))
         phase = .failed((error as? LocalizedError)?.errorDescription ?? error.localizedDescription)
     }
 }

@@ -26,6 +26,15 @@ struct KeyHandoffReceiveCard: View {
             case .starting, .waiting:
                 Text("On your iPhone, open Bluebox and choose Settings › Account & Sync › Send to Apple TV. Your keys, your account's server, media servers and add-ons come over, with nothing to type here.")
                     .foregroundStyle(Palette.textSecondary)
+                if let address = receiver.listenAddress {
+                    HStack(spacing: Spacing.s) {
+                        Text("Not showing up? Enter this address on your iPhone:")
+                            .font(.footnote).foregroundStyle(Palette.textSecondary)
+                        Text(verbatim: address)
+                            .font(.footnote.monospaced().weight(.semibold))
+                            .foregroundStyle(Palette.textPrimary)
+                    }
+                }
                 if used {
                     Text(failed.isEmpty ? "Your keys are in." : "Some keys didn't work here. Check them on your iPhone and send them again.")
                         .foregroundStyle(failed.isEmpty ? Palette.textPrimary : Palette.textSecondary)
@@ -177,9 +186,13 @@ struct SendToAppleTVSheet: View {
                 Text("On the Apple TV, open Bluebox and go to Settings › Account & Sync. It shows up here.")
                     .foregroundStyle(Palette.textSecondary)
                 if sender.tvs.isEmpty {
-                    HStack(spacing: Spacing.m) {
-                        ProgressView()
-                        Text("Looking for Apple TVs…").foregroundStyle(Palette.textSecondary)
+                    if let browseError = sender.browseError {
+                        AccountErrorText(text: browseError)
+                    } else {
+                        HStack(spacing: Spacing.m) {
+                            ProgressView()
+                            Text("Looking for Apple TVs…").foregroundStyle(Palette.textSecondary)
+                        }
                     }
                 } else {
                     VStack(spacing: 0) {
@@ -199,6 +212,7 @@ struct SendToAppleTVSheet: View {
                         }
                     }
                 }
+                KeyHandoffManualAddressSection(sender: sender)
                 sentList(bundle)
             }
         case .connecting:
@@ -245,6 +259,41 @@ struct SendToAppleTVSheet: View {
             }
         }
         .padding(.top, Spacing.m)
+    }
+}
+
+/// Direct IP:port fallback when Bonjour discovery is unavailable (e.g. LiveContainer or routers blocking mDNS).
+struct KeyHandoffManualAddressSection: View {
+    let sender: KeyHandoffSender
+    @State private var address = ""
+    @State private var error: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Spacing.s) {
+            Text("Apple TV not showing up?")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(Palette.textSecondary)
+            Text("Enter the address shown on your Apple TV's Account & Sync screen.")
+                .font(.footnote)
+                .foregroundStyle(Palette.textTertiary)
+            FloatingField("Apple TV Address (IP:port)", text: $address, error: error,
+                          contentType: .url, submitLabel: .go) { connect() }
+                .onChange(of: address) { _, _ in if error != nil { error = nil } }
+            Button("Connect by Address") { connect() }
+                .buttonStyle(SecondaryButtonStyle(fullWidth: true))
+                .disabled(address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        }
+        .padding(.top, Spacing.s)
+    }
+
+    private func connect() {
+        let trimmed = address.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard KeyHandoffSender.parseAddress(trimmed) != nil else {
+            error = KeyHandoffError.invalidAddress.localizedDescription
+            return
+        }
+        error = nil
+        Task { await sender.pair(address: trimmed) }
     }
 }
 #endif

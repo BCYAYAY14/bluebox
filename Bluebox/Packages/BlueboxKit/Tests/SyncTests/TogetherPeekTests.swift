@@ -133,15 +133,15 @@ import Testing
 
     @Test func invitesAreWebLinksWithTheDetailsAfterTheHash() throws {
         let web = invite.webURL
-        #expect(web.absoluteString == "https://bcyayay14.github.io/bluebox/party.html#K7QM2XDP&p=abcdefghijklmnop.supabase.co&k=sb_publishable_example")
+        #expect(web.absoluteString == "https://aloosely.github.io/bluebox/party.html#K7QM2XDP&p=abcdefghijklmnop.supabase.co&k=sb_publishable_example")
         #expect(web.query == nil)  // nothing for GitHub to see
         #expect(TogetherInvite(url: web) == invite)
-        #expect(TogetherInvite(url: URL(string: "https://bcyayay14.github.io/bluebox/party#K7QM2XDP&p=abcdefghijklmnop.supabase.co&k=sb_publishable_example")!) == invite)
+        #expect(TogetherInvite(url: URL(string: "https://aloosely.github.io/bluebox/party#K7QM2XDP&p=abcdefghijklmnop.supabase.co&k=sb_publishable_example")!) == invite)
         // The app's own links still work, and other pages aren't invites.
         #expect(TogetherInvite(url: invite.url) == invite)
-        #expect(TogetherInvite(url: URL(string: "https://bcyayay14.github.io/bluebox/add.html#K7QM2XDP&p=a.co&k=x")!) == nil)
+        #expect(TogetherInvite(url: URL(string: "https://aloosely.github.io/bluebox/add.html#K7QM2XDP&p=a.co&k=x")!) == nil)
         #expect(TogetherInvite(url: URL(string: "https://example.com/bluebox/party.html#K7QM2XDP&p=a.co&k=x")!) == nil)
-        #expect(TogetherInvite(url: URL(string: "https://bcyayay14.github.io/bluebox/party.html#K7QM2XDP")!) == nil)
+        #expect(TogetherInvite(url: URL(string: "https://aloosely.github.io/bluebox/party.html#K7QM2XDP")!) == nil)
     }
 
     @Test func theWebLinkCanSayWhoInvitedYouAndToWhat() throws {
