@@ -34,7 +34,7 @@ struct WelcomeFlowView: View {
         VStack(spacing: 0) {
             topBar
             ZStack {
-                fittedStep
+                content(step)
                     .id(step)
                     .transition(reduceMotion ? .opacity : .push(from: forward ? .trailing : .leading))
             }
@@ -62,25 +62,6 @@ struct WelcomeFlowView: View {
         .accessibilityIdentifier("welcomeFlow")
     }
 
-    @ViewBuilder private var fittedStep: some View {
-        #if os(iOS)
-        if step == .taste {
-            content(step)
-        } else {
-            GeometryReader { bounds in
-                ScrollView {
-                    content(step)
-                        .frame(maxWidth: .infinity, minHeight: bounds.size.height)
-                }
-                .scrollBounceBehavior(.basedOnSize)
-                .scrollDismissesKeyboard(.interactively)
-            }
-        }
-        #else
-        content(step)
-        #endif
-    }
-
     private var topBar: some View {
         HStack {
             BlueboxWordmark(size: 22)
@@ -101,16 +82,7 @@ struct WelcomeFlowView: View {
         case .welcome: welcome
         case .returning: page(kicker: "Bring Your Library", title: "Already Use Bluebox?") { ReturningStep() }
         case .profile: page(kicker: "Step · You", title: "Who's Watching?") { ProfileStep(name: $name, choice: $avatar, submit: saveProfile) }
-        case .sources: page(kicker: "Step · Where Video Comes From", title: "Ready to Play") {
-            SourcesStep()
-                #if os(tvOS)
-                // Settings is a tab behind the welcome screen on Apple TV.
-                .environment(\.openSettingsPage, OpenSettingsPageAction { route in
-                    finish()
-                    if let route { openSettingsPage(route: route) }
-                })
-                #endif
-        }
+        case .sources: page(kicker: "Step · Where Video Comes From", title: "Ready to Play") { SourcesStep() }
         case .taste:
             VStack(spacing: Spacing.s) {
                 TasteStep(next: next).padding(.top, Spacing.m)
@@ -373,7 +345,7 @@ private struct SourcesStep: View {
 
     var body: some View {
         SetupTiles {
-            SetupTile(symbol: "arrow.down.circle", title: "Torrents", detail: "Torrentio and StremThru, already on", done: true) { openSettingsPage(.torrents) }
+            SetupTile(symbol: "arrow.down.circle", title: "Torrents", detail: "Torrentio and StremThru, already on", done: true) {}
             SetupTile(symbol: "film.stack", title: "Full Catalogue", detail: "A free TMDB token",
                       done: app.catalogMode == .live) { openSettingsPage(.catalog) }
             SetupTile(symbol: "bolt.fill", title: "Debrid", detail: "Faster, cached streams",

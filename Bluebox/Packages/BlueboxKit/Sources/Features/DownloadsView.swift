@@ -43,16 +43,6 @@ struct DownloadsView: View {
         }
     }
 
-    // The top bar tracks the tab's route path. Manage Downloads in Settings
-    // has its own stack, with a different path type and a system back button.
-    @ViewBuilder private func downloadLink<Label: View>(_ route: Route, @ViewBuilder label: () -> Label) -> some View {
-        if usesTopNav {
-            NavigationLink(value: route, label: label)
-        } else {
-            NavigationLink { RouteDestination(route: route).modifier(SettingsDetailBack()) } label: { label() }
-        }
-    }
-
     var body: some View {
         let inset = Spacing.pageInset(for: width)
         let poster: CGFloat = width < 500 ? 108 : width < 900 ? 128 : 144
@@ -61,12 +51,12 @@ struct DownloadsView: View {
                 if usesTopNav { titleRow }
                 if app.offersEveryonesDownloads { whoseRow }
                 if hasDownloads {
-                    downloadLink(.downloadQueue) { DownloadQueueCard() }
+                    NavigationLink { DownloadQueueView() } label: { DownloadQueueCard() }
                         .buttonStyle(PressableStyle())
                         .frame(maxWidth: DownloadsLayout.column, alignment: .leading)
                         .accessibilityIdentifier("downloadsQueueCard")
                     if !shelves.shows.isEmpty || !shelves.movies.isEmpty {
-                        downloadLink(.missingCaptions) {
+                        NavigationLink { MissingCaptionsView() } label: {
                             Label("Missing Subtitles", systemImage: "captions.bubble")
                         }
                         .buttonStyle(SecondaryButtonStyle())
