@@ -2,6 +2,17 @@
 
 Find downloads for iPhone, iPad, Mac and Apple TV on the [Releases](https://github.com/aloosely/bluebox/releases) page. The AltStore source carries the iPhone and iPad app.
 
+## 1.4.2 (25 December 2026)
+
+### Setup and backups
+- Restore Backup accepts older .blueboxbackup files that Files previously greyed out, and checks the contents before showing the restore preview.
+- The welcome screen keeps focus while setup is open, and its account and source buttons open the corresponding Settings pages.
+- On smaller screens you can scroll to reach setup buttons when the keyboard is open.
+
+### Navigation
+- On iPad and Mac, Queue and Missing Subtitles use the Downloads back button so a second arrow no longer covers the Bluebox logo.
+- Nested Settings pages on iPad show a labelled Back button in the detail pane.
+
 ## 1.4.1 (23 December 2026)
 
 ### Apple TV and handoff

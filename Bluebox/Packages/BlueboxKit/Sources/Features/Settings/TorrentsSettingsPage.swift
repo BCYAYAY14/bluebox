@@ -63,8 +63,8 @@ struct TorrentsSettingsPage: View {
             if target.subpage == TorrentEngineSettingsPage.title { showsEngine = true }
             if target.subpage == AddonsSettingsPage.title { showsAddons = true }
         }
-        .navigationDestination(isPresented: $showsEngine) { TorrentEngineSettingsPage() }
-        .navigationDestination(isPresented: $showsAddons) { AddonsSettingsPage() }
+        .navigationDestination(isPresented: $showsEngine) { TorrentEngineSettingsPage().modifier(SettingsDetailBack()) }
+        .navigationDestination(isPresented: $showsAddons) { AddonsSettingsPage().modifier(SettingsDetailBack()) }
     }
 
     // MARK: Sections

@@ -12,7 +12,7 @@ import UniformTypeIdentifiers
 #if !os(tvOS)
 extension UTType {
     static var blueboxBackup: UTType {
-        UTType(filenameExtension: BackupSnapshot.fileExtension, conformingTo: .json) ?? .json
+        UTType(exportedAs: "app.bluebox.backup", conformingTo: .json)
     }
 }
 
@@ -418,7 +418,9 @@ struct BackupRestoreSheet: View {
         .animation(Motion.standard(reduceMotion), value: decryptedSecrets != nil)
         .fileImporter(
             isPresented: $showImporter,
-            allowedContentTypes: [.blueboxBackup, .json],
+            // Older backups can arrive from Files as generic data. The snapshot
+            // decoder checks the contents before we offer to restore anything.
+            allowedContentTypes: [.data],
             allowsMultipleSelection: false
         ) { result in
             handleImportedFile(result)
@@ -620,8 +622,8 @@ struct BackupRestoreSheet: View {
             let accessed = url.startAccessingSecurityScopedResource()
             defer { if accessed { url.stopAccessingSecurityScopedResource() } }
             do {
-                let data = try Data(contentsOf: url)
-                snapshot = try BackupSnapshot.decode(from: data)
+                snapshot = nil
+                snapshot = try BackupSnapshot.readBackup(at: url)
             } catch {
                 errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
             }

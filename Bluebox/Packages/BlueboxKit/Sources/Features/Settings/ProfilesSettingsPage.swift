@@ -346,7 +346,7 @@ struct ProfileEditorPage: View {
                 .padding(.bottom, Spacing.s)
             if let profile {
                 hairline
-                NavigationLink { ProfileLockPage(profile: profile) } label: {
+                NavigationLink { ProfileLockPage(profile: profile).modifier(SettingsDetailBack()) } label: {
                     row {
                         Text("Profile Lock")
                         Spacer(minLength: Spacing.m)
@@ -358,7 +358,7 @@ struct ProfileEditorPage: View {
                 .accessibilityIdentifier("profileLockRow")
                 .settingsRow("Profile Lock")
                 hairline
-                NavigationLink { ProfileLanguagesPage(profileID: profile.id) } label: {
+                NavigationLink { ProfileLanguagesPage(profileID: profile.id).modifier(SettingsDetailBack()) } label: {
                     row {
                         Text(ui: ProfileLanguagesPage.editorTitle)
                         Spacer(minLength: Spacing.m)

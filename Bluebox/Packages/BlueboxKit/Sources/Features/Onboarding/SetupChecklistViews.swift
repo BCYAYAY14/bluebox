@@ -47,6 +47,9 @@ struct SetupHost: ViewModifier {
 
     func body(content: Content) -> some View {
         content
+            // Don't let the tab bar keep focus behind the welcome screen.
+            .disabled(showsWelcome)
+            .accessibilityHidden(showsWelcome)
             .overlay {
                 if showsWelcome {
                     WelcomeFlowView(start: Self.startStep) {
@@ -67,7 +70,9 @@ struct SetupHost: ViewModifier {
             .sheet(isPresented: $status.showingTaste, onDismiss: { Task { await status.refresh(app, reduceMotion: reduceMotion) } }) {
                 TasteStep { status.showingTaste = false }
                     .padding(.top, Spacing.xl)
+                    #if os(macOS)
                     .frame(minWidth: 520, minHeight: 600)
+                    #endif
                     .background(Palette.background)
                     .environment(app)
                     .remoteModal { status.showingTaste = false }
@@ -218,13 +223,16 @@ struct SetupChecklistSheet: View {
         .background(Palette.chrome)
         .task { await status.refresh(app, reduceMotion: reduceMotion) }
         .navigationDestination(item: $destination) { step in
-            switch step {
-            case .profile: SettingsRouteView(route: .editProfile(app.currentProfileID))
-            case .taste: TasteStep { destination = nil }
-            case .catalog: SettingsPageView(page: .catalog)
-            case .streams: SettingsPageView(page: .torrents)
-            case .sync: SettingsPageView(page: .account)
+            Group {
+                switch step {
+                case .profile: SettingsRouteView(route: .editProfile(app.currentProfileID))
+                case .taste: TasteStep { destination = nil }
+                case .catalog: SettingsPageView(page: .catalog)
+                case .streams: SettingsPageView(page: .torrents)
+                case .sync: SettingsPageView(page: .account)
+                }
             }
+            .modifier(SettingsDetailBack())
         }
     }
 }

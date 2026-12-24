@@ -83,6 +83,12 @@ targets:
             CFBundleTypeRole: Viewer
             LSHandlerRank: Alternate
             LSItemContentTypes: [org.bittorrent.torrent]
+        UTExportedTypeDeclarations:
+          - UTTypeIdentifier: app.bluebox.backup
+            UTTypeDescription: Bluebox Backup
+            UTTypeConformsTo: [public.json]
+            UTTypeTagSpecification:
+              public.filename-extension: [blueboxbackup]
         UTImportedTypeDeclarations:
           - UTTypeIdentifier: org.bittorrent.torrent
             UTTypeDescription: BitTorrent File
@@ -213,6 +219,12 @@ targets:
             CFBundleTypeRole: Viewer
             LSHandlerRank: Alternate
             LSItemContentTypes: [public.movie, org.matroska.mkv]
+        UTExportedTypeDeclarations:
+          - UTTypeIdentifier: app.bluebox.backup
+            UTTypeDescription: Bluebox Backup
+            UTTypeConformsTo: [public.json]
+            UTTypeTagSpecification:
+              public.filename-extension: [blueboxbackup]
         UTImportedTypeDeclarations:
           - UTTypeIdentifier: org.bittorrent.torrent
             UTTypeDescription: BitTorrent File

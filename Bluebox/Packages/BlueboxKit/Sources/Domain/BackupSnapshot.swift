@@ -63,6 +63,13 @@ public struct BackupSnapshot: Codable, Equatable, Sendable {
         return try encoder.encode(self)
     }
 
+    public static func readBackup(at url: URL) throws -> BackupSnapshot {
+        guard [fileExtension, "json"].contains(url.pathExtension.lowercased()) else {
+            throw BackupSnapshotError.invalidFormat
+        }
+        return try decode(from: Data(contentsOf: url, options: .mappedIfSafe))
+    }
+
     /// Decodes a `.blueboxbackup` JSON payload, rejecting unknown future schema versions cleanly.
     public static func decode(from data: Data) throws -> BackupSnapshot {
         let decoder = JSONDecoder()
