@@ -9,30 +9,13 @@ import AppKit
 /// `ShareLink` can't go).
 @MainActor
 enum ShareSheet {
-    #if os(iOS)
-    private static var presenter: UIViewController? {
+    static func present(_ url: URL) {
+        #if os(iOS)
         guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene })
                 .first(where: { $0.activationState == .foregroundActive }),
-              var top = scene.keyWindow?.rootViewController else { return nil }
+              var top = scene.keyWindow?.rootViewController else { return }
         while let presented = top.presentedViewController { top = presented }
-        return top
-    }
-
-    static func saveVideo(_ url: URL) {
-        presenter?.present(UIDocumentPickerViewController(forExporting: [url], asCopy: true), animated: true)
-    }
-    #endif
-
-    static func present(_ url: URL, removeAfterSharing: Bool = false) {
-        #if os(iOS)
-        guard let top = presenter else {
-            if removeAfterSharing { try? FileManager.default.removeItem(at: url) }
-            return
-        }
         let sheet = UIActivityViewController(activityItems: [url], applicationActivities: nil)
-        if removeAfterSharing {
-            sheet.completionWithItemsHandler = { _, _, _, _ in try? FileManager.default.removeItem(at: url) }
-        }
         sheet.popoverPresentationController?.sourceView = top.view
         sheet.popoverPresentationController?.sourceRect = CGRect(x: top.view.bounds.midX, y: top.view.bounds.midY, width: 1, height: 1)
         top.present(sheet, animated: true)

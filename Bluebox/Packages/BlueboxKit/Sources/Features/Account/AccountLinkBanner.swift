@@ -39,9 +39,6 @@ struct AccountLinkBanner: ViewModifier {
         .animation(Motion.standard(reduceMotion), value: app.account.linkEvent)
         .modifier(AccountChangePrompt(active: canPresentAlerts))
         .modifier(ConnectLinkPrompt(active: canPresentAlerts))
-        #if !os(tvOS)
-        .modifier(DownloadImportPrompt(active: canPresentAlerts))
-        #endif
     }
 
     private func banner(_ event: AccountModel.LinkEvent) -> some View {

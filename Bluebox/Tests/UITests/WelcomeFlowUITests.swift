@@ -7,19 +7,6 @@ import XCTest
 final class WelcomeFlowUITests: XCTestCase {
     private let folder = "/tmp/bluebox-setup-shots"
 
-    func testReturningUserCanOpenSettings() {
-        let app = XCUIApplication()
-        app.launchArguments = ["-ui-testing", "-welcome", "-intro"]
-        app.launch()
-        let returning = app.buttons["welcome.returning"]
-        XCTAssertTrue(returning.waitForExistence(timeout: 20))
-        returning.tap()
-        let connect = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Connect to My Server")).firstMatch
-        XCTAssertTrue(connect.waitForExistence(timeout: 6))
-        connect.tap()
-        XCTAssertTrue(app.buttons["restoreBackupButton"].firstMatch.waitForExistence(timeout: 6))
-    }
-
     func testWalkTheWelcomeFlow() {
         let app = XCUIApplication()
         app.launchArguments = ["-ui-testing", "-welcome", "-setup-checklist"]

@@ -5,15 +5,6 @@ import Foundation
 /// Documents can't be written on a real Apple TV), so there both folders
 /// point into Caches and the library comes back from sync after a clear.
 public enum AppFolders {
-    /// On iOS, Documents is shared with Files and Finder.
-    public static var diagnostics: URL {
-        #if os(iOS)
-        support.appending(path: "diagnostics", directoryHint: .isDirectory)
-        #else
-        documents.appending(path: "diagnostics", directoryHint: .isDirectory)
-        #endif
-    }
-
     /// Application Support everywhere but the Apple TV.
     public static var support: URL {
         #if os(tvOS)

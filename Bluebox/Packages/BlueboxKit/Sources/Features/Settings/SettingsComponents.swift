@@ -383,32 +383,6 @@ struct SettingsActionStyle: ButtonStyle {
     }
 }
 
-/// The sidebar stays on the parent category. Give the detail pane its own
-/// labelled way back instead of floating a system arrow above the page.
-struct SettingsDetailBack: ViewModifier {
-    @Environment(\.dismiss) private var dismiss
-    @Environment(\.horizontalSizeClass) private var sizeClass
-
-    func body(content: Content) -> some View {
-        #if os(iOS)
-        if sizeClass == .regular {
-            content
-                .navigationBarBackButtonHidden()
-                .toolbar {
-                    ToolbarItem(placement: .topBarLeading) {
-                        Button("Back") { dismiss() }
-                            .accessibilityIdentifier("settingsDetailBack")
-                    }
-                }
-        } else {
-            content
-        }
-        #else
-        content
-        #endif
-    }
-}
-
 /// A row that pushes a sub-page: title, the value in grey, and a chevron.
 struct SettingsLink<Destination: View>: View {
     let title: String
@@ -420,7 +394,7 @@ struct SettingsLink<Destination: View>: View {
     }
 
     var body: some View {
-        NavigationLink { destination().modifier(SettingsDetailBack()) } label: {
+        NavigationLink(destination: destination) {
             HStack(spacing: Spacing.l) {
                 Text(ui: title).foregroundStyle(Palette.textPrimary).layoutPriority(1)
                 Spacer(minLength: 0)

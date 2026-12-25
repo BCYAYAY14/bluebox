@@ -762,7 +762,6 @@ extension View {
     func settingsDestinations(close: (() -> Void)? = nil) -> some View {
         navigationDestination(for: SettingsRoute.self) { route in
             SettingsRouteView(route: route)
-                .modifier(SettingsDetailBack())
                 .modifier(SettingsCloseButton(close: close))
                 #if os(tvOS)
                 // Down the middle like the list, under its own large title only.

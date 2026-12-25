@@ -5,23 +5,6 @@ import Sync
 import Testing
 
 @Suite struct BackupSnapshotTests {
-    @Test func restoreFromFiles() throws {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let data = try BackupSnapshot(appVersion: "1.4.0").encodedData()
-        for ext in ["blueboxbackup", "BLUEBOXBACKUP", "json"] {
-            let url = folder.appendingPathComponent("Backup (1)." + ext)
-            try data.write(to: url)
-            #expect(try BackupSnapshot.readBackup(at: url).appVersion == "1.4.0")
-            try Data("{}".utf8).write(to: url)
-            #expect(throws: BackupSnapshotError.invalidFormat) { try BackupSnapshot.readBackup(at: url) }
-        }
-        #expect(throws: BackupSnapshotError.invalidFormat) {
-            try BackupSnapshot.readBackup(at: folder.appendingPathComponent("film.mkv"))
-        }
-    }
-
     private func sampleTitle(id: Int, name: String) -> Title {
         Title(
             key: .movie(tmdbID: id),

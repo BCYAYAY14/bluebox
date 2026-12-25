@@ -1161,32 +1161,6 @@ public final class DownloadManager: NSObject, @unchecked Sendable {
         idsByKey[key] = ids.isEmpty ? nil : ids
     }
 
-    /// Repeated imports share one copy. Keep the index and the new files
-    /// together even if writing the index fails for lack of space.
-    func registerTransfer(_ incoming: DownloadRecord) throws -> Bool {
-        let added = try saveLock.withLock {
-            try lock.withLock {
-                var record = incoming
-                let existing = records[incoming.id]
-                if var previous = existing, previous.state == .completed,
-                   let url = fileURL(previous), FileManager.default.fileExists(atPath: url.path) {
-                    previous.owners?.formUnion(incoming.owners ?? [])
-                    record = previous
-                } else if let owners = existing?.owners {
-                    record.owners?.formUnion(owners)
-                }
-                var updated = records
-                updated[record.id] = record
-                try JSONEncoder().encode(Array(updated.values)).write(to: indexURL, options: .atomic)
-                records = updated
-                indexLocked(record)
-                return record.fileName == incoming.fileName
-            }
-        }
-        notify()
-        return added
-    }
-
     private func save() {
         // Snapshot and write under one lock: saves come from several threads,
         // and an older snapshot written last would undo a delete or a finish.

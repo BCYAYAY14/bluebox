@@ -5,11 +5,8 @@ import Downloads
 import Playback
 import SwiftUI
 import SystemSnapshot
-import UniformTypeIdentifiers
 #if os(iOS)
 import UIKit
-#elseif os(macOS)
-import AppKit
 #endif
 
 /// The Downloads tab: a queue card at the top (overall progress and storage
@@ -30,7 +27,6 @@ struct DownloadsView: View {
     @State private var shelves = DownloadShelves.make([])
     /// Any download at all, finished or not (the empty state otherwise).
     @State private var hasDownloads = false
-    @State private var importing = false
     @State private var visible = false
     @State private var width: CGFloat = 390
 
@@ -47,16 +43,6 @@ struct DownloadsView: View {
         }
     }
 
-    // The top bar tracks the tab's route path. Manage Downloads in Settings
-    // has its own stack, with a different path type and a system back button.
-    @ViewBuilder private func downloadLink<Label: View>(_ route: Route, @ViewBuilder label: () -> Label) -> some View {
-        if usesTopNav {
-            NavigationLink(value: route, label: label)
-        } else {
-            NavigationLink { RouteDestination(route: route).modifier(SettingsDetailBack()) } label: { label() }
-        }
-    }
-
     var body: some View {
         let inset = Spacing.pageInset(for: width)
         let poster: CGFloat = width < 500 ? 108 : width < 900 ? 128 : 144
@@ -65,12 +51,12 @@ struct DownloadsView: View {
                 if usesTopNav { titleRow }
                 if app.offersEveryonesDownloads { whoseRow }
                 if hasDownloads {
-                    downloadLink(.downloadQueue) { DownloadQueueCard() }
+                    NavigationLink { DownloadQueueView() } label: { DownloadQueueCard() }
                         .buttonStyle(PressableStyle())
                         .frame(maxWidth: DownloadsLayout.column, alignment: .leading)
                         .accessibilityIdentifier("downloadsQueueCard")
                     if !shelves.shows.isEmpty || !shelves.movies.isEmpty {
-                        downloadLink(.missingCaptions) {
+                        NavigationLink { MissingCaptionsView() } label: {
                             Label("Missing Subtitles", systemImage: "captions.bubble")
                         }
                         .buttonStyle(SecondaryButtonStyle())
@@ -122,17 +108,12 @@ struct DownloadsView: View {
         .onChange(of: app.currentProfileID) { Task { await reload() } }
         .blueboxScreen()
         .navigationTitle("Downloads")
-        #if !os(tvOS)
-        .fileImporter(isPresented: $importing, allowedContentTypes: [.blueboxDownload]) { result in
-            if case .success(let url) = result { app.previewDownload(url) }
-        }
-        #endif
         .toolbar {
             // Under the top bar (Mac, iPad) the menu sits beside the page title
             // instead: a window-toolbar item lands over the top bar's profile button.
             // Its own item with no shared glass behind it: the ⋯ draws its own
             // circle, and the system capsule around it read as a second ring.
-            if offersActions && !usesTopNav {
+            if hasDownloads && !usesTopNav {
                 if #available(iOS 26.0, macOS 26.0, *) {
                     ToolbarItem(placement: .primaryAction) { actionsMenu }
                         .sharedBackgroundVisibility(.hidden)
@@ -193,19 +174,11 @@ struct DownloadsView: View {
         }
     }
 
-    private var offersActions: Bool {
-        #if os(tvOS)
-        hasDownloads
-        #else
-        true
-        #endif
-    }
-
     private var titleRow: some View {
         HStack(alignment: .center) {
             Text("Downloads").font(Typography.pageTitle).accessibilityAddTraits(.isHeader)
             Spacer()
-            if offersActions { actionsMenu }
+            if hasDownloads { actionsMenu }
         }
         .padding(.top, Spacing.s)
     }
@@ -227,10 +200,31 @@ struct DownloadsView: View {
 
     private var actionsMenu: some View {
         BlueboxMenu("Manage Downloads") {
-            #if !os(tvOS)
-            BlueboxMenuButton("Import Bluebox File…", systemImage: "square.and.arrow.down") { importing = true }
-            #endif
-            if hasDownloads { queueActions }
+            let queue = app.downloads.queue()
+            BlueboxMenuSection {
+                BlueboxMenuButton("Pause All", systemImage: "pause", disabled: !queue.contains(where: \.isActive)) {
+                    app.pauseAllDownloads()
+                }
+                BlueboxMenuButton("Resume All", systemImage: "arrow.down",
+                                  disabled: !queue.contains { $0.state == .paused || $0.isFailed }) {
+                    app.resumeAllDownloads()
+                }
+            }
+            BlueboxMenuSection {
+                BlueboxMenuButton("Delete Watched…", systemImage: "eye") {
+                    Task {
+                        let watched = await app.watchedDownloads()
+                        if watched.isEmpty {
+                            app.alert = AppAlert(title: "Nothing to delete", message: "None of your downloads has been watched to the end.")
+                        } else {
+                            ask(.deleteWatched(watched))
+                        }
+                    }
+                }
+                BlueboxMenuButton("Delete All…", systemImage: "trash", role: .destructive) {
+                    ask(.deleteAll(app.shownDownloads()))
+                }
+            }
         } label: {
             Image(systemName: "ellipsis")
                 .font(.system(size: 15, weight: .bold))
@@ -245,34 +239,6 @@ struct DownloadsView: View {
         .help("Manage Downloads")
         .accessibilityLabel("Manage Downloads")
         .accessibilityIdentifier("downloadsActions")
-    }
-
-    @BlueboxMenuBuilder private var queueActions: [BlueboxMenuEntry] {
-        let queue = app.downloads.queue()
-        BlueboxMenuSection {
-            BlueboxMenuButton("Pause All", systemImage: "pause", disabled: !queue.contains(where: \.isActive)) {
-                app.pauseAllDownloads()
-            }
-            BlueboxMenuButton("Resume All", systemImage: "arrow.down",
-                              disabled: !queue.contains { $0.state == .paused || $0.isFailed }) {
-                app.resumeAllDownloads()
-            }
-        }
-        BlueboxMenuSection {
-            BlueboxMenuButton("Delete Watched…", systemImage: "eye") {
-                Task {
-                    let watched = await app.watchedDownloads()
-                    if watched.isEmpty {
-                        app.alert = AppAlert(title: "Nothing to delete", message: "None of your downloads has been watched to the end.")
-                    } else {
-                        ask(.deleteWatched(watched))
-                    }
-                }
-            }
-            BlueboxMenuButton("Delete All…", systemImage: "trash", role: .destructive) {
-                ask(.deleteAll(app.shownDownloads()))
-            }
-        }
     }
 
     /// Asks in Bluebox's own dialog, as the rest of the app does, not the system's.
@@ -767,15 +733,6 @@ struct DownloadShowPoster: View {
 /// The actions a download offers, as a Bluebox menu (tap) and a context menu.
 @MainActor
 enum DownloadActions {
-    #if os(macOS)
-    static func showInFinder(_ record: DownloadRecord, app: AppModel) -> BlueboxMenuButton {
-        BlueboxMenuButton("Show in Finder", systemImage: "folder") {
-            guard let url = app.checkedDownloadURL(record) else { return }
-            NSWorkspace.shared.activateFileViewerSelecting([url])
-        }
-    }
-    #endif
-
     /// - Parameters:
     ///   - details: a line about it (speed, peers, how much is in), shown first.
     ///     A failed download shows why it failed there instead, in full.
@@ -801,12 +758,6 @@ enum DownloadActions {
             switch r.state {
             case .completed:
                 BlueboxMenuButton("Play", systemImage: "play.fill") { Task { await app.playDownloadChecked(r) } }
-                #if os(macOS)
-                showInFinder(r, app: app)
-                #endif
-                #if !os(tvOS)
-                transfer(r, app: app)
-                #endif
             case .downloading, .queued:
                 playWhileDownloading(r, app: app)
                 BlueboxMenuButton("Pause", systemImage: "pause.fill") { app.pauseDownload(r) }
@@ -1021,12 +972,6 @@ struct DownloadButton: View {
         switch r.state {
         case .completed:
             BlueboxMenuButton("Play Download", systemImage: "play.fill") { Task { await app.playDownloadChecked(r) } }
-            #if os(macOS)
-            DownloadActions.showInFinder(r, app: app)
-            #endif
-            #if !os(tvOS)
-            DownloadActions.transfer(r, app: app)
-            #endif
             if key.episodeNumbers != nil {
                 BlueboxMenuButton("Download Next 3 Episodes", systemImage: "square.stack.3d.down.forward") {
                     Task { await app.downloadNextEpisodesAnnounced(after: key, showTitle: r.title) }
