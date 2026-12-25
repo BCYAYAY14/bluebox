@@ -277,6 +277,13 @@ public final class AppModel {
     public private(set) var hasCustomServer = false
     /// A connect link waiting for the user's yes.
     public private(set) var pendingConnect: PendingConnect?
+    #if os(iOS)
+    var backupToPreview: URL?
+    #endif
+    #if !os(tvOS)
+    var pendingDownloadImport: PendingDownloadImport?
+    var transferringDownload = false
+    #endif
     /// Online subtitle search; nil without an OpenSubtitles API key.
     @ObservationIgnored private(set) var subtitleSearch: OpenSubtitlesService?
     public private(set) var hasOpenSubtitlesKey = false
@@ -2321,6 +2328,21 @@ extension AppModel {
     /// (Mac) `magnet:` links, .torrent and video files opened with Bluebox,
     /// which go the Settings › Sources way and then offer Play (`openExternal`).
     public func handleOpenURL(_ url: URL) {
+        #if os(iOS)
+        // Opening from Files uses the same Settings gate and confirmation
+        // as choosing a backup within the app. Never restore on open.
+        if url.isFileURL, url.pathExtension.lowercased() == BackupSnapshot.fileExtension {
+            backupToPreview = url
+            account.openRequest = UUID()
+            return
+        }
+        #endif
+        #if !os(tvOS)
+        if url.isFileURL, url.pathExtension.lowercased() == DownloadTransfer.fileExtension {
+            previewDownload(url)
+            return
+        }
+        #endif
         if let invite = TogetherInvite(url: url) {
             partyJoin = PartyJoinRequest(invite: invite)
         } else if let manifestBase = AddonInstallLink.parseCallback(url) {

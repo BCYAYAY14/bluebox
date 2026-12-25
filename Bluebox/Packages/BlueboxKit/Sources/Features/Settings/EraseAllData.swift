@@ -59,18 +59,29 @@ public enum EraseAllData {
         FileManager.default.createFile(atPath: marker.path, contents: Data())
     }
 
-    /// Call first thing at launch. Does nothing unless Erase All Data was chosen.
+    /// Call before opening the library or recording any diagnostics.
     public static func runIfPending() {
         let fm = FileManager.default
+        #if os(iOS)
+        // Move old diagnostics out of the folder now visible in Files.
+        let old = AppFolders.documents.appending(path: "diagnostics/metrics.jsonl")
+        if fm.fileExists(atPath: old.path) {
+            try? fm.createDirectory(at: AppFolders.diagnostics, withIntermediateDirectories: true)
+            try? fm.moveItem(at: old, to: AppFolders.diagnostics.appending(path: "metrics.jsonl"))
+        }
+        #endif
         guard fm.fileExists(atPath: marker.path) else { return }
         Log.persistence.notice("Erasing all data, as asked in Settings")
 
-        // Files. In a sandbox (iOS, the Mac app) these folders are Bluebox's
-        // alone, so everything in them goes; otherwise only Bluebox's own.
+        // Leave the user's Files and Finder transfers in Documents on iOS.
         let caches = fm.urls(for: .cachesDirectory, in: .userDomainMask)[0]
         let documents = AppFolders.documents
         if isSandboxed {
-            for dir in [appSupport, caches, documents, fm.temporaryDirectory] {
+            var folders = [appSupport, caches, fm.temporaryDirectory]
+            #if !os(iOS)
+            folders.append(documents)
+            #endif
+            for dir in folders {
                 for item in (try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? [] {
                     try? fm.removeItem(at: item)
                 }

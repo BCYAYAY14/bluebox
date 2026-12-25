@@ -15,7 +15,7 @@ settings:
     CODE_SIGN_STYLE: Automatic
     DEVELOPMENT_TEAM: Z6Z3BJY3S7
     MARKETING_VERSION: "1.4"
-    CURRENT_PROJECT_VERSION: "1"
+    CURRENT_PROJECT_VERSION: "38"
     ENABLE_USER_SCRIPT_SANDBOXING: YES
     ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
 targets:
@@ -74,7 +74,30 @@ targets:
         # Videos and .torrent files open in Bluebox from Files and the share sheet (AppModel.handleOpenURL).
         # In place: Bluebox plays the file where it is rather than a copy in its Inbox.
         LSSupportsOpeningDocumentsInPlace: true
+        UIFileSharingEnabled: true
+        UTExportedTypeDeclarations:
+          - &blueboxBackup
+            UTTypeIdentifier: app.bluebox.backup
+            UTTypeDescription: Bluebox Backup
+            UTTypeConformsTo: [public.json]
+            UTTypeTagSpecification:
+              public.filename-extension: [blueboxbackup]
+          - &blueboxDownload
+            UTTypeIdentifier: app.bluebox.download
+            UTTypeDescription: Bluebox Download
+            UTTypeConformsTo: [public.data]
+            UTTypeTagSpecification:
+              public.filename-extension: [blueboxdownload]
         CFBundleDocumentTypes:
+          - CFBundleTypeName: Bluebox Backup
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Owner
+            LSItemContentTypes: [app.bluebox.backup]
+          - &downloadDocument
+            CFBundleTypeName: Bluebox Download
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Owner
+            LSItemContentTypes: [app.bluebox.download]
           - CFBundleTypeName: Video
             CFBundleTypeRole: Viewer
             LSHandlerRank: Alternate
@@ -204,7 +227,11 @@ targets:
             CFBundleTypeRole: Viewer
             CFBundleURLSchemes: [magnet]
         # .torrent files and videos can be opened with Bluebox (Finder's Open With).
+        UTExportedTypeDeclarations:
+          - *blueboxBackup
+          - *blueboxDownload
         CFBundleDocumentTypes:
+          - *downloadDocument
           - CFBundleTypeName: BitTorrent File
             CFBundleTypeRole: Viewer
             LSHandlerRank: Default

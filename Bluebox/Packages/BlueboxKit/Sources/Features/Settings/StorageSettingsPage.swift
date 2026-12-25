@@ -190,9 +190,9 @@ struct StorageUsage: Sendable {
         FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appending(path: "Subtitles", directoryHint: .isDirectory)
     }
 
-    /// Where `TorrentDiagnostics` writes its metrics (Documents/diagnostics).
+    /// Where `TorrentDiagnostics` writes its metrics.
     static var diagnosticsDirectory: URL {
-        AppFolders.documents.appending(path: "diagnostics", directoryHint: .isDirectory)
+        AppFolders.diagnostics
     }
 
     static func measure(downloads: DownloadManager) async -> StorageUsage {

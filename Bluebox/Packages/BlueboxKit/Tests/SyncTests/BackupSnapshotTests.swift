@@ -5,6 +5,39 @@ import Sync
 import Testing
 
 @Suite struct BackupSnapshotTests {
+    @Test func localBackupSelection() throws {
+        let fm = FileManager.default
+        let folder = fm.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: folder) }
+        let file = folder.appending(path: "Backup (1).BLUEBOXBACKUP")
+        try BackupSnapshot(appVersion: "1.4.0").encodedData().write(to: file)
+        try Data().write(to: folder.appending(path: "Movie.blueboxdownload"))
+        try Data().write(to: folder.appending(path: ".partial.blueboxbackup"))
+        try fm.createDirectory(at: folder.appending(path: "folder.json"), withIntermediateDirectories: true)
+        try fm.createSymbolicLink(at: folder.appending(path: "link.blueboxbackup"), withDestinationURL: file)
+        let files = try BackupSnapshot.localBackups(in: folder)
+        #expect(files.map(\.lastPathComponent) == [file.lastPathComponent])
+        #expect(try BackupSnapshot.readBackup(at: #require(files.first)).appVersion == "1.4.0")
+    }
+
+    @Test func restoreFromFiles() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let data = try BackupSnapshot(appVersion: "1.4.0").encodedData()
+        for ext in ["blueboxbackup", "BLUEBOXBACKUP", "json"] {
+            let url = folder.appendingPathComponent("Backup (1)." + ext)
+            try data.write(to: url)
+            #expect(try BackupSnapshot.readBackup(at: url).appVersion == "1.4.0")
+            try Data("{}".utf8).write(to: url)
+            #expect(throws: BackupSnapshotError.invalidFormat) { try BackupSnapshot.readBackup(at: url) }
+        }
+        #expect(throws: BackupSnapshotError.invalidFormat) {
+            try BackupSnapshot.readBackup(at: folder.appendingPathComponent("film.mkv"))
+        }
+    }
+
     private func sampleTitle(id: Int, name: String) -> Title {
         Title(
             key: .movie(tmdbID: id),

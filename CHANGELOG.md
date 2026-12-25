@@ -2,6 +2,23 @@
 
 Find downloads for iPhone, iPad, Mac and Apple TV on the [Releases](https://github.com/aloosely/bluebox/releases) page. The AltStore source carries the iPhone and iPad app.
 
+## 1.4.2 (26 December 2026)
+
+### Downloads
+- Share a finished movie or episode as a Bluebox file, then open it on another Mac, iPhone or iPad to add it to the current profile’s Downloads with its saved subtitles.
+- Transfer a Bluebox file by AirDrop, external drive or USB cable through Finder File Sharing. In Downloads, choose Import Bluebox File from the menu and confirm the title, size and profile.
+- Show in Finder selects the original video on Mac, and Save to Files on iPhone and iPad makes a separate video copy.
+
+### Setup and backups
+- Restore Backup now lists backups copied into the Bluebox folder on iPhone and iPad, so you can preview them even if tapping a file in the picker does nothing. In Files, copy the .blueboxbackup file directly into On My iPhone or On My iPad → Bluebox. In Settings → Account & Sync → Restore Backup, tap the filename below the Choose File button.
+- You can also open a .blueboxbackup file directly from Files. Bluebox checks the contents and shows a preview before you choose Merge or Replace.
+- The welcome screen keeps focus while setup is open, and its account and source buttons open the corresponding Settings pages.
+- On smaller screens you can scroll to reach setup buttons when the keyboard is open.
+
+### Navigation
+- On iPad and Mac, Queue and Missing Subtitles use the Downloads back button so a second arrow no longer covers the Bluebox logo.
+- Nested Settings pages on iPad show a labelled Back button in the detail pane.
+
 ## 1.4.1 (23 December 2026)
 
 ### Apple TV and handoff

@@ -12,7 +12,7 @@ import UniformTypeIdentifiers
 #if !os(tvOS)
 extension UTType {
     static var blueboxBackup: UTType {
-        UTType(filenameExtension: BackupSnapshot.fileExtension, conformingTo: .json) ?? .json
+        UTType(exportedAs: "app.bluebox.backup", conformingTo: .json)
     }
 }
 
@@ -43,6 +43,7 @@ struct BackupSnapshotDocument: FileDocument {
 /// Card in Settings › Account & Sync for exporting, restoring, and LAN-transferring
 /// `.blueboxbackup` snapshots.
 struct BackupRestoreCard: View {
+    @Environment(AppModel.self) private var app
     @State private var showExport = false
     @State private var showRestore = false
 
@@ -85,6 +86,11 @@ struct BackupRestoreCard: View {
         .sheet(isPresented: $showRestore) {
             BackupRestoreSheet()
         }
+        #if os(iOS)
+        .onChange(of: app.backupToPreview, initial: true) { _, url in
+            if url != nil { showRestore = true }
+        }
+        #endif
         #endif
     }
 }
@@ -362,11 +368,14 @@ struct BackupRestoreSheet: View {
     @State private var passphrase = ""
     @State private var decryptedSecrets: BackupSecretsPayload?
     @State private var showImporter = false
+    @State private var selectedFile: URL?
     @State private var isWorking = false
     @State private var errorMessage: String?
     @State private var restoreReport: BackupRestoreReport?
     #if os(iOS)
     @State private var showSendToTV = false
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var localBackups: [URL] = []
     #endif
 
     init(initialSnapshot: BackupSnapshot? = nil) {
@@ -390,6 +399,8 @@ struct BackupRestoreSheet: View {
                             AccountHelperText(text: restoreReport.summary, ok: true)
                         }
                         restoreActions(snapshot)
+                    } else if selectedFile != nil {
+                        ProgressView()
                     } else {
                         emptyPickerState
                         if let errorMessage {
@@ -416,14 +427,31 @@ struct BackupRestoreSheet: View {
         .animation(Motion.standard(reduceMotion), value: snapshot != nil)
         .animation(Motion.snappy(reduceMotion), value: mode)
         .animation(Motion.standard(reduceMotion), value: decryptedSecrets != nil)
-        .fileImporter(
-            isPresented: $showImporter,
-            allowedContentTypes: [.blueboxBackup, .json],
-            allowsMultipleSelection: false
-        ) { result in
+        // Ask Files for the original URL. A provider can present an older
+        // backup as a generic item. Check the extension and schema ourselves.
+        .fileImporter(isPresented: $showImporter, allowedContentTypes: [.item]) { result in
             handleImportedFile(result)
         }
+        .task(id: selectedFile) {
+            guard let url = selectedFile else { return }
+            let read = await Task.detached(priority: .userInitiated) {
+                Result { try BackupSnapshot.readBackup(at: url) }
+            }.value
+            guard !Task.isCancelled, selectedFile == url else { return }
+            selectedFile = nil
+            switch read {
+            case .success(let backup): snapshot = backup
+            case .failure(let error):
+                errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            }
+        }
         #if os(iOS)
+        .onChange(of: app.backupToPreview, initial: true) { _, url in
+            guard let url else { return }
+            app.backupToPreview = nil
+            showImporter = false
+            handleImportedFile(.success(url))
+        }
         .sheet(isPresented: $showSendToTV) {
             if let snapshot {
                 SendSnapshotToAppleTVSheet(snapshot: snapshot)
@@ -445,6 +473,40 @@ struct BackupRestoreSheet: View {
             }
             .buttonStyle(AccountPrimaryButtonStyle())
             .accessibilityIdentifier("chooseBackupFileButton")
+            #if os(iOS)
+            Text("You can also copy a backup into this app’s folder in Files, then select it here.")
+                .font(.subheadline)
+                .foregroundStyle(Palette.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .task(id: scenePhase) {
+                    guard scenePhase == .active else { return }
+                    do {
+                        let files = try await Task.detached {
+                            try BackupSnapshot.localBackups(in: AppFolders.documents)
+                        }.value
+                        if !Task.isCancelled { localBackups = files }
+                    } catch {
+                        if !Task.isCancelled { errorMessage = error.localizedDescription }
+                    }
+                }
+            ForEach(localBackups, id: \.self) { url in
+                Button {
+                    handleImportedFile(.success(url))
+                } label: {
+                    HStack {
+                        Image(systemName: "doc.text")
+                        Text(verbatim: url.lastPathComponent)
+                            .multilineTextAlignment(.leading)
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                    }
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(PressableStyle())
+                .accessibilityIdentifier("localBackupFile")
+            }
+            #endif
         }
     }
 
@@ -609,22 +671,16 @@ struct BackupRestoreSheet: View {
         .padding(.top, Spacing.s)
     }
 
-    private func handleImportedFile(_ result: Result<[URL], Error>) {
+    private func handleImportedFile(_ result: Result<URL, Error>) {
         errorMessage = nil
         restoreReport = nil
         decryptedSecrets = nil
         passphrase = ""
         switch result {
-        case .success(let urls):
-            guard let url = urls.first else { return }
-            let accessed = url.startAccessingSecurityScopedResource()
-            defer { if accessed { url.stopAccessingSecurityScopedResource() } }
-            do {
-                let data = try Data(contentsOf: url)
-                snapshot = try BackupSnapshot.decode(from: data)
-            } catch {
-                errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
-            }
+        case .success(let url):
+            snapshot = nil
+            mode = .merge
+            selectedFile = url
         case .failure(let error):
             errorMessage = error.localizedDescription
         }

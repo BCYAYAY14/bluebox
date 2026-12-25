@@ -63,6 +63,41 @@ public struct BackupSnapshot: Codable, Equatable, Sendable {
         return try encoder.encode(self)
     }
 
+    private static func accepts(_ url: URL) -> Bool {
+        url.isFileURL && [fileExtension, "json"].contains(url.pathExtension.lowercased())
+    }
+
+    /// Files can copy into Documents even when it won't hand a selection
+    /// to the picker. List names only until the user chooses a backup.
+    public static func localBackups(in folder: URL) throws -> [URL] {
+        let keys: Set<URLResourceKey> = [.isRegularFileKey, .isSymbolicLinkKey]
+        return try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: Array(keys),
+                                                            options: .skipsHiddenFiles)
+            .filter { url in
+                guard accepts(url), let values = try? url.resourceValues(forKeys: keys) else { return false }
+                return values.isRegularFile == true && values.isSymbolicLink != true
+            }
+            .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedDescending }
+    }
+
+    public static func readBackup(at url: URL) throws -> BackupSnapshot {
+        guard accepts(url) else {
+            throw BackupSnapshotError.invalidFormat
+        }
+        let accessed = url.startAccessingSecurityScopedResource()
+        defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+        // Files may need to materialize a provider's item. Finish reading
+        // the bytes before returning access to the other app.
+        var coordinationError: NSError?
+        var result: Result<Data, Error>?
+        NSFileCoordinator().coordinate(readingItemAt: url, options: [], error: &coordinationError) { readable in
+            result = Result { try Data(contentsOf: readable) }
+        }
+        if let coordinationError { throw coordinationError }
+        guard let result else { throw BackupSnapshotError.invalidFormat }
+        return try decode(from: result.get())
+    }
+
     /// Decodes a `.blueboxbackup` JSON payload, rejecting unknown future schema versions cleanly.
     public static func decode(from data: Data) throws -> BackupSnapshot {
         let decoder = JSONDecoder()
