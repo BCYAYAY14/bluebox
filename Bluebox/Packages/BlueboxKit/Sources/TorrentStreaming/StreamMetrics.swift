@@ -2,7 +2,7 @@
 //  StreamMetrics.swift
 //  Bluebox
 //
-//  Per-stream metrics as JSON Lines in Documents/diagnostics/metrics.jsonl,
+//  Per-stream metrics as JSON Lines in diagnostics/metrics.jsonl,
 //  read by Settings › Advanced › Torrent Diagnostics. Two kinds of line:
 //
 //  - Samples (no "event" key), every 2 s while a stream plays: state, rate,
@@ -23,8 +23,7 @@ final class StreamMetrics: @unchecked Sendable {
     static let shared = StreamMetrics()
 
     static var directory: URL {
-        AppFolders.documents
-            .appending(path: "diagnostics", directoryHint: .isDirectory)
+        AppFolders.diagnostics
     }
 
     static var fileURL: URL { directory.appending(path: "metrics.jsonl") }

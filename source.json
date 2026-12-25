@@ -15,6 +15,16 @@
       "category": "entertainment",
       "versions": [
         {
+          "version": "1.4.2",
+          "buildVersion": "37",
+          "date": "2026-12-25T11:42:24Z",
+          "localizedDescription": "Downloads\n• Share a finished movie or episode as a Bluebox file, then open it on another Mac, iPhone or iPad to add it to the current profile’s Downloads with its saved subtitles.\n• Transfer a Bluebox file by AirDrop, external drive or USB cable through Finder File Sharing.\n• Show in Finder selects the original video on Mac, and Save to Files on iPhone and iPad makes a separate video copy.\n\nSetup and backups\n• Restore Backup accepts older .blueboxbackup files that Files previously greyed out, and checks the contents before showing the restore preview.\n• The welcome screen keeps focus while setup is open, and its account and source buttons open the corresponding Settings pages.\n• On smaller screens you can scroll to reach setup buttons when the keyboard is open.\n\nNavigation\n• On iPad and Mac, Queue and Missing Subtitles use the Downloads back button so a second arrow no longer covers the Bluebox logo.\n• Nested Settings pages on iPad show a labelled Back button in the detail pane.\n\nEverything that changed: https://github.com/aloosely/bluebox/blob/main/CHANGELOG.md",
+          "downloadURL": "https://github.com/aloosely/bluebox/releases/download/ipa-1.4.2/Bluebox-1.4.2.ipa",
+          "size": 44463374,
+          "sha256": "2f2ff13f0b644c08aac2dfaba538473e794304a69616d6e216467ca7eb8818b3",
+          "minOSVersion": "18.0"
+        },
+        {
           "version": "1.4.1",
           "buildVersion": "34",
           "date": "2026-12-23T10:26:54Z",
@@ -273,11 +283,11 @@
           "NSSpeechRecognitionUsageDescription": "Bluebox listens to the film's soundtrack on this device to line subtitles up with the speech (Sync to the Audio)."
         }
       },
-      "version": "1.4.1",
-      "versionDate": "2026-12-23T10:26:54Z",
-      "versionDescription": "Apple TV and handoff\n• Send to Apple TV now shows the Apple TV's local IP address and port, so iPhones running in LiveContainer or on networks that block Bonjour can connect directly by address with the same 6-digit verification code.\n• Key handoff discovery, listener and connection errors now appear in Settings → Advanced → App Log for easier troubleshooting.\n\nUpdates and links\n• Updated update checks, Watch Party invite links, AltStore source links and documentation to `aloosely/bluebox`.\n\nEverything that changed: https://github.com/aloosely/bluebox/blob/main/CHANGELOG.md",
-      "downloadURL": "https://github.com/aloosely/bluebox/releases/download/ipa-1.4.1/Bluebox-1.4.1.ipa",
-      "size": 44374628
+      "version": "1.4.2",
+      "versionDate": "2026-12-25T11:42:24Z",
+      "versionDescription": "Downloads\n• Share a finished movie or episode as a Bluebox file, then open it on another Mac, iPhone or iPad to add it to the current profile’s Downloads with its saved subtitles.\n• Transfer a Bluebox file by AirDrop, external drive or USB cable through Finder File Sharing.\n• Show in Finder selects the original video on Mac, and Save to Files on iPhone and iPad makes a separate video copy.\n\nSetup and backups\n• Restore Backup accepts older .blueboxbackup files that Files previously greyed out, and checks the contents before showing the restore preview.\n• The welcome screen keeps focus while setup is open, and its account and source buttons open the corresponding Settings pages.\n• On smaller screens you can scroll to reach setup buttons when the keyboard is open.\n\nNavigation\n• On iPad and Mac, Queue and Missing Subtitles use the Downloads back button so a second arrow no longer covers the Bluebox logo.\n• Nested Settings pages on iPad show a labelled Back button in the detail pane.\n\nEverything that changed: https://github.com/aloosely/bluebox/blob/main/CHANGELOG.md",
+      "downloadURL": "https://github.com/aloosely/bluebox/releases/download/ipa-1.4.2/Bluebox-1.4.2.ipa",
+      "size": 44463374
     }
   ],
   "news": []

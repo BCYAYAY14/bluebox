@@ -60,6 +60,7 @@ struct OfflineCaptionCheck: Hashable, Sendable {
 }
 
 struct MissingCaptionsView: View {
+    @Environment(\.usesTopNav) private var usesTopNav
     @Environment(AppModel.self) private var app
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var retry: [OfflineCaptionCheck] = []
@@ -87,6 +88,9 @@ struct MissingCaptionsView: View {
         let eligible = keys.filter { checks.results[$0]?.retryable == true && !checks.busy.contains($0) }
         ScrollView {
             LazyVStack(alignment: .leading, spacing: Spacing.m) {
+                if usesTopNav {
+                    Text("Missing Subtitles").font(Typography.pageTitle).accessibilityAddTraits(.isHeader)
+                }
                 if let first = keys.first {
                     Text(verbatim: app.currentProfile.name + " · " + (Locale.current.localizedString(forLanguageCode: first.language) ?? first.language))
                         .foregroundStyle(Palette.textSecondary)

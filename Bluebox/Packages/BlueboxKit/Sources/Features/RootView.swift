@@ -22,6 +22,7 @@ public enum Route: Hashable {
     case castCrew(TitleCredits)
     /// Your debrid cloud (Real-Debrid, Premiumize, TorBox, AllDebrid or Debrid-Link).
     case debridLibrary
+    case downloadQueue, missingCaptions
     /// A show's downloaded episodes, from Downloads' Shows shelf.
     case downloadedShow(seriesKey: MediaKey, title: String, artworkURL: URL?)
     /// "See All" from Home's rows (iPhone, where these aren't tabs).
@@ -104,6 +105,8 @@ struct RouteDestination: View {
         case .collection(let ref): CollectionView(ref: ref)
         case .castCrew(let credits): CastCrewListView(credits: credits)
         case .debridLibrary: DebridLibraryView()
+        case .downloadQueue: DownloadQueueView()
+        case .missingCaptions: MissingCaptionsView()
         case .downloadedShow(let key, let title, let art): DownloadedShowView(seriesKey: key, title: title, artworkURL: art)
         case .continueWatching: LibraryView(section: .watching, fixed: true)
         case .myList: LibraryView(section: .myList, fixed: true)
@@ -265,7 +268,6 @@ public struct RootView: View {
             pickerPIN = nil
             withAnimation(Motion.standard(reduceMotion)) { showsProfilePicker = true }
         })
-        .environment(\.openSettingsPage, OpenSettingsPageAction { route in openSettings(route: route) })
         .environment(\.notePlayOrigin, NotePlayOriginAction { pendingPlayOrigin = $0 })
         .environment(\.searchFocusRequest, searchFocusRequest)
         .environment(\.selectTab, SelectTabAction { new in
@@ -291,6 +293,7 @@ public struct RootView: View {
         .overlay { ProfileFlightLayer(flight: flight).zIndex(3) }
         // The welcome flow on a fresh install, and Finish Setting Up (Onboarding/).
         .modifier(SetupHost())
+        .environment(\.openSettingsPage, OpenSettingsPageAction { route in openSettings(route: route) })
         .onChange(of: app.profilePickerRequest) {
             if !app.profileGateOpen { profilePickerIsGate = false }
             pickerPIN = nil

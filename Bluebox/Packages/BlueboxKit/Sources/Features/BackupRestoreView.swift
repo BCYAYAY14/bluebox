@@ -6,13 +6,16 @@ import Persistence
 import SwiftUI
 import Sync
 import UniformTypeIdentifiers
+#if os(iOS)
+import UIKit
+#endif
 
 // MARK: - UTType & FileDocument
 
 #if !os(tvOS)
 extension UTType {
     static var blueboxBackup: UTType {
-        UTType(filenameExtension: BackupSnapshot.fileExtension, conformingTo: .json) ?? .json
+        UTType(exportedAs: "app.bluebox.backup", conformingTo: .json)
     }
 }
 
@@ -352,6 +355,41 @@ struct BackupExportSheet: View {
 
 // MARK: - Restore Sheet
 
+#if os(iOS)
+/// Restore only reads a snapshot. Import a copy so Files can hand it over
+/// even when the provider can't grant in-place access to the original.
+private struct BackupFilePicker: UIViewControllerRepresentable {
+    let completed: (URL?) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(completed: completed) }
+
+    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.data], asCopy: true)
+        picker.allowsMultipleSelection = false
+        picker.delegate = context.coordinator
+        return picker
+    }
+
+    func updateUIViewController(_ picker: UIDocumentPickerViewController, context: Context) {}
+
+    @MainActor final class Coordinator: NSObject, UIDocumentPickerDelegate {
+        let completed: (URL?) -> Void
+
+        init(completed: @escaping (URL?) -> Void) {
+            self.completed = completed
+        }
+
+        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+            completed(urls.first)
+        }
+
+        func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+            completed(nil)
+        }
+    }
+}
+#endif
+
 struct BackupRestoreSheet: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
@@ -416,13 +454,23 @@ struct BackupRestoreSheet: View {
         .animation(Motion.standard(reduceMotion), value: snapshot != nil)
         .animation(Motion.snappy(reduceMotion), value: mode)
         .animation(Motion.standard(reduceMotion), value: decryptedSecrets != nil)
+        #if os(iOS)
+        .sheet(isPresented: $showImporter) {
+            BackupFilePicker { url in
+                showImporter = false
+                if let url { handleImportedFile(.success(url)) }
+            }
+        }
+        #else
         .fileImporter(
             isPresented: $showImporter,
-            allowedContentTypes: [.blueboxBackup, .json],
-            allowsMultipleSelection: false
+            // Older backups can arrive from Files as generic data. The snapshot
+            // decoder checks the contents before we offer to restore anything.
+            allowedContentTypes: [.data]
         ) { result in
             handleImportedFile(result)
         }
+        #endif
         #if os(iOS)
         .sheet(isPresented: $showSendToTV) {
             if let snapshot {
@@ -609,19 +657,18 @@ struct BackupRestoreSheet: View {
         .padding(.top, Spacing.s)
     }
 
-    private func handleImportedFile(_ result: Result<[URL], Error>) {
+    private func handleImportedFile(_ result: Result<URL, Error>) {
         errorMessage = nil
         restoreReport = nil
         decryptedSecrets = nil
         passphrase = ""
         switch result {
-        case .success(let urls):
-            guard let url = urls.first else { return }
+        case .success(let url):
             let accessed = url.startAccessingSecurityScopedResource()
             defer { if accessed { url.stopAccessingSecurityScopedResource() } }
             do {
-                let data = try Data(contentsOf: url)
-                snapshot = try BackupSnapshot.decode(from: data)
+                snapshot = nil
+                snapshot = try BackupSnapshot.readBackup(at: url)
             } catch {
                 errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
             }

@@ -138,10 +138,14 @@ extension AppModel {
     /// Plays a finished download, unless its file has gone missing: then says
     /// so plainly and offers to download it again.
     func playDownloadChecked(_ r: DownloadRecord, in external: ExternalPlayer? = nil) async {
-        guard r.state == .completed else { return }
+        guard checkedDownloadURL(r) != nil else { return }
+        await playDownload(r, in: external)
+    }
+
+    func checkedDownloadURL(_ r: DownloadRecord) -> URL? {
+        guard r.state == .completed else { return nil }
         if let url = downloads.fileURL(r), FileManager.default.fileExists(atPath: url.path) {
-            await playDownload(r, in: external)
-            return
+            return url
         }
         let name = r.subtitle.map { "\(r.title) · \($0)" } ?? r.title
         var redownload: (@MainActor () -> Void)?
@@ -152,6 +156,7 @@ extension AppModel {
         }
         showToast(AppToast("The downloaded file is missing", message: name, style: .error,
                            actionTitle: "Download Again", action: redownload))
+        return nil
     }
 
     /// Replaces a download whose file is missing with a fresh one.
